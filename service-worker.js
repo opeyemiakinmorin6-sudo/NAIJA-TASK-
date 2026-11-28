@@ -1,4 +1,4 @@
-const CACHE_NAME='naija-task-shell-v19-seasonal-script-refresh';
+const CACHE_NAME='naija-task-shell-v20-no-seasonal-sound';
 const APP_SHELL=[
   '/',
   '/index.html',
