@@ -9,6 +9,32 @@
   const SUPABASE_KEY = 'sb_publishable_iT-y7ZOr_7g_SOx6ZPzR2A_ZjjnLZ6D';
   const EXCLUDED = /^(admin(?:-.*)?|forgot-password|reset-password|auth-callback|wallet|withdrawal|transactions|poster-payment|proof|proofs|task|activation|retry|approved|cancelled)\.html$/i;
   const page = location.pathname.split('/').pop() || 'index.html';
+  /* Remove any obsolete seasonal sound control left by an older cached renderer. */
+  function removeLegacySoundControls(root) {
+    if (page !== 'index.html') return;
+    const scope = root && root.querySelectorAll ? root : document;
+    scope.querySelectorAll('[id*="sound" i],[class*="sound" i],[data-sound-control]').forEach(node => {
+      const label = (node.getAttribute('aria-label') || node.getAttribute('title') || node.textContent || '').trim();
+      if (/^(?:🔊\s*)?(?:play|enable|turn on)\s+(?:the\s+)?sounds?\b/i.test(label) ||
+          /(?:seasonal|christmas|jingle).*(?:sound|audio)|(?:sound|audio).*(?:seasonal|christmas|jingle)/i.test((node.id || '') + ' ' + (node.className || ''))) {
+        node.remove();
+      }
+    });
+    scope.querySelectorAll('button,a,[role="button"]').forEach(node => {
+      const label = (node.getAttribute('aria-label') || node.textContent || '').trim();
+      if (/^(?:🔊\s*)?(?:play|enable|turn on)\s+(?:the\s+)?sounds?\b/i.test(label)) node.remove();
+    });
+  }
+  removeLegacySoundControls(document);
+  if (page === 'index.html' && document.documentElement) {
+    const soundCleanupObserver = new MutationObserver(records => {
+      for (const record of records) record.addedNodes.forEach(node => {
+        if (node.nodeType === 1) removeLegacySoundControls(node);
+      });
+    });
+    soundCleanupObserver.observe(document.documentElement, { childList: true, subtree: true });
+    window.setTimeout(() => soundCleanupObserver.disconnect(), 15000);
+  }
   if (EXCLUDED.test(page)) return;
 
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
