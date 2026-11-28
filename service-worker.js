@@ -35,7 +35,7 @@ self.addEventListener('fetch',event=>{
   /* Always fetch HTML, CSS and JavaScript from the network first.
      Cached-first assets caused an old page style/script to flash before the
      browser applied the current version. Keep cache only as an offline fallback. */
-  const isFreshAsset = /\\.(?:html?|css|js)$/i.test(url.pathname);
+  const isFreshAsset = /\.(?:html?|css|js)$/i.test(url.pathname);
   if(request.mode==='navigate' || isFreshAsset){
     event.respondWith(
       fetch(request,{cache:'no-store'}).then(response=>{
