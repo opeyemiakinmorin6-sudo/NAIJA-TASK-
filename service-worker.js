@@ -1,4 +1,4 @@
-const CACHE_NAME='naija-task-shell-v20-no-seasonal-sound';
+const CACHE_NAME='naija-task-shell-v21-fresh-page-assets';
 const APP_SHELL=[
   '/',
   '/index.html',
@@ -32,9 +32,22 @@ self.addEventListener('fetch',event=>{
   if(request.method!=='GET') return;
   const url=new URL(request.url);
   if(url.origin!==self.location.origin) return;
-  /* Always refresh the seasonal renderer so new campaign effects are not trapped behind an old cache entry. */
-  if(url.pathname==='/assets/seasonal-campaign.js'){
-    event.respondWith(fetch(request,{cache:'no-store'}));
+  /* Always fetch HTML, CSS and JavaScript from the network first.
+     Cached-first assets caused an old page style/script to flash before the
+     browser applied the current version. Keep cache only as an offline fallback. */
+  const isFreshAsset = /\\.(?:html?|css|js)$/i.test(url.pathname);
+  if(request.mode==='navigate' || isFreshAsset){
+    event.respondWith(
+      fetch(request,{cache:'no-store'}).then(response=>{
+        if(response.ok){
+          const copy=response.clone();
+          caches.open(CACHE_NAME).then(cache=>cache.put(request,copy));
+        }
+        return response;
+      }).catch(()=>caches.match(request).then(cached=>cached||(
+        request.mode==='navigate' ? caches.match('/index.html') : Promise.reject(new Error('Asset unavailable offline'))
+      )))
+    );
     return;
   }
   if(request.mode==='navigate'){
