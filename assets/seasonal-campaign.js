@@ -49,9 +49,21 @@
   };
 
   async function loadCampaign() {
-    const response = await fetch(SUPABASE_URL + '/rest/v1/seasonal_campaigns?select=campaign_key,name,enabled,starts_at,ends_at,headline,description,artwork_path,tasker_cta_label,tasker_cta_url,poster_cta_label,poster_cta_url&enabled=eq.true&order=starts_at.desc&limit=1', {
-      headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY }
-    });
+    /* Do not let a slow mobile connection apply the seasonal theme several
+       seconds after the page is visible. If settings cannot load promptly,
+       show the normal page instead of flashing between two designs. */
+    const controller = new AbortController();
+    const requestTimeout = window.setTimeout(() => controller.abort(), 3000);
+    let response;
+    try {
+      response = await fetch(SUPABASE_URL + '/rest/v1/seasonal_campaigns?select=campaign_key,name,enabled,starts_at,ends_at,headline,description,artwork_path,tasker_cta_label,tasker_cta_url,poster_cta_label,poster_cta_url&enabled=eq.true&order=starts_at.desc&limit=1', {
+        headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY },
+        signal: controller.signal,
+        cache: 'no-store'
+      });
+    } finally {
+      window.clearTimeout(requestTimeout);
+    }
     if (!response.ok) throw new Error('Seasonal campaign settings are unavailable.');
     const rows = await response.json();
     const campaign = Array.isArray(rows) ? rows[0] : null;
