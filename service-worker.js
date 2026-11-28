@@ -1,4 +1,4 @@
-const CACHE_NAME='naija-task-shell-v21-fresh-page-assets';
+const CACHE_NAME='naija-task-shell-v22-no-seasonal-flash';
 const APP_SHELL=[
   '/',
   '/index.html',
