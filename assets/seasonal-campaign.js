@@ -269,10 +269,12 @@
       /* Put the campaign INSIDE the page's main content as its first block.
          This guarantees it appears at the very top of the homepage content,
          ahead of the existing hero and every other homepage section. */
+      /* Install the complete seasonal stylesheet before revealing the campaign markup.
+         This prevents a visible unthemed frame between the HTML paint and campaign render. */
+      document.head.append(style);
       if (main) main.insertBefore(section, main.firstChild);
       else if (header) header.insertAdjacentElement('afterend', section);
       else document.body.insertBefore(section, document.body.firstChild);
-      document.head.append(style);
     };
     if (document.body) place();
     else document.addEventListener('DOMContentLoaded',place,{once:true});
@@ -291,5 +293,11 @@
     window.setInterval(update,1000);
   }
 
-  loadCampaign().catch(error => console.warn('[NAIJA TASK] Seasonal campaign not shown:',error));
+  loadCampaign()
+    .catch(error => console.warn('[NAIJA TASK] Seasonal campaign not shown:',error))
+    .finally(() => {
+      /* Reveal the page only after the campaign/theme has either rendered or
+         been confirmed unavailable. The head guard has a timeout fallback. */
+      document.documentElement.classList.remove('nt-season-pending');
+    });
 })();
