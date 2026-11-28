@@ -7,7 +7,7 @@
 
   const SUPABASE_URL = 'https://jwakveeiynpakunwjzkj.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_iT-y7ZOr_7g_SOx6ZPzR2A_ZjjnLZ6D';
-  const EXCLUDED = /^(admin(?:-.*)?|dashboard|poster-dashboard|forgot-password|reset-password|auth-callback|wallet|withdrawal|transactions|poster-payment|proof|proofs|task|activation|retry|approved|cancelled)\.html$/i;
+  const EXCLUDED = /^(admin(?:-.*)?|dashboard|poster-dashboard|poster-job|forgot-password|reset-password|auth-callback|wallet|withdrawal|transactions|poster-payment|proof|proofs|task|activation|retry|approved|cancelled)\.html$/i;
   const page = location.pathname.split('/').pop() || 'index.html';
   /* Remove any obsolete seasonal sound control left by an older cached renderer. */
   function removeLegacySoundControls(root) {
