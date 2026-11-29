@@ -412,6 +412,37 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}a{color:inherit;
 @media(prefers-reduced-motion:reduce){#overlay .sheet.perform-task{animation:none}}
 </style>
 
+ 
+<style id="nt-task-type-layout">
+/* Shared content-card structure for every task type */
+#selectedTaskDetails{display:flex;flex-direction:column;gap:12px;min-width:0}
+#selectedTaskDetails>.nt-task-panel,
+#selectedTaskDetails>.field:not(:first-child),
+#selectedTaskDetails>.nt-comment-helper{
+  width:100%;min-width:0;margin:0!important;padding:13px!important;
+  border:0!important;border-radius:11px!important;background:#f5f5f5!important;
+  box-shadow:none!important
+}
+#selectedTaskDetails>.nt-task-summary{padding:14px!important}
+#selectedTaskDetails>.nt-task-panel>.lab,
+#selectedTaskDetails>.nt-comment-helper>.lab{
+  margin:0 0 9px!important;color:#171717!important;font-size:14px!important;font-weight:800!important
+}
+#selectedTaskDetails>.nt-task-summary>.lab{font-size:15px!important;margin-bottom:12px!important}
+#selectedTaskDetails>.nt-task-summary .meta{
+  display:grid!important;grid-template-columns:1fr 1fr!important;gap:11px 13px!important;margin:0!important
+}
+#selectedTaskDetails>.nt-task-summary .meta>div{min-width:0;padding:0!important;border:0!important}
+#selectedTaskDetails>.nt-task-summary .meta b{display:block;color:#171717;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+#selectedTaskDetails>.nt-task-summary .meta>div:nth-child(3) b{color:#ff6a00!important;font-size:17px}
+#selectedTaskDetails>.nt-task-panel .box{
+  padding:11px 12px;border:0;border-radius:9px;background:#fff;color:#292929;
+  font-size:13px;line-height:1.6;white-space:pre-line;overflow-wrap:anywhere
+}
+#selectedTaskDetails>.nt-task-link-panel .linkrow{background:#fff;border:1px solid #eee;border-radius:9px}
+#selectedTaskDetails>.nt-task-link-panel .linkbox{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#selectedTaskDetails>.nt-task-panel .help{color:#777;font-size:10.5px;line-height:1.5}
+</style>
 </head>
 <body>
 
@@ -1143,37 +1174,81 @@ function openTask(task, verifiedSocialAccount=null){
   const completedSlots=Number(task.completed_count ?? task.total_completions ?? 0);
   const slotsLeft=Number.isFinite(totalSlots)&&totalSlots>0?Math.max(totalSlots-(Number.isFinite(completedSlots)?completedSlots:0),0):null;
   const customComment=isCustomCommentTask(task);
+  const privateFeedback=isPrivateFeedbackTask(task);
+  const actionKey=getTaskActionKey(task);
+  const actionNames={
+    follow:"Follow",subscribe:"Subscribe",like:"Like",comment:"Comment",
+    repost:"Repost",share:"Share",view:"View",watch:"Watch",
+    save:"Save",review:"Review",download:"Download",visit:"Visit",
+    signup:"Sign up"
+  };
+  const actionName=actionNames[actionKey]||getTaskCardTitle(task);
+  const defaultInstructions={
+    follow:"Open the task link, follow the specified account, then return here and upload a screenshot.",
+    subscribe:"Open the task link, subscribe to the specified channel or page, then return here and upload a screenshot.",
+    like:"Open the task link, like the specified post or content, then return here and upload a screenshot.",
+    comment:"Open the task link, post the requested comment, then return here and upload a screenshot.",
+    repost:"Open the task link, repost or share the specified content as instructed, then return here and upload a screenshot.",
+    share:"Open the task link, share the specified content as instructed, then return here and upload a screenshot.",
+    view:"Open the task link and view the specified content as instructed, then return here and upload a screenshot.",
+    watch:"Open the task link and watch the specified video or content for the required duration, then return here and upload a screenshot.",
+    save:"Open the task link and save or bookmark the specified content, then return here and upload a screenshot.",
+    review:"Read the task requirements, complete the requested review honestly, then return here and upload a screenshot.",
+    download:"Open the task link, download or install the specified app only if you trust it, then return here and upload a screenshot.",
+    visit:"Open the task link and visit the specified website or page as instructed, then return here and upload a screenshot.",
+    signup:"Open the task link and complete the requested registration, then return here and upload a screenshot."
+  };
   const taskInstructions=customComment
-    ? "1. Copy the comment.\n2. Go to the post.\n3. Comment the copied comment."
-    : (task.description || "Open the task link, complete the task, then upload your screenshot.");
-  $("selectedTaskDetails").innerHTML = `
-    <section class="field" style="padding:13px;border:1px solid #dce9de;border-radius:14px;background:#f7fbf7">
-      <div class="lab" style="font-size:15px">Task Summary</div>
-      <div class="meta" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0">
-        <div><div class="help">Task Type</div><b>${escapeHtml(String(task.task_type||"").startsWith("business_") ? "Business service" : NAMES[cat])}</b></div>
+    ? "1. Copy the exact comment below.\\n2. Open the task link.\\n3. Post the copied comment, then return here and submit your screenshot."
+    : String(task.description||"").trim() || defaultInstructions[actionKey] || "Read the task details, complete the requested action, then return here and upload clear proof.";
+  const summaryType=String(task.task_type||"").startsWith("business_") ? "Business service" : (NAMES[cat]||"General task");
+  const summaryHtml=`
+    <section class="field nt-task-panel nt-task-summary">
+      <div class="lab">Task Summary</div>
+      <div class="meta">
+        <div><div class="help">Task Type</div><b>${escapeHtml(summaryType)}</b></div>
         <div><div class="help">Task Title</div><b>${escapeHtml(getTaskCardTitle(task))}</b></div>
-        <div><div class="help">Earn</div><b style="color:#075b2c">${escapeHtml(money(getTaskReward(task)))}</b></div>
+        <div><div class="help">Earn</div><b>${escapeHtml(money(getTaskReward(task)))}</b></div>
         <div><div class="help">Slots Available</div><b>${slotsLeft===null?"Limited":slotsLeft}</b></div>
       </div>
-    </section>
-    <div class="field"><div class="lab" style="font-size:14px">Task Instructions</div>
-      <div class="box">${escapeHtml(taskInstructions)}</div></div>
-    ${!isPrivateFeedbackTask(task) && !customComment && getTaskActionKey(task)==="comment" ? `
-    <section class="nt-comment-helper" aria-label="Comment idea helper">
-      <div class="nt-comment-head"><span>✍️</span><div><b>Smart comment suggestions</b><small>Detects the topic and drafts relevant options</small></div></div>
+    </section>`;
+  const instructionsHtml=`
+    <section class="field nt-task-panel">
+      <div class="lab">Task Instructions</div>
+      <div class="box">${escapeHtml(taskInstructions)}</div>
+    </section>`;
+  const smartCommentHtml=!privateFeedback&&!customComment&&actionKey==="comment"?`
+    <section class="nt-comment-helper nt-task-panel" aria-label="Comment idea helper">
+      <div class="nt-comment-head"><span>✍️</span><div><b>Smart comment suggestions</b><small>Draft relevant options based on the post</small></div></div>
       <label class="lab" for="ntCommentSource">Post text (optional if task details explain it)</label>
       <textarea id="ntCommentSource" class="form-control" rows="3" maxlength="1200" placeholder="Paste the actual post text for more accurate suggestions..."></textarea>
       <div style="display:flex;gap:8px;align-items:center;margin-top:8px"><label class="lab" for="ntCommentCount" style="margin:0;flex:1">Number of suggestions</label><select id="ntCommentCount" class="sort" style="min-height:40px"><option value="5">5 comments</option><option value="10">10 comments</option></select></div>
       <div id="ntCommentCategory" class="nt-comment-note" aria-live="polite">Topic will be detected from the post and task details.</div>
       <button type="button" class="btn s" id="ntGenerateComments" style="width:100%;margin-top:8px">Generate comments</button>
       <div id="ntCommentIdeas" class="nt-comment-ideas" aria-live="polite"></div>
-      <p class="nt-comment-note">Review each suggestion and post only comments that reflect your genuine response. Nothing is posted automatically.</p>
-    </section>` : ""}
-    ${task.uploader_username ? `<div class="field"><div class="lab">Account to use</div><div class="box">${escapeHtml(task.uploader_username)}</div></div>` : ""}
-    ${customComment && task.copy_text ? renderCustomCommentBlock(task.copy_text) : !customComment && task.copy_text ? `<div class="field"><div class="lab">Text to use</div><div class="box">${escapeHtml(task.copy_text)}</div><button type="button" class="btn s sm" style="margin-top:8px" id="copyTaskTextBtn">Copy text</button></div>` : ""}
-    ${safeUrl ? `<div class="field"><div class="lab" style="font-size:14px">${customComment ? "Task Link" : "Target link"}</div>
-      <div class="linkrow"><div class="linkbox">${escapeHtml(safeUrl)}</div><a class="btn p" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">Open</a></div><div class="help">Complete the requested action on this exact destination, then return here to submit your proof.</div></div>` : ""}
-    ${submitted ? '<div class="notice show info">You already submitted this task. It cannot be submitted again.</div>' : ""}`;
+      <p class="nt-comment-note">Review suggestions and use only comments that reflect your genuine response. Nothing is posted automatically.</p>
+    </section>`:"";
+  const accountHtml=task.uploader_username?`
+    <section class="field nt-task-panel">
+      <div class="lab">Account to Use</div>
+      <div class="box">${escapeHtml(task.uploader_username)}</div>
+    </section>`:"";
+  const copyContentHtml=customComment&&task.copy_text
+    ? renderCustomCommentBlock(task.copy_text)
+    : (!customComment&&task.copy_text?`
+      <section class="field nt-task-panel">
+        <div class="lab">${actionKey==="comment"?"Comment / Text to Use":"Text to Use"}</div>
+        <div class="nt-perform-actionrow"><div class="nt-perform-comment" id="ntExactTaskComment">${escapeHtml(task.copy_text)}</div><button type="button" class="nt-perform-orange-small" id="copyTaskTextBtn">Copy</button></div>
+        <div class="help">Use the supplied text exactly as described in the task instructions.</div>
+      </section>`:"");
+  const linkHtml=safeUrl?`
+    <section class="field nt-task-panel nt-task-link-panel">
+      <div class="lab">Task Link</div>
+      <div class="linkrow"><div class="linkbox">${escapeHtml(safeUrl)}</div><a class="btn p" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">Open</a></div>
+      <div class="help">Complete the requested action on this destination, then return here to submit your proof.</div>
+    </section>`:"";
+  const submittedHtml=submitted?'<div class="notice show info">You already submitted this task. It cannot be submitted again.</div>':"";
+  $("selectedTaskDetails").innerHTML=summaryHtml+instructionsHtml+accountHtml+copyContentHtml+smartCommentHtml+linkHtml+submittedHtml;
 
 
   const isPrivateFeedback=isPrivateFeedbackTask(task);
