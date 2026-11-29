@@ -100,7 +100,7 @@
     const alreadyRendered = document.getElementById('nt-seasonal-campaign');
     if (alreadyRendered) {
       /* Repair placement if an older cached renderer left the banner inside main. */
-      if (/^dashboard\\.html$/i.test(page)) {
+      if (/^dashboard\.html$/i.test(page)) {
         const taskerHeader = document.querySelector('body > header.topbar, body > header, body > .topbar');
         const dashboardMain = document.querySelector('body > main, body > #app main, body > .main-content, main');
         if (taskerHeader) taskerHeader.insertAdjacentElement('afterend', alreadyRendered);
@@ -296,7 +296,7 @@
          between the top navigation and dashboard main, never inside task content. */
       if (/^dashboard\.html$/i.test(page) && header) {
         header.insertAdjacentElement('afterend', section);
-      } else if (/^dashboard\\.html$/i.test(page) && main && main.parentElement === document.body) {
+      } else if (/^dashboard\.html$/i.test(page) && main && main.parentElement === document.body) {
         document.body.insertBefore(section, main);
       } else if (main) {
         main.insertBefore(section, main.firstChild);
