@@ -4433,6 +4433,15 @@ td,th{padding:13px 11px}
 
         <label>
           Requirements
+      <div class="field full" id="adminCommentSuggestionNotice" style="display:none;border:1px solid #cfe5d3;border-radius:12px;padding:12px;background:#f4fbf5">
+        <strong style="display:block;color:#075b2c;margin-bottom:5px">✍️ Custom comment suggestions</strong>
+        <small class="small">Suggestions are created from the task title and instructions. You can edit them in the Copy Text box above before saving.</small>
+        <div id="adminCommentSuggestionPreview" style="white-space:pre-wrap;font-size:12px;line-height:1.6;margin-top:8px;color:#24432e"></div>
+        <button type="button" class="secondary" style="margin-top:8px" onclick="ntRefreshAdminCommentSuggestions()">Regenerate suggestions</button>
+      </div>
+
+
+
         </label>
 
         <textarea
@@ -6683,7 +6692,38 @@ function filterTasks() {
 }
 
 
+
+function ntIsCustomCommentService(key){return /custom_comment/i.test(String(key||""));}
+function ntMakeCommentSuggestions(title,description,platform){
+ const topic=String(title||description||"this post").replace(/https?:\\/\\/\\S+/g,"").replace(/\\s+/g," ").trim().slice(0,100)||"this post";
+ const safeTopic=topic.replace(/[.!?]+$/g,"");
+ const platformName=String(platform||"this platform").trim();
+ return [
+  "What is the main idea behind “"+safeTopic+"”?",
+  "Could you share a little more detail about “"+safeTopic+"”?",
+  "Which part of this update should people pay attention to?",
+  "Is there a link or source where people can learn more?",
+  "What inspired this post?",
+  "How does this work for someone seeing it for the first time?",
+  "Are there any important details people should know?",
+  "What would you say is the key takeaway here?",
+  "Thanks for sharing this. Where can the full information be found?",
+  "What questions do you think people may have about this?"
+ ];
+}
+function ntRefreshAdminCommentSuggestions(force=false){
+ const key=$("adminTaskService")?.value||"";
+ const panel=$("adminCommentSuggestionNotice"),preview=$("adminCommentSuggestionPreview"),copy=$("taskCopyText");
+ if(!panel||!ntIsCustomCommentService(key)){if(panel)panel.style.display="none";return;}
+ panel.style.display="block";
+ const existing=String(copy?.value||"").trim();
+ const ideas=ntMakeCommentSuggestions($("taskTitle")?.value,$("taskDescription")?.value,$("adminTaskPlatform")?.value);
+ if(copy&&(!existing||force))copy.value=ideas.map((v,i)=>(i+1)+". "+v).join("\\n");
+ if(preview)preview.textContent=(copy?.value||ideas.join("\\n"));
+}
+
 function renderAdminTaskServiceOptions(selectedKey = "") {
+
   const platform = $("adminTaskPlatform")?.value || "";
   const select = $("adminTaskService");
   if (!select) return;
@@ -6693,6 +6733,7 @@ function renderAdminTaskServiceOptions(selectedKey = "") {
     '<option value="' + escapeHTML(key) + '">' + escapeHTML(label.replace(/^.*? — /, "")) + '</option>'
   ).join("");
   if (selectedKey && matches.some(([key]) => key === selectedKey)) select.value = selectedKey;
+  ntRefreshAdminCommentSuggestions();
 }
 function syncAdminTaskPlatformFields(platform = "", serviceKey = "") {
   const type = $("taskType")?.value || "social";
@@ -6773,6 +6814,8 @@ function openTaskModal(taskId = null) {
     "taskCopyText",
     currentTask?.copy_text || ""
   );
+  ntRefreshAdminCommentSuggestions();
+  ["taskTitle","taskDescription"].forEach(id=>{const el=$(id);if(el&&!el.dataset.ntCommentBound){el.dataset.ntCommentBound="1";el.addEventListener("input",()=>ntRefreshAdminCommentSuggestions());}});
 
   let requirements = [];
 
@@ -6915,7 +6958,7 @@ async function saveTask() {
     const description =
       $("taskDescription")?.value.trim() || "";
 
-    const copyText =
+    let copyText =
       $("taskCopyText")?.value.trim() || "";
 
     const expiry =
@@ -6937,6 +6980,9 @@ async function saveTask() {
     }
     if (taskType === "social") {
       requirements.push("Platform: " + selectedPlatform, "Task action: " + selectedService);
+      if(ntIsCustomCommentService(selectedServiceKey) && !copyText){
+        copyText=ntMakeCommentSuggestions(title,$("taskDescription")?.value,selectedPlatform).map((v,i)=>(i+1)+". "+v).join("\\n");
+      }
     }
 
     if (!title) {
