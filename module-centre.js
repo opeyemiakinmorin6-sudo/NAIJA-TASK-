@@ -387,10 +387,10 @@ if(moduleName==="announcements"){
   {title:"Earn & Manage Tasks",items:[["▤","Find Tasks","task.html"],["⌖","My Task Activity","applied-jobs.html"],["▧","My Submitted Proofs","proofs.html"],["✓","Approved Tasks","approved.html"],["↻","Needs Attention","retry.html"],["↗","My Referrals","referrals.html"]]},
   {title:"Wallet & Spending",items:[["▣","My Wallet","wallet.html"],["▣","Withdraw Money","withdrawal.html"],["▤","Transaction History","transactions.html"],["▣","Airtime & Data","airtime-data.html"],["▤","Marketplace","marketplace.html"]]},
   {title:"Community & Entertainment",items:[["▣","Naija Games","naija-games.html"],["◎","Brain Battle","arena.html"],["✦","Naija Star Life","starlife.html"],["◎","Naija Star Life 3D","starlife-3d.html"],["✉","Private Chat","private-chat.html"],["◎","Community","community.html"],["▤","Announcements","announcements.html"],["◉","Notifications","notifications.html"],["⚙","Notification Settings","notification-settings.html"]]},
-  {title:"Account & Help",items:[["○","My Profile","profile.html"],["▣","Account Activation","activation.html"],["◆","VIP Membership","vip.html"],["▣","Security","security.html"],["§","Appeals","appeals.html"],["AI","Help Assistant","ai-assistant.html"],["●","AI Care","ai-care.html"],["◖","Support Centre","support-centre.html"],["❓","How It Works","how-it-works.html"],["ℹ️","About NAIJA TASK","about-us.html"],["📄","FAQs","faq.html"]]}
+  {title:"Account & Help",items:[["○","My Profile","profile.html"],["▣","Account Activation","activation.html"],["◆","VIP Membership","vip.html"],["▣","Security","security.html"],["§","Appeals","appeals.html"],["AI","Help Assistant","ai-assistant.html"],["●","AI Care","ai-care.html"],["◖","Support Centre","support-centre.html"],["?","How It Works","how-it-works.html"],["i","About NAIJA TASK","about-us.html"],["▤","FAQs","faq.html"]]}
  ],
  promote:[["↗","Advertising centre","ads.html"],["▤","Transactions","transactions.html"],["◖","Contact support","support-centre.html"]],
- arena:[["◎","Brain Battle","brain-battle.html"],["🏃","Naija Dash / Match / Fighter","naija-games.html"]],
+ arena:[["◎","Brain Battle","brain-battle.html"],["↗","Naija Dash / Match / Fighter","naija-games.html"]],
  community:[["✉","Private Chat","private-chat.html"],["▤","Announcements","announcements.html"],["◖","Community support","support-centre.html"]],
  "ai-assistant":[["●","AI Care inbox","ai-care.html"],["◖","Support Centre","support-centre.html"],["▤","My task activity","applied-jobs.html"]]
  };
