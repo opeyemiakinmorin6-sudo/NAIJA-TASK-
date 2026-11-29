@@ -9,6 +9,19 @@
   const SUPABASE_KEY = 'sb_publishable_iT-y7ZOr_7g_SOx6ZPzR2A_ZjjnLZ6D';
   const EXCLUDED = /^(admin(?:-.*)?|poster-dashboard|poster-job|forgot-password|reset-password|auth-callback|poster-payment)\.html$/i;
   const page = location.pathname.split('/').pop() || 'index.html';
+  const isTaskerAreaPage = /^(dashboard|task|proof|proofs|wallet|withdrawal|transactions|activation|retry|approved|cancelled|applied-jobs|completed-jobs|social-accounts|referrals|reviews|vip|support|support-centre|announcements|appeals|security|marketplace|community|airtime-data|games|ai-assistant|ai-care)\.html$/i.test(page);
+  const fallbackCampaignEnd = new Date('2027-01-15T23:59:59+01:00').getTime();
+  const fallbackCampaign = {
+    campaign_key: 'christmas-new-year-2026-27',
+    name: 'Christmas & New Year 2026/27',
+    headline: 'MERRY CHRISTMAS & A BRIGHT NEW YEAR!',
+    description: 'Celebrate the season with NAIJA TASK — discover tasks, earn rewards and grow into 2027.',
+    artwork_path: '/assets/santa-sleigh-flight.svg',
+    tasker_cta_label: 'START EARNING',
+    tasker_cta_url: '/dashboard.html',
+    poster_cta_label: 'POST A TASK',
+    poster_cta_url: '/poster-dashboard.html'
+  };
   /* Remove any obsolete seasonal sound control left by an older cached renderer. */
   function removeLegacySoundControls(root) {
     if (page !== 'index.html') return;
@@ -67,7 +80,7 @@
     if (!response.ok) throw new Error('Seasonal campaign settings are unavailable.');
     const rows = await response.json();
     const campaign = Array.isArray(rows) ? rows[0] : null;
-    if (!campaign) return;
+    if (!campaign) {\n      if (isTaskerAreaPage && Date.now() < fallbackCampaignEnd) render(fallbackCampaign, fallbackCampaignEnd);\n      return;\n    }
     const start = Date.parse(campaign.starts_at);
     const end = Date.parse(campaign.ends_at);
     const now = Date.now();
@@ -113,7 +126,7 @@
     swapBrandAssets(true);
     const isHome = page === 'index.html';
     const isTaskerDashboard = /^dashboard\.html$/i.test(page);
-    const isTaskerAreaPage = /^(dashboard|task|proof|proofs|wallet|withdrawal|transactions|activation|retry|approved|cancelled|applied-jobs|completed-jobs|social-accounts|referrals|reviews|vip|support|support-centre|announcements|appeals|security|marketplace|community|airtime-data|games|ai-assistant|ai-care)\.html$/i.test(page);
+    
     document.body.classList.add('nt-season-active');
     if (isTaskerAreaPage) document.body.classList.add('nt-tasker-dashboard');
     const style = document.createElement('style');
@@ -191,7 +204,138 @@
       body.nt-season-active .footer{color:#f9edc8!important}
       #nt-seasonal-campaign{grid-column:1/-1}
 
-      /* Full Christmas treatment for the logged-in Tasker dashboard. */
+
+      /* Rich Christmas + New Year skin for every Tasker workflow page.
+         Uses page-specific selectors as well as shared card/form patterns. */
+      body.nt-tasker-dashboard.nt-season-active{
+        --nt-xmas-green:#07552f;--nt-xmas-red:#a51f36;--nt-xmas-gold:#d8b45d;
+        background:
+          radial-gradient(circle at 8% 7%,#f5d9d5 0 2px,transparent 3px),
+          radial-gradient(circle at 92% 15%,#f4dfaa 0 2px,transparent 3px),
+          linear-gradient(145deg,#fff7e8 0%,#edf5e9 48%,#fff0eb 100%)!important;
+      }
+      body.nt-tasker-dashboard.nt-season-active:before{
+        content:"";position:fixed;inset:0;pointer-events:none;z-index:0;opacity:.22;
+        background-image:radial-gradient(circle,#d8b45d 1px,transparent 1.8px),radial-gradient(circle,#a51f36 1px,transparent 1.8px);
+        background-size:39px 43px,67px 59px;background-position:0 0,22px 17px;
+      }
+      body.nt-tasker-dashboard.nt-season-active>header,
+      body.nt-tasker-dashboard.nt-season-active>.header,
+      body.nt-tasker-dashboard.nt-season-active>.header-row,
+      body.nt-tasker-dashboard.nt-season-active>nav,
+      body.nt-tasker-dashboard.nt-season-active .hero{
+        background:linear-gradient(110deg,#073b24 0%,#08783c 52%,#a51f36 100%)!important;
+        color:#fff!important;border-bottom:3px solid #d8b45d!important;
+        box-shadow:0 8px 22px #4a241d22!important;
+      }
+      body.nt-tasker-dashboard.nt-season-active .hero *,
+      body.nt-tasker-dashboard.nt-season-active .header *,
+      body.nt-tasker-dashboard.nt-season-active .header-row *,
+      body.nt-tasker-dashboard.nt-season-active header *,
+      body.nt-tasker-dashboard.nt-season-active nav{color:#fff}
+      body.nt-tasker-dashboard.nt-season-active .container,
+      body.nt-tasker-dashboard.nt-season-active main,
+      body.nt-tasker-dashboard.nt-season-active .wrap{position:relative;z-index:1}
+      body.nt-tasker-dashboard.nt-season-active .container>.card,
+      body.nt-tasker-dashboard.nt-season-active .card,
+      body.nt-tasker-dashboard.nt-season-active .wallet,
+      body.nt-tasker-dashboard.nt-season-active .balance-card,
+      body.nt-tasker-dashboard.nt-season-active .stats>.stat,
+      body.nt-tasker-dashboard.nt-season-active .stat,
+      body.nt-tasker-dashboard.nt-season-active .task,
+      body.nt-tasker-dashboard.nt-season-active .tile,
+      body.nt-tasker-dashboard.nt-season-active .transaction,
+      body.nt-tasker-dashboard.nt-season-active .list>div,
+      body.nt-tasker-dashboard.nt-season-active .sectionhead,
+      body.nt-tasker-dashboard.nt-season-active .summary,
+      body.nt-tasker-dashboard.nt-season-active .info,
+      body.nt-tasker-dashboard.nt-season-active .account-verification,
+      body.nt-tasker-dashboard.nt-season-active .proofbox,
+      body.nt-tasker-dashboard.nt-season-active .appealbox,
+      body.nt-tasker-dashboard.nt-season-active .empty,
+      body.nt-tasker-dashboard.nt-season-active .message,
+      body.nt-tasker-dashboard.nt-season-active .notice{
+        background:linear-gradient(145deg,#fffefa 0%,#fff3df 58%,#fff0ed 100%)!important;
+        border:1px solid #d8bd78!important;border-radius:15px;
+        box-shadow:0 9px 24px #57331b17!important;color:#244331!important;
+      }
+      body.nt-tasker-dashboard.nt-season-active .balance-card,
+      body.nt-tasker-dashboard.nt-season-active .wallet,
+      body.nt-tasker-dashboard.nt-season-active .wallet-card{
+        background:linear-gradient(125deg,#073b24 0%,#08783c 58%,#a51f36 100%)!important;
+        border:2px solid #e0c16c!important;color:#fff!important;
+      }
+      body.nt-tasker-dashboard.nt-season-active .balance-card *,
+      body.nt-tasker-dashboard.nt-season-active .wallet *{color:#fff}
+      body.nt-tasker-dashboard.nt-season-active h1,
+      body.nt-tasker-dashboard.nt-season-active h2,
+      body.nt-tasker-dashboard.nt-season-active h3,
+      body.nt-tasker-dashboard.nt-season-active .title,
+      body.nt-tasker-dashboard.nt-season-active .header-title,
+      body.nt-tasker-dashboard.nt-season-active .section-title,
+      body.nt-tasker-dashboard.nt-season-active .sectionhead{color:#17452a}
+      body.nt-tasker-dashboard.nt-season-active p,
+      body.nt-tasker-dashboard.nt-season-active small,
+      body.nt-tasker-dashboard.nt-season-active .muted,
+      body.nt-tasker-dashboard.nt-season-active .description,
+      body.nt-tasker-dashboard.nt-season-active .header-subtitle{color:#657568}
+      body.nt-tasker-dashboard.nt-season-active button,
+      body.nt-tasker-dashboard.nt-season-active .btn,
+      body.nt-tasker-dashboard.nt-season-active .verify-button,
+      body.nt-tasker-dashboard.nt-season-active .action-btn,
+      body.nt-tasker-dashboard.nt-season-active .retry,
+      body.nt-tasker-dashboard.nt-season-active .primary{
+        background:linear-gradient(105deg,#08783c 0%,#0b713d 60%,#a51f36 100%)!important;
+        color:#fff!important;border:1px solid #d8b45d!important;
+        box-shadow:0 5px 13px #4d291b20!important;
+      }
+      body.nt-tasker-dashboard.nt-season-active .btn.start,
+      body.nt-tasker-dashboard.nt-season-active .action-btn.withdraw,
+      body.nt-tasker-dashboard.nt-season-active .secondary,
+      body.nt-tasker-dashboard.nt-season-active .cancel{
+        background:linear-gradient(110deg,#ffe9ad,#f5dca0)!important;
+        color:#17452a!important;border:1px solid #d8b45d!important;
+      }
+      body.nt-tasker-dashboard.nt-season-active input,
+      body.nt-tasker-dashboard.nt-season-active select,
+      body.nt-tasker-dashboard.nt-season-active textarea,
+      body.nt-tasker-dashboard.nt-season-active .search{
+        background:#fffefa!important;color:#183b28!important;border:1px solid #d9c58d!important;
+      }
+      body.nt-tasker-dashboard.nt-season-active .pill,
+      body.nt-tasker-dashboard.nt-season-active .badge,
+      body.nt-tasker-dashboard.nt-season-active .status,
+      body.nt-tasker-dashboard.nt-season-active .chip{
+        background:#f7e8c4!important;color:#17452a!important;border:1px solid #dfc783!important;
+      }
+      body.nt-tasker-dashboard.nt-season-active .chip.active,
+      body.nt-tasker-dashboard.nt-season-active .status.approved,
+      body.nt-tasker-dashboard.nt-season-active .pill.success{
+        background:linear-gradient(100deg,#08783c,#0b713d)!important;color:#fff!important;
+      }
+      body.nt-tasker-dashboard.nt-season-active .nav,
+      body.nt-tasker-dashboard.nt-season-active .bottomnav,
+      body.nt-tasker-dashboard.nt-season-active .bottom-nav{
+        background:linear-gradient(100deg,#073b24,#08783c 60%,#941d32)!important;
+        border-top:3px solid #d8b45d!important;color:#fff!important;
+      }
+      body.nt-tasker-dashboard.nt-season-active .nav a,
+      body.nt-tasker-dashboard.nt-season-active .bottomnav a,
+      body.nt-tasker-dashboard.nt-season-active .bottom-nav a{color:#fff!important}
+      body.nt-tasker-dashboard.nt-season-active .nav .active,
+      body.nt-tasker-dashboard.nt-season-active .bottomnav .active,
+      body.nt-tasker-dashboard.nt-season-active .bottom-nav .active{
+        background:linear-gradient(110deg,#ffe9ad,#d8b45d)!important;color:#17452a!important;border-radius:10px;
+      }
+      body.nt-tasker-dashboard.nt-season-active .foot,
+      body.nt-tasker-dashboard.nt-season-active footer{
+        background:#073b24!important;color:#fff0c8!important;border-top:3px solid #d8b45d!important;
+      }
+      body.nt-tasker-dashboard.nt-season-active .nt-adsterra-banner{
+        border:1px solid #d8b45d!important;border-radius:12px;background:#fff9ec!important;
+      }
+
+            /* Full Christmas treatment for the logged-in Tasker dashboard. */
       body.nt-tasker-dashboard.nt-season-active{
         background:
           radial-gradient(ellipse at 0% 0%,rgba(190,35,52,.09),transparent 30%),
@@ -485,7 +629,10 @@
   }
 
   loadCampaign()
-    .catch(error => console.warn('[NAIJA TASK] Seasonal campaign not shown:',error))
+    .catch(error => {
+      console.warn('[NAIJA TASK] Seasonal campaign settings unavailable; using Tasker festive fallback:',error);
+      if (isTaskerAreaPage && Date.now() < fallbackCampaignEnd) render(fallbackCampaign, fallbackCampaignEnd);
+    })
     .finally(() => {
       /* Reveal the page only after the campaign/theme has either rendered or
          been confirmed unavailable. The head guard has a timeout fallback. */
