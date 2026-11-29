@@ -4745,6 +4745,7 @@ function initAdminTurnstile() {
     script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
     script.async = true;
     script.defer = true;
+    script.setAttribute("data-cfasync", "false");
     script.onload = () => {
       if (window.turnstile && typeof window.turnstile.render === "function") resolve(window.turnstile);
       else reject(new Error("Cloudflare verification did not initialize. Refresh and try again."));
@@ -13758,104 +13759,7 @@ async function saveServicePricing(){
   }
 })();
 </script>
-<script id="nt-admin-turnstile-fallback">
-/* Independent fallback: keep the admin security check alive even if another
-   admin initializer fails before reaching its CAPTCHA startup call. */
-(function () {
-  function startAdminCaptchaFallback() {
-    const target = document.getElementById("nt-admin-turnstile");
-    const status = document.getElementById("nt-admin-captcha-status");
-    if (!target || target.dataset.ntFallbackStarted === "1") return;
-    if (target.querySelector("iframe") || window.__ntAdminCaptchaWidgetId !== undefined) return;
-    target.dataset.ntFallbackStarted = "1";
-    const say = (message, error) => {
-      if (status) {
-        status.textContent = message;
-        status.style.color = error ? "#b52222" : "#647568";
-      }
-    };
-    say("Connecting to Cloudflare security verification…", false);
-    let settled = false;
-    const timer = window.setTimeout(() => {
-      if (!settled) say("Cloudflare verification is taking too long. Check your connection or browser content blockers, then refresh.", true);
-    }, 12000);
-    const render = () => {
-      if (settled) return;
-      if (!window.turnstile || typeof window.turnstile.render !== "function") {
-        settled = true;
-        window.clearTimeout(timer);
-        say("Cloudflare verification did not initialize. Check your connection and refresh.", true);
-        return;
-      }
-      try {
-        const widgetId = window.turnstile.render(target, {
-          sitekey: "0x4AAAAAAGTKGcv_i0KmI7MS",
-          theme: "light",
-          callback: function (token) {
-            try { ntAdminTurnstileToken = token || ""; } catch (_) {}
-            try { ntAdminTurnstilePromise = Promise.resolve(); } catch (_) {}
-            window.__ntAdminCaptchaToken = token || "";
-            say(token ? "Security check completed. You can now sign in." : "Complete the Cloudflare security check before signing in.", false);
-          },
-          "expired-callback": function () {
-            try { ntAdminTurnstileToken = ""; } catch (_) {}
-            window.__ntAdminCaptchaToken = "";
-            say("The security check expired. Please complete it again.", true);
-          },
-          "error-callback": function () {
-            try { ntAdminTurnstileToken = ""; } catch (_) {}
-            window.__ntAdminCaptchaToken = "";
-            say("Cloudflare could not display the security check. Check your connection or browser settings.", true);
-          }
-        });
-        window.__ntAdminCaptchaWidgetId = widgetId;
-        try { ntAdminTurnstileWidgetId = widgetId; } catch (_) {}
-        try { ntAdminTurnstilePromise = Promise.resolve(); } catch (_) {}
-        settled = true;
-        window.clearTimeout(timer);
-        say("Complete the Cloudflare security check before signing in.", false);
-      } catch (error) {
-        settled = true;
-        window.clearTimeout(timer);
-        say("Cloudflare verification could not be displayed: " + (error.message || "please refresh"), true);
-        console.error("Admin CAPTCHA fallback render failed:", error);
-      }
-    };
-    if (window.turnstile && typeof window.turnstile.render === "function") {
-      render();
-      return;
-    }
-    const script = document.createElement("script");
-    script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-    script.async = true;
-    script.defer = true;
-    script.setAttribute("data-cfasync", "false");
-    script.onload = render;
-    script.onerror = function () {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(timer);
-      say("Cloudflare verification could not load. Check your connection or browser content blockers.", true);
-    };
-    document.head.appendChild(script);
-  }
-  function delayedStart() {
-    window.setTimeout(function () {
-      const target = document.getElementById("nt-admin-turnstile");
-      if (target && (target.querySelector("iframe") || target.dataset.ntFallbackStarted === "1")) return;
-      try {
-        if (typeof ntAdminTurnstileWidgetId !== "undefined" && ntAdminTurnstileWidgetId !== null) return;
-      } catch (_) {}
-      startAdminCaptchaFallback();
-    }, 2500);
-  }
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", delayedStart, { once: true });
-  } else {
-    delayedStart();
-  }
-})();
-</script>
+
 <style id="nt-admin-turnstile-layout">#nt-admin-turnstile{display:block!important;width:100%;min-width:0;min-height:65px;overflow:visible}#nt-admin-turnstile iframe{display:block!important;max-width:100%}</style>
 <style id="nt-global-root-palette">:root{--nt-forest:#064E2B;--nt-deep:#073B24;--nt-dark-green:#073B24;--nt-green:#0B8F45;--nt-bright:#16A34A;--nt-bright-green:#16A34A;--nt-lime:#B7F34A;--nt-white:#FFFFFF;--nt-surface:#FFFFFF;--nt-card:#FFFFFF;--nt-soft-white:#F7FBF7;--nt-bg:#F1F8F2;--nt-pale:#EAF5EC;--nt-leaf:#EAF5EC;--nt-cream:#F7FBF7;--nt-ink:#173326;--nt-muted:#647568;--nt-line:#DCE9DE;--nt-border:#DCE9DE;--nt-success:#168443}</style>
 </body>
