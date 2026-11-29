@@ -745,10 +745,10 @@ function isCustomCommentTask(task){
  const source=[task?.service_key,task?.task_service_key,task?.task_type,task?.title,task?.description,...(Array.isArray(task?.requirements)?task.requirements:[])].filter(Boolean).join(" ").toLowerCase();
  return /custom[\s_-]*comments?|custom_comment/.test(source);
 }
-function renderCustomCommentSuggestions(copyText){
- const comments=String(copyText||"").split(/\r?\n/).map(line=>line.replace(/^\s*\d+[.)-]\s*/,"").trim()).filter(Boolean).slice(0,20);
- if(!comments.length)return "";
- return '<section class="nt-comment-helper" aria-label="Custom comment suggestions"><div class="nt-comment-head"><span>✍️</span><div><b>20 custom comment suggestions</b><small>Choose one that genuinely fits your response. Personalize it before posting.</small></div></div><div class="nt-comment-ideas">'+comments.map((comment,index)=>'<div class="nt-comment-idea"><p>'+escapeHtml(comment)+'</p><button type="button" data-nt-custom-comment="'+index+'">Copy this comment</button></div>').join("")+'</div><p class="nt-comment-note">These are suggestions only. Do not present invented personal experiences or reviews as your own.</p></section>';
+function renderCustomCommentBlock(copyText){
+ const comment=String(copyText||"").trim();
+ if(!comment)return "";
+ return '<div class="field"><div class="lab" style="font-size:14px">Comment to Post</div><div class="box" id="ntExactTaskComment">'+escapeHtml(comment)+'</div><button type="button" class="btn s sm" style="margin-top:8px" id="copyTaskTextBtn">Copy</button><div class="help">Post this exact comment to complete the task.</div></div>';
 }
 function attachCommentHelper(){
  const button=$("ntGenerateComments"),source=$("ntCommentSource"),output=$("ntCommentIdeas"),count=$("ntCommentCount"),label=$("ntCommentCategory");
@@ -938,15 +938,26 @@ function openTask(task, verifiedSocialAccount=null){
   const submitted = currentSubmissionIds.has(taskId(task)) || (!!taskTarget && currentSubmissionTargets.has(taskTarget));
   const photo = needsPhotoProof(task);
 
+  const totalSlots=Number(task.max_total_completions ?? task.slots);
+  const completedSlots=Number(task.completed_count ?? task.total_completions ?? 0);
+  const slotsLeft=Number.isFinite(totalSlots)&&totalSlots>0?Math.max(totalSlots-(Number.isFinite(completedSlots)?completedSlots:0),0):null;
+  const customComment=isCustomCommentTask(task);
+  const taskInstructions=customComment
+    ? "1. Copy the comment.\\n2. Go to the post.\\n3. Comment the copied comment."
+    : (task.description || "Open the task link, complete the task, then upload your screenshot.");
   $("selectedTaskDetails").innerHTML = `
-    <div class="sheet-head">
-      <div class="logo" aria-hidden="true">${LOGOS[cat]}</div>
-      <div class="task-t"><h2>${escapeHtml(task.title || "Untitled task")}</h2><div class="plat">${String(task.task_type||"").startsWith("business_") ? "Business service" : NAMES[cat]} · Earn ${escapeHtml(money(getTaskReward(task)))}</div><div class="help">Task reference #${escapeHtml(String(task.id))}</div></div>
-    </div>
-
-    <div class="field"><div class="lab" style="font-size:14px">Task instructions</div>
-      <div class="box">${escapeHtml(task.description || "Open the task link, complete the task, then upload your screenshot.")}</div></div>
-    ${!isPrivateFeedbackTask(task) && !isCustomCommentTask(task) && getTaskActionKey(task)==="comment" ? `
+    <section class="field" style="padding:13px;border:1px solid #dce9de;border-radius:14px;background:#f7fbf7">
+      <div class="lab" style="font-size:15px">Task Summary</div>
+      <div class="meta" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0">
+        <div><div class="help">Task Type</div><b>${escapeHtml(String(task.task_type||"").startsWith("business_") ? "Business service" : NAMES[cat])}</b></div>
+        <div><div class="help">Task Title</div><b>${escapeHtml(getTaskCardTitle(task))}</b></div>
+        <div><div class="help">Earn</div><b style="color:#075b2c">${escapeHtml(money(getTaskReward(task)))}</b></div>
+        <div><div class="help">Slots Available</div><b>${slotsLeft===null?"Limited":slotsLeft}</b></div>
+      </div>
+    </section>
+    <div class="field"><div class="lab" style="font-size:14px">Task Instructions</div>
+      <div class="box">${escapeHtml(taskInstructions)}</div></div>
+    ${!isPrivateFeedbackTask(task) && !customComment && getTaskActionKey(task)==="comment" ? `
     <section class="nt-comment-helper" aria-label="Comment idea helper">
       <div class="nt-comment-head"><span>✍️</span><div><b>Smart comment suggestions</b><small>Detects the topic and drafts relevant options</small></div></div>
       <label class="lab" for="ntCommentSource">Post text (optional if task details explain it)</label>
@@ -958,8 +969,8 @@ function openTask(task, verifiedSocialAccount=null){
       <p class="nt-comment-note">Review each suggestion and post only comments that reflect your genuine response. Nothing is posted automatically.</p>
     </section>` : ""}
     ${task.uploader_username ? `<div class="field"><div class="lab">Account to use</div><div class="box">${escapeHtml(task.uploader_username)}</div></div>` : ""}
-    ${isCustomCommentTask(task) && task.copy_text ? renderCustomCommentSuggestions(task.copy_text) : task.copy_text ? `<div class="field"><div class="lab">Text to use</div><div class="box">${escapeHtml(task.copy_text)}</div><button type="button" class="btn s sm" style="margin-top:8px" id="copyTaskTextBtn">Copy text</button></div>` : ""}
-    ${safeUrl ? `<div class="field"><div class="lab" style="font-size:14px">Target link</div>
+    ${customComment && task.copy_text ? renderCustomCommentBlock(task.copy_text) : !customComment && task.copy_text ? `<div class="field"><div class="lab">Text to use</div><div class="box">${escapeHtml(task.copy_text)}</div><button type="button" class="btn s sm" style="margin-top:8px" id="copyTaskTextBtn">Copy text</button></div>` : ""}
+    ${safeUrl ? `<div class="field"><div class="lab" style="font-size:14px">${customComment ? "Task Link" : "Target link"}</div>
       <div class="linkrow"><div class="linkbox">${escapeHtml(safeUrl)}</div><a class="btn p" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">Open</a></div><div class="help">Complete the requested action on this exact destination, then return here to submit your proof.</div></div>` : ""}
     ${submitted ? '<div class="notice show info">You already submitted this task. It cannot be submitted again.</div>' : ""}`;
 
