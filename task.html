@@ -708,6 +708,15 @@ function buildCommentIdeas(postText,count=5){
  const shuffled=pool.map(v=>({v,r:Math.random()})).sort((x,y)=>x.r-y.r).map(x=>x.v);
  return {category,ideas:shuffled.slice(0,Math.max(5,Math.min(10,Number(count)||5)))};
 }
+function isCustomCommentTask(task){
+ const source=[task?.service_key,task?.task_service_key,task?.task_type,task?.title,task?.description,...(Array.isArray(task?.requirements)?task.requirements:[])].filter(Boolean).join(" ").toLowerCase();
+ return /custom[\s_-]*comments?|custom_comment/.test(source);
+}
+function renderCustomCommentSuggestions(copyText){
+ const comments=String(copyText||"").split(/\r?\n/).map(line=>line.replace(/^\s*\d+[.)-]\s*/,"").trim()).filter(Boolean).slice(0,20);
+ if(!comments.length)return "";
+ return '<section class="nt-comment-helper" aria-label="Custom comment suggestions"><div class="nt-comment-head"><span>✍️</span><div><b>20 custom comment suggestions</b><small>Choose one that genuinely fits your response. Personalize it before posting.</small></div></div><div class="nt-comment-ideas">'+comments.map((comment,index)=>'<div class="nt-comment-idea"><p>'+escapeHtml(comment)+'</p><button type="button" data-nt-custom-comment="'+index+'">Copy this comment</button></div>').join("")+'</div><p class="nt-comment-note">These are suggestions only. Do not present invented personal experiences or reviews as your own.</p></section>';
+}
 function attachCommentHelper(){
  const button=$("ntGenerateComments"),source=$("ntCommentSource"),output=$("ntCommentIdeas"),count=$("ntCommentCount"),label=$("ntCommentCategory");
  if(!button||!source||!output)return;
@@ -723,9 +732,7 @@ function attachCommentHelper(){
    }));
   }catch(error){output.innerHTML='<p class="nt-comment-note" role="alert">'+escapeHtml(error.message)+'</p>';}
  });
-  // Generate suggestions immediately from the selected task details.
-  // Workers can regenerate them or paste the actual post text for better context.
-  button.click();
+ button.click();
 }
 
 async function renderSavedUsernameSuggestions(task){
@@ -906,7 +913,7 @@ function openTask(task, verifiedSocialAccount=null){
 
     <div class="field"><div class="lab" style="font-size:14px">Task instructions</div>
       <div class="box">${escapeHtml(task.description || "Open the task link, complete the task, then upload your screenshot.")}</div></div>
-    ${!isPrivateFeedbackTask(task) && getTaskActionKey(task)==="comment" ? `
+    ${!isPrivateFeedbackTask(task) && !isCustomCommentTask(task) && getTaskActionKey(task)==="comment" ? `
     <section class="nt-comment-helper" aria-label="Comment idea helper">
       <div class="nt-comment-head"><span>✍️</span><div><b>Smart comment suggestions</b><small>Detects the topic and drafts relevant options</small></div></div>
       <label class="lab" for="ntCommentSource">Post text (optional if task details explain it)</label>
@@ -918,7 +925,7 @@ function openTask(task, verifiedSocialAccount=null){
       <p class="nt-comment-note">Review each suggestion and post only comments that reflect your genuine response. Nothing is posted automatically.</p>
     </section>` : ""}
     ${task.uploader_username ? `<div class="field"><div class="lab">Account to use</div><div class="box">${escapeHtml(task.uploader_username)}</div></div>` : ""}
-    ${task.copy_text ? `<div class="field"><div class="lab">Text to use</div><div class="box">${escapeHtml(task.copy_text)}</div><button type="button" class="btn s sm" style="margin-top:8px" id="copyTaskTextBtn">Copy text</button></div>` : ""}
+    ${isCustomCommentTask(task) && task.copy_text ? renderCustomCommentSuggestions(task.copy_text) : task.copy_text ? `<div class="field"><div class="lab">Text to use</div><div class="box">${escapeHtml(task.copy_text)}</div><button type="button" class="btn s sm" style="margin-top:8px" id="copyTaskTextBtn">Copy text</button></div>` : ""}
     ${safeUrl ? `<div class="field"><div class="lab" style="font-size:14px">Target link</div>
       <div class="linkrow"><div class="linkbox">${escapeHtml(safeUrl)}</div><a class="btn p" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">Open</a></div><div class="help">Complete the requested action on this exact destination, then return here to submit your proof.</div></div>` : ""}
     ${submitted ? '<div class="notice show info">You already submitted this task. It cannot be submitted again.</div>' : ""}`;
@@ -976,6 +983,15 @@ function openTask(task, verifiedSocialAccount=null){
 
   attachCommentHelper();
 
+  document.querySelectorAll("[data-nt-custom-comment]").forEach(button=>{
+    button.addEventListener("click",async()=>{
+      const card=button.closest(".nt-comment-idea");
+      const text=card?.querySelector("p")?.textContent||"";
+      if(!text)return;
+      try{await navigator.clipboard.writeText(text);button.textContent="Copied";}
+      catch{button.textContent="Select and copy";const range=document.createRange();range.selectNodeContents(card.querySelector("p"));const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);}
+    });
+  });
   const cb = $("copyTaskTextBtn");
   if (cb) cb.addEventListener("click", async () => {
     try{ await navigator.clipboard.writeText(String(task.copy_text || "")); showNotice("Text copied.", "success"); }
