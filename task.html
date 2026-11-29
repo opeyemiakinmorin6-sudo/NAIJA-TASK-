@@ -187,6 +187,25 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}a{color:inherit;
 .drop.has-preview .preview.show{display:block;width:100%;height:min(62vh,480px);min-height:240px;max-height:480px;object-fit:contain;margin:0;border:3px solid var(--green);border-radius:14px;background:#07190d;box-shadow:0 8px 22px rgba(6,77,37,.18)}
 .drop.has-preview b{font-size:15px;letter-spacing:.2px}
 .drop.has-preview span:not(.cam){font-size:12px}
+
+/* Task cards: platform, task name, availability, review time and reward */
+.nt-task-card{display:grid;grid-template-columns:46px minmax(0,1fr);align-items:start;gap:11px;padding:13px;border:1px solid #d8e7da;border-radius:16px;background:#fff;box-shadow:0 4px 13px rgba(15,70,35,.06)}
+.nt-task-card .tile{width:46px;height:46px;flex:0 0 46px;border-radius:12px}
+.nt-task-card .tile svg{width:27px;height:27px}
+.nt-task-content{min-width:0}
+.nt-task-content .plat{font-size:11px;font-weight:750;color:#617568;line-height:1.35}
+.nt-task-content h2{font-size:16px;line-height:1.3;margin:4px 0 9px;color:#173326;display:block;overflow:visible}
+.nt-task-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0}
+.nt-task-meta .pill{background:#eaf6ec;color:#176536;font-size:11px;font-weight:800;padding:5px 8px}
+.nt-verification{font-size:10.5px;color:#68796e;font-weight:650}
+.nt-task-actions{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:13px;padding-top:10px;border-top:1px solid #edf2ed}
+.nt-earn{display:flex;align-items:baseline;gap:7px;min-width:0}
+.nt-earn span{font-size:11px;color:#647568;font-weight:750}
+.nt-earn strong{font-size:20px;line-height:1;font-weight:900;letter-spacing:-.4px;color:#075b2c}
+.nt-task-card .btn.start{min-height:38px;padding:0 16px;border:0;border-radius:10px;background:#087f36;color:#fff;font-size:12px;font-weight:850;white-space:nowrap}
+.nt-task-card .btn.start:active{background:#064d25}
+@media(min-width:650px){.nt-task-card{padding:14px}.nt-task-content h2{font-size:16px}}
+@media(max-width:360px){.nt-task-card{grid-template-columns:40px minmax(0,1fr);gap:9px;padding:11px}.nt-task-card .tile{width:40px;height:40px}.nt-task-actions{gap:7px}.nt-task-card .btn.start{padding:0 11px}}
 </style>
   <link rel="stylesheet" href="/assets/naija-design-system.css?v=2">
 
@@ -489,19 +508,19 @@ function renderTasks(){
     const pct = hasSlots ? Math.min(100, Math.round(((total - left) / total) * 100)) : 0;
 
     return `
-    <article class="task">
+    <article class="task nt-task-card">
       <div class="tile" aria-hidden="true">${LOGOS[cat]}</div>
-      <div class="task-t">
+      <div class="task-t nt-task-content">
         <div class="plat">${String(task.task_type||"").startsWith("business_") ? "Business service" : NAMES[cat]} • Task</div>
         <h2>${escapeHtml(task.title || "Untitled task")}</h2>
-        <div class="meta">
-          <span class="pill">${hasSlots ? left + " slot" + (left === 1 ? "" : "s") + " left" : "Limited slots"}</span>
-          <span class="pill">${needsPhotoProof(task) ? "Screenshot" : "Paid after review"}</span>
+        <div class="meta nt-task-meta">
+          <span class="pill nt-slots">${hasSlots ? left + " slot" + (left === 1 ? "" : "s") + " left" : "Limited slots"}</span>
+          <span class="nt-verification">Verification in 24–48h</span>
         </div>
-      </div>
-      <div class="act">
-        <div class="earn-v">${money(getTaskReward(task))}</div>
-        <button class="btn start" type="button" data-task-id="${escapeHtml(id)}">Start</button>
+        <div class="nt-task-actions">
+          <div class="nt-earn"><span>Earn</span><strong>${money(getTaskReward(task))}</strong></div>
+          <button class="btn start" type="button" data-task-id="${escapeHtml(id)}">Start Task</button>
+        </div>
       </div>
     </article>`;
   }).join("");
