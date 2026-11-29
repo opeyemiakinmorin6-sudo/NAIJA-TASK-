@@ -904,7 +904,15 @@ function validateReward(){
 ========================================= */
 
 
-let ntPosterCommentTimer=null;
+function ntBuildPosterOfflineComments(title,description){
+ const subject=String(title||"this topic").replace(/\s+/g," ").trim().slice(0,100)||"this topic";
+ const detail=String(description||"").replace(/\s+/g," ").trim().slice(0,180);
+ const patterns=[
+ "What part of "+subject+" do you find most interesting?","There is a useful point to explore here: "+subject+".","Could you share a little more about "+subject+"?","The idea behind "+subject+" is worth discussing.","I would like to understand more about "+subject+".","Which detail about "+subject+" stands out to you?","This brings up an interesting conversation about "+subject+".","What would you add to the discussion on "+subject+"?","There are a few angles to consider with "+subject+".","How does "+subject+" connect with what people need?","The details around "+subject+" make this an interesting topic.","What question would you ask about "+subject+"?","It would be helpful to hear different views on "+subject+".","Which part of "+subject+" deserves more attention?","There is room for a thoughtful discussion about "+subject+".","What should people know first about "+subject+"?","I like that this topic opens up a wider discussion about "+subject+".","What is one thing you would clarify about "+subject+"?","This could be a good starting point for a conversation about "+subject+".","What perspective do you think is missing from the discussion about "+subject+"?"
+ ];
+ return patterns.map(line=>detail?line+" The brief also notes: "+detail.slice(0,85):line);
+}
+\nlet ntPosterCommentTimer=null;
 let ntPosterCommentRequest=0;
 async function ntRefreshPosterCommentSuggestions(force=false){
  const key=document.getElementById("category")?.value||"";
@@ -941,9 +949,14 @@ async function ntRefreshPosterCommentSuggestions(force=false){
     if(preview)preview.textContent=formatted;
     if(status)status.textContent="20 AI-generated comments are ready. Edit the list before continuing.";
   }catch(error){
-    if(status)status.textContent=error?.message||"AI generation failed. Check the AI service setup and try again.";
-    if(preview)preview.textContent="No template comments were inserted. Fix the AI service setup, then tap Generate 20 AI comments.";
-    console.error("Poster custom comment generation failed:",error);
+    if(requestId===ntPosterCommentRequest){
+      const offline=ntBuildPosterOfflineComments(title,description);
+      const formatted=offline.map((v,i)=>(i+1)+". "+v).join("\\n");
+      if(copy)copy.value=formatted;
+      if(preview)preview.textContent=formatted;
+      if(status)status.textContent="20 task-based suggestions created with the built-in generator (not AI). You can edit them before continuing.";
+    }
+    console.warn("AI comment generation unavailable; used built-in suggestions:",error);
   }finally{
     if(requestId===ntPosterCommentRequest&&button){button.disabled=false;button.textContent="Generate 20 AI comments";}
   }
