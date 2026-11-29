@@ -6759,7 +6759,10 @@ async function ntRefreshAdminCommentSuggestions(force=false){
  const button=panel.querySelector("button");
  const status=$("adminCommentSuggestionStatus");
  if(button){button.disabled=true;button.textContent="Generating…";}
- if(status)status.textContent="Creating 20 unique comments from your task details…";
+ const instant=ntBuildOfflineCustomComments(title,description,platform).map((v,i)=>(i+1)+". "+v).join("\\n");
+ if(copy)copy.value=instant;
+ if(preview)preview.textContent=instant;
+ if(status)status.textContent="20 custom comment suggestions are ready. Checking whether the optional AI service is available…";
  try{
    const client=await ensureAdminSupabase();
    const {data,error}=await client.functions.invoke("generate-custom-comments",{body:{platform,title,description,taskLink}});
