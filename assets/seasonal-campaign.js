@@ -7,7 +7,7 @@
 
   const SUPABASE_URL = 'https://jwakveeiynpakunwjzkj.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_iT-y7ZOr_7g_SOx6ZPzR2A_ZjjnLZ6D';
-  const EXCLUDED = /^(admin(?:-.*)?|forgot-password|reset-password|auth-callback)\.html$/i;
+  const EXCLUDED = /^(admin(?:-.*)?|auth-callback)\.html$/i;
   const page = location.pathname.split('/').pop() || 'index.html';
   const isTaskerAreaPage = /^(dashboard|task|proof|proofs|wallet|withdrawal|transactions|activation|retry|approved|cancelled|applied-jobs|completed-jobs|social-accounts|referrals|reviews|vip|support|support-centre|announcements|appeals|security|marketplace|marketplace-chat|community|airtime-data|games|naija-games|arena|brain-battle|starlife|starlife-3d|ai-assistant|ai-care|notifications|notification-settings|profile|more|promote|private-chat)\.html$/i.test(page);
   const isPosterAreaPage = /^(poster-dashboard|poster-job|post-job|post-business)\.html$/i.test(page);
