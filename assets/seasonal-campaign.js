@@ -13,7 +13,7 @@
   const isPosterAreaPage = /^(poster-dashboard|poster-job|post-job|post-business)\.html$/i.test(page);
   const isAuthPage = /^(login|signup|poster-login|poster-signup|forgot-password|reset-password|auth-callback)\.html$/i.test(page);
   const hideCampaignBanner = isAuthPage || /^poster-payment\.html$/i.test(page);
-  const fallbackCampaignEnd = new Date('2027-01-15T23:59:59+01:00').getTime();
+  const fallbackCampaignEnd = new Date('2027-01-03T00:00:00+01:00').getTime();
   const fallbackCampaign = {
     campaign_key: 'christmas-new-year-2026-27',
     name: 'Christmas & New Year 2026/27',
