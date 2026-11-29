@@ -6695,12 +6695,46 @@ function filterTasks() {
 
 
 function ntBuildOfflineCustomComments(title,description,platform){
- const subject=String(title||"this topic").replace(/\s+/g," ").trim().slice(0,100)||"this topic";
- const detail=String(description||"").replace(/\s+/g," ").trim().slice(0,180);
- const patterns=[
- "What part of "+subject+" do you find most interesting?","There is a useful point to explore here: "+subject+".","Could you share a little more about "+subject+"?","The idea behind "+subject+" is worth discussing.","I would like to understand more about "+subject+".","Which detail about "+subject+" stands out to you?","This brings up an interesting conversation about "+subject+".","What would you add to the discussion on "+subject+"?","There are a few angles to consider with "+subject+".","How does "+subject+" connect with what people need?","The details around "+subject+" make this an interesting topic.","What question would you ask about "+subject+"?","It would be helpful to hear different views on "+subject+".","Which part of "+subject+" deserves more attention?","There is room for a thoughtful discussion about "+subject+".","What should people know first about "+subject+"?","I like that this topic opens up a wider discussion about "+subject+".","What is one thing you would clarify about "+subject+"?","This could be a good starting point for a conversation about "+subject+".","What perspective do you think is missing from the discussion about "+subject+"?"
+ const clean=value=>String(value||"").replace(/https?:\/\/\S+/gi," ").replace(/[\r\n\t]+/g," ").replace(/\s+/g," ").replace(/^[\s:;,.!?-]+|[\s:;,.!?-]+$/g,"").trim();
+ const titleText=clean(title)||"this topic";
+ const descriptionText=clean(description);
+ const platformText=clean(platform);
+ const stop=new Set(("the a an and or but to of in on for with from by about this that these those is are was were be been being it its as at into your you we our their they them he she his her i me my do does did can could should would will may might must please kindly follow visit click like share comment post video page account task complete make sure provide submit").split(" "));
+ const sentences=descriptionText.split(/(?<=[.!?])\s+|[;|]+/).map(clean).filter(s=>s.length>=12);
+ const usefulSentences=sentences.filter(s=>! /^(please|kindly|make sure|follow the instruction|complete the task)/i.test(s));
+ const words=(descriptionText+" "+titleText).toLowerCase().match(/[a-z0-9][a-z0-9'-]{2,}/g)||[];
+ const keywords=[...new Set(words.filter(w=>!stop.has(w)))].slice(0,8);
+ const anchors=[titleText,...usefulSentences.slice(0,3),keywords.length?"the details about "+keywords.slice(0,3).join(", "):""].filter(Boolean);
+ const anchor=(i)=>anchors[i%anchors.length];
+ const templates=[
+  a=>"Which part of "+a+" would you like to know more about?",
+  a=>"What stands out to you most about "+a+"?",
+  a=>"What would you say is the key takeaway from "+a+"?",
+  a=>"Which detail in "+a+" deserves a closer look?",
+  a=>"How would you explain "+a+" to someone discovering it for the first time?",
+  a=>"What question comes to mind when you see "+a+"?",
+  a=>"What additional detail would make "+a+" clearer?",
+  a=>"Which aspect of "+a+" do you think people may overlook?",
+  a=>"What would you like the creator to explain further about "+a+"?",
+  a=>"How could "+a+" be made even more useful to its audience?",
+  a=>"What is the most interesting point raised by "+a+"?",
+  a=>"Which part of "+a+" would you discuss with a friend?",
+  a=>"What practical point should viewers take away from "+a+"?",
+  a=>"Is there another perspective on "+a+" worth considering?",
+  a=>"What would help a first-time viewer understand "+a+" better?",
+  a=>"Which detail about "+a+" would you highlight and why?",
+  a=>"What follow-up topic would naturally come after "+a+"?",
+  a=>"What is one thoughtful question people could ask about "+a+"?",
+  a=>"Which point in "+a+" deserves more conversation?",
+  a=>"What would you add to the discussion around "+a+"?"
  ];
- return patterns.map(line=>detail?line+" The brief also notes: "+detail.slice(0,85):line);
+ const output=[];
+ for(let i=0;i<templates.length;i++){
+  let value=templates[i](anchor(i));
+  if(platformText&&i%5===4)value=value.replace(/viewers|viewer/g,"people on "+platformText);
+  if(!output.includes(value))output.push(value);
+ }
+ return output.slice(0,20);
 }
 \nfunction ntIsCustomCommentService(key){return /custom_comment/i.test(String(key||""));}
 let ntAdminCommentRequest = 0;
