@@ -80,7 +80,10 @@
     if (!response.ok) throw new Error('Seasonal campaign settings are unavailable.');
     const rows = await response.json();
     const campaign = Array.isArray(rows) ? rows[0] : null;
-    if (!campaign) {\n      if (isTaskerAreaPage && Date.now() < fallbackCampaignEnd) render(fallbackCampaign, fallbackCampaignEnd);\n      return;\n    }
+    if (!campaign) {
+      if (isTaskerAreaPage && Date.now() < fallbackCampaignEnd) render(fallbackCampaign, fallbackCampaignEnd);
+      return;
+    }
     const start = Date.parse(campaign.starts_at);
     const end = Date.parse(campaign.ends_at);
     const now = Date.now();
