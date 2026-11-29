@@ -278,15 +278,19 @@
     const place = () => {
       const main = document.querySelector('body > main, body > #app main, body > .main-content, main');
       const header = document.querySelector('body > header, body > .topbar, body > nav');
-      /* Put the campaign INSIDE the page's main content as its first block.
-         This guarantees it appears at the very top of the homepage content,
-         ahead of the existing hero and every other homepage section. */
-      /* Install the complete seasonal stylesheet before revealing the campaign markup.
-         This prevents a visible unthemed frame between the HTML paint and campaign render. */
+      /* Install the complete seasonal stylesheet before revealing the campaign markup. */
       document.head.append(style);
-      if (main) main.insertBefore(section, main.firstChild);
-      else if (header) header.insertAdjacentElement('afterend', section);
-      else document.body.insertBefore(section, document.body.firstChild);
+      /* Keep the logged-in Tasker campaign as a standalone full-width banner
+         between the top navigation and dashboard main, never inside task content. */
+      if (/^dashboard\.html$/i.test(page) && header) {
+        header.insertAdjacentElement('afterend', section);
+      } else if (main) {
+        main.insertBefore(section, main.firstChild);
+      } else if (header) {
+        header.insertAdjacentElement('afterend', section);
+      } else {
+        document.body.insertBefore(section, document.body.firstChild);
+      }
     };
     if (document.body) place();
     else document.addEventListener('DOMContentLoaded',place,{once:true});
