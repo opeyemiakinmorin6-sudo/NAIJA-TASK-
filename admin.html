@@ -6696,7 +6696,7 @@ function filterTasks() {
 
 function ntIsCustomCommentService(key){return /custom_comment/i.test(String(key||""));}
 function ntMakeCommentSuggestions(title,description,platform){
- const topic=String(title||description||"this post").replace(/https?:\\/\\/\\S+/g,"").replace(/\\s+/g," ").trim().slice(0,100)||"this post";
+ const topic=String(title||description||"this post").replaceAll("\n"," ").trim().slice(0,100)||"this post";
  const safeTopic=topic.replace(/[.!?]+$/g,"");
  const platformName=String(platform||"this platform").trim();
  return [
@@ -6719,8 +6719,8 @@ function ntRefreshAdminCommentSuggestions(force=false){
  panel.style.display="block";
  const existing=String(copy?.value||"").trim();
  const ideas=ntMakeCommentSuggestions($("taskTitle")?.value,$("taskDescription")?.value,$("adminTaskPlatform")?.value);
- if(copy&&(!existing||force))copy.value=ideas.map((v,i)=>(i+1)+". "+v).join("\\n");
- if(preview)preview.textContent=(copy?.value||ideas.join("\\n"));
+ if(copy&&(!existing||force))copy.value=ideas.map((v,i)=>(i+1)+". "+v).join("\n");
+ if(preview)preview.textContent=(copy?.value||ideas.join("\n"));
 }
 
 function renderAdminTaskServiceOptions(selectedKey = "") {
@@ -6982,7 +6982,7 @@ async function saveTask() {
     if (taskType === "social") {
       requirements.push("Platform: " + selectedPlatform, "Task action: " + selectedService);
       if(ntIsCustomCommentService(selectedServiceKey) && !copyText){
-        copyText=ntMakeCommentSuggestions(title,$("taskDescription")?.value,selectedPlatform).map((v,i)=>(i+1)+". "+v).join("\\n");
+        copyText=ntMakeCommentSuggestions(title,$("taskDescription")?.value,selectedPlatform).map((v,i)=>(i+1)+". "+v).join("\n");
       }
     }
 
