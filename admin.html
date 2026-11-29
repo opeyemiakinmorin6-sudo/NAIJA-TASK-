@@ -4428,9 +4428,9 @@ td,th{padding:13px 11px}
 
       <div class="field full" id="adminCommentSuggestionNotice" style="display:none;border:1px solid #cfe5d3;border-radius:12px;padding:12px;background:#f4fbf5">
         <strong style="display:block;color:#075b2c;margin-bottom:5px">✍️ Custom comment suggestions</strong>
-        <small class="small">Suggestions are created from the task title and instructions. You can edit them in the Copy Text box above before saving.</small>
+        <small class="small">Generate 20 unique AI-written suggestions using the task title, platform, link and instructions. The list stays editable and is not posted automatically.</small><div id="adminCommentSuggestionStatus" class="small" style="margin-top:7px" aria-live="polite">Add task details to generate comments.</div>
         <div id="adminCommentSuggestionPreview" style="white-space:pre-wrap;font-size:12px;line-height:1.6;margin-top:8px;color:#24432e"></div>
-        <button type="button" class="secondary" style="margin-top:8px" onclick="ntRefreshAdminCommentSuggestions(true)">Regenerate suggestions</button>
+        <button type="button" class="secondary" style="margin-top:8px" onclick="ntRefreshAdminCommentSuggestions(true)">Generate 20 AI comments</button>
       </div>
 
       </div>
@@ -6695,34 +6695,45 @@ function filterTasks() {
 
 
 function ntIsCustomCommentService(key){return /custom_comment/i.test(String(key||""));}
-function ntMakeCommentSuggestions(title,description,platform){
- const topic=String(title||description||"this post").replaceAll("\n"," ").trim().slice(0,100)||"this post";
- const safeTopic=topic.replace(/[.!?]+$/g,"");
- const platformName=String(platform||"this platform").trim();
- return [
-  "What is the main idea behind “"+safeTopic+"”?",
-  "Could you share a little more detail about “"+safeTopic+"”?",
-  "Which part of this update should people pay attention to?",
-  "Is there a link or source where people can learn more?",
-  "What inspired this post?",
-  "How does this work for someone seeing it for the first time?",
-  "Are there any important details people should know?",
-  "What would you say is the key takeaway here?",
-  "Thanks for sharing this. Where can the full information be found?",
-  "What questions do you think people may have about this?"
- ];
-}
-function ntRefreshAdminCommentSuggestions(force=false){
+let ntAdminCommentRequest = 0;
+async function ntRefreshAdminCommentSuggestions(force=false){
  const key=$("adminTaskService")?.value||"";
  const panel=$("adminCommentSuggestionNotice"),preview=$("adminCommentSuggestionPreview"),copy=$("taskCopyText");
  if(!panel||!ntIsCustomCommentService(key)){if(panel)panel.style.display="none";return;}
  panel.style.display="block";
- const existing=String(copy?.value||"").trim();
- const ideas=ntMakeCommentSuggestions($("taskTitle")?.value,$("taskDescription")?.value,$("adminTaskPlatform")?.value);
- if(copy&&(!existing||force))copy.value=ideas.map((v,i)=>(i+1)+". "+v).join("\n");
- if(preview)preview.textContent=(copy?.value||ideas.join("\n"));
+ if(!force&&String(copy?.value||"").trim()) {if(preview)preview.textContent=copy.value;return;}
+ const title=$("taskTitle")?.value.trim()||"";
+ const description=$("taskDescription")?.value.trim()||"";
+ const taskLink=$("taskLink")?.value.trim()||"";
+ const platform=$("adminTaskPlatform")?.value||"";
+ if(title.length<3||description.length<8){
+   if(preview)preview.textContent="Add a clear task title and description, then tap Generate 20 AI comments.";
+   return;
+ }
+ const requestId=++ntAdminCommentRequest;
+ const button=panel.querySelector("button");
+ const status=$("adminCommentSuggestionStatus");
+ if(button){button.disabled=true;button.textContent="Generating…";}
+ if(status)status.textContent="Creating 20 unique comments from your task details…";
+ try{
+   const client=await ensureAdminSupabase();
+   const {data,error}=await client.functions.invoke("generate-custom-comments",{body:{platform,title,description,taskLink}});
+   if(error)throw error;
+   const comments=Array.isArray(data?.comments)?data.comments:[];
+   if(data?.success!==true||comments.length!==20)throw new Error(data?.error||"The AI service did not return 20 comments. Please try again.");
+   if(requestId!==ntAdminCommentRequest)return;
+   const formatted=comments.map((v,i)=>(i+1)+". "+String(v).trim()).join("\n");
+   if(copy)copy.value=formatted;
+   if(preview)preview.textContent=formatted;
+   if(status)status.textContent="20 AI-generated comments are ready. Edit them before saving if needed.";
+ }catch(error){
+   if(status)status.textContent=error?.message||"AI generation failed. Check the AI service setup and try again.";
+   if(preview)preview.textContent="No template comments were inserted. Fix the AI service setup, then tap Generate 20 AI comments.";
+   console.error("Custom comment generation failed:",error);
+ }finally{
+   if(requestId===ntAdminCommentRequest&&button){button.disabled=false;button.textContent="Generate 20 AI comments";}
+ }
 }
-
 function renderAdminTaskServiceOptions(selectedKey = "") {
 
   const platform = $("adminTaskPlatform")?.value || "";
@@ -6982,7 +6993,9 @@ async function saveTask() {
     if (taskType === "social") {
       requirements.push("Platform: " + selectedPlatform, "Task action: " + selectedService);
       if(ntIsCustomCommentService(selectedServiceKey) && !copyText){
-        copyText=ntMakeCommentSuggestions(title,$("taskDescription")?.value,selectedPlatform).map((v,i)=>(i+1)+". "+v).join("\n");
+        toast("Generate the 20 AI custom comments before saving this task.", "warning");
+        ntRefreshAdminCommentSuggestions(true);
+        return;
       }
     }
 
