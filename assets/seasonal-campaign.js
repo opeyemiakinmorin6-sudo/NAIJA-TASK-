@@ -87,7 +87,10 @@
     const start = Date.parse(campaign.starts_at);
     const end = Date.parse(campaign.ends_at);
     const now = Date.now();
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || now < start || now >= end) return;
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || now < start || now >= end) {
+      if (isTaskerAreaPage && now < fallbackCampaignEnd) render(fallbackCampaign, fallbackCampaignEnd);
+      return;
+    }
     render(campaign, end);
   }
 
