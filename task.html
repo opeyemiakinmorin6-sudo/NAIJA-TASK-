@@ -512,7 +512,7 @@ function renderTasks(){
       <div class="tile" aria-hidden="true">${LOGOS[cat]}</div>
       <div class="task-t nt-task-content">
         <div class="plat">${String(task.task_type||"").startsWith("business_") ? "Business service" : NAMES[cat]} • Task</div>
-        <h2>${escapeHtml(task.title || "Untitled task")}</h2>
+        <h2>${escapeHtml(getTaskCardTitle(task))}</h2>
         <div class="meta nt-task-meta">
           <span class="pill nt-slots">${hasSlots ? left + " slot" + (left === 1 ? "" : "s") + " left" : "Limited slots"}</span>
           <span class="nt-verification">Verification in 24–48h</span>
@@ -676,6 +676,20 @@ function getTaskPlatformKey(task){
   for(const [key,re] of platforms)if(re.test(source))return key;
   const fallback=normalize(task?.service_key||task?.task_type||task?.title||"general").replace(/[^a-z0-9]/g,"").slice(0,34);
   return "other_"+(fallback||"general");
+}
+function getTaskCardTitle(task){
+  if (isCustomCommentTask(task)) return "Custom Comment";
+  const key=getTaskActionKey(task);
+  const labels={
+    follow:"Follow",subscribe:"Subscribe",like:"Like",comment:"Comment",
+    repost:"Repost",share:"Share",view:"View",watch:"Watch",
+    save:"Save",review:"Review",download:"Download",visit:"Website Visit",
+    signup:"Sign Up"
+  };
+  if(labels[key])return labels[key];
+  const raw=String(task?.task_type||task?.service_key||"").replace(/^business_/i,"").replace(/[_-]+/g," ").trim();
+  if(raw && !/^general$/i.test(raw))return raw.replace(/\b\w/g,ch=>ch.toUpperCase());
+  return "Task";
 }
 function getTaskActionKey(task){
   const source=[task?.task_type,task?.title,task?.description,task?.requirements].filter(Boolean).join(" ").toLowerCase();
