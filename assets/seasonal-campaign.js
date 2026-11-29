@@ -207,6 +207,32 @@
       body.nt-season-active .nt-google-btn{background:#fffefa!important;border-color:#d6b45b!important}
       body.nt-season-active .nt-turnstile-area{background:#fffaf0!important;border-color:#d6b45b!important}
       body.nt-season-active .footer{color:#f9edc8!important}
+      /* Complete festive finish for signup/login pages, including policy and ad areas. */
+      body.nt-season-active .nt-zero-tolerance{
+        background:linear-gradient(145deg,#fff2e8 0%,#fffaf0 52%,#f8e9df 100%)!important;
+        border:1px solid #b93b35!important;border-left:5px solid #b32632!important;
+        box-shadow:0 10px 25px #5b251b18!important;
+      }
+      body.nt-season-active .nt-zero-kicker{color:#9b2430!important}
+      body.nt-season-active .nt-zero-tolerance h3{color:#7b1d28!important}
+      body.nt-season-active .nt-zero-tolerance p{color:#4b3830!important}
+      body.nt-season-active .nt-policy-accept{
+        background:linear-gradient(110deg,#fff3d2,#f8e9e4)!important;
+        border-color:#d6b45b!important;color:#294b34!important;
+      }
+      body.nt-season-active .nt-policy-accept strong{color:#982638!important}
+      body.nt-season-active .nt-auth-ad-wrap,
+      body.nt-season-active .nt-public-ad{
+        background:linear-gradient(145deg,#fffdf5,#fff2e8)!important;
+        border:1px solid #d6b45b!important;box-shadow:0 8px 22px #5b321512!important;
+      }
+      body.nt-season-active .nt-auth-ad-label,
+      body.nt-season-active .nt-public-ad-label{color:#8b2430!important}
+      body.nt-season-active .legal,
+      body.nt-season-active .hint,
+      body.nt-season-active .password-feedback{color:#657568!important}
+      body.nt-season-active .message.success{background:#e8f5df!important;border:1px solid #b7d59c!important}
+      body.nt-season-active .message.error{background:#fff0ed!important;border:1px solid #e5b0a9!important}
       #nt-seasonal-campaign{grid-column:1/-1}
 
 
@@ -584,7 +610,6 @@
     const isPosterAuth = /^(poster-login|poster-signup)\.html$/i.test(page);
     const isTaskerAuth = /^(login|signup)\.html$/i.test(page);
     const isAuth = isPosterAuth || isTaskerAuth;
-    if (hideCampaignBanner) section.hidden = true;
     const section = document.createElement('section');
     section.id = 'nt-seasonal-campaign';
     if (!isHome && !isTaskerDashboard) section.classList.add('nt-campaign-compact');
@@ -634,7 +659,7 @@
     if (actions.childElementCount) copy.append(kicker,title,desc,actions,countdown);
     else copy.append(kicker,title,desc,countdown);
     section.append(copy,art);
-    if (isHome || isTaskerAreaPage || isPosterAreaPage) {
+    if (isHome || isTaskerAreaPage || isPosterAreaPage || isAuthPage || page === 'poster-payment.html') {
       const homeHero = document.querySelector('.nt-legacy-hero');
       if (homeHero && !document.getElementById('nt-home-santa-flight')) {
         homeHero.style.position = 'relative';
