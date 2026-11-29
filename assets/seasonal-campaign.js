@@ -7,7 +7,7 @@
 
   const SUPABASE_URL = 'https://jwakveeiynpakunwjzkj.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_iT-y7ZOr_7g_SOx6ZPzR2A_ZjjnLZ6D';
-  const EXCLUDED = /^(admin(?:-.*)?|poster-dashboard|poster-job|forgot-password|reset-password|auth-callback|wallet|withdrawal|transactions|poster-payment|proof|proofs|task|activation|retry|approved|cancelled)\.html$/i;
+  const EXCLUDED = /^(admin(?:-.*)?|poster-dashboard|poster-job|forgot-password|reset-password|auth-callback|poster-payment)\.html$/i;
   const page = location.pathname.split('/').pop() || 'index.html';
   /* Remove any obsolete seasonal sound control left by an older cached renderer. */
   function removeLegacySoundControls(root) {
@@ -113,8 +113,9 @@
     swapBrandAssets(true);
     const isHome = page === 'index.html';
     const isTaskerDashboard = /^dashboard\.html$/i.test(page);
+    const isTaskerAreaPage = /^(dashboard|task|proof|proofs|wallet|withdrawal|transactions|activation|retry|approved|cancelled|applied-jobs|completed-jobs|social-accounts|referrals|reviews|vip|support|support-centre|announcements|appeals|security|marketplace|community|airtime-data|games|ai-assistant|ai-care)\.html$/i.test(page);
     document.body.classList.add('nt-season-active');
-    if (isTaskerDashboard) document.body.classList.add('nt-tasker-dashboard');
+    if (isTaskerAreaPage) document.body.classList.add('nt-tasker-dashboard');
     const style = document.createElement('style');
     style.id = 'nt-seasonal-campaign-style';
     style.textContent = `
@@ -385,7 +386,7 @@
        Keep its campaign banner and artwork, but do not show either role CTA. */
     if (isPosterAuth) actions.append(poster);
     else if (isTaskerAuth) actions.append(tasker);
-    else if (!isTaskerDashboard) actions.append(poster, tasker);
+    else if (!isTaskerAreaPage) actions.append(poster, tasker);
     const countdown = document.createElement('span');
     countdown.className = 'nt-campaign-countdown';
     countdown.setAttribute('aria-live','off');
@@ -400,7 +401,7 @@
     if (actions.childElementCount) copy.append(kicker,title,desc,actions,countdown);
     else copy.append(kicker,title,desc,countdown);
     section.append(copy,art);
-    if (isHome || isTaskerDashboard) {
+    if (isHome || isTaskerAreaPage) {
       const homeHero = document.querySelector('.nt-legacy-hero');
       if (homeHero && !document.getElementById('nt-home-santa-flight')) {
         homeHero.style.position = 'relative';
