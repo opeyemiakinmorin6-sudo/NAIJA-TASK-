@@ -969,7 +969,10 @@ async function ntRefreshPosterCommentSuggestions(force=false){
   const button=document.getElementById("posterRegenerateComments");
   const status=document.getElementById("posterCommentSuggestionStatus");
   if(button){button.disabled=true;button.textContent="Generating…";}
-  if(status)status.textContent="Creating 20 unique AI comments from your task details…";
+  const instant=ntBuildPosterOfflineComments(title,description).map((v,i)=>(i+1)+". "+v).join("\\n");
+  if(copy)copy.value=instant;
+  if(preview)preview.textContent=instant;
+  if(status)status.textContent="20 custom comment suggestions are ready. Checking whether the optional AI service is available…";
   try{
     const user=await getAuthenticatedUser();
     if(!user)throw new Error("Your poster session has expired. Please log in again.");
