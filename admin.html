@@ -13793,6 +13793,7 @@ async function saveServicePricing(){
           theme: "light",
           callback: function (token) {
             try { ntAdminTurnstileToken = token || ""; } catch (_) {}
+            try { ntAdminTurnstilePromise = Promise.resolve(); } catch (_) {}
             window.__ntAdminCaptchaToken = token || "";
             say(token ? "Security check completed. You can now sign in." : "Complete the Cloudflare security check before signing in.", false);
           },
@@ -13809,6 +13810,7 @@ async function saveServicePricing(){
         });
         window.__ntAdminCaptchaWidgetId = widgetId;
         try { ntAdminTurnstileWidgetId = widgetId; } catch (_) {}
+        try { ntAdminTurnstilePromise = Promise.resolve(); } catch (_) {}
         settled = true;
         window.clearTimeout(timer);
         say("Complete the Cloudflare security check before signing in.", false);
@@ -13837,10 +13839,20 @@ async function saveServicePricing(){
     };
     document.head.appendChild(script);
   }
+  function delayedStart() {
+    window.setTimeout(function () {
+      const target = document.getElementById("nt-admin-turnstile");
+      if (target && (target.querySelector("iframe") || target.dataset.ntFallbackStarted === "1")) return;
+      try {
+        if (typeof ntAdminTurnstileWidgetId !== "undefined" && ntAdminTurnstileWidgetId !== null) return;
+      } catch (_) {}
+      startAdminCaptchaFallback();
+    }, 2500);
+  }
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", startAdminCaptchaFallback, { once: true });
+    document.addEventListener("DOMContentLoaded", delayedStart, { once: true });
   } else {
-    startAdminCaptchaFallback();
+    delayedStart();
   }
 })();
 </script>
