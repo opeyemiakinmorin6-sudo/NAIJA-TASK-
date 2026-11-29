@@ -9,7 +9,7 @@
   const SUPABASE_KEY = 'sb_publishable_iT-y7ZOr_7g_SOx6ZPzR2A_ZjjnLZ6D';
   const EXCLUDED = /^(admin(?:-.*)?|auth-callback)\.html$/i;
   const page = location.pathname.split('/').pop() || 'index.html';
-  const isTaskerAreaPage = /^(dashboard|task|proof|proofs|wallet|withdrawal|transactions|activation|retry|approved|cancelled|applied-jobs|completed-jobs|social-accounts|referrals|reviews|vip|support|support-centre|announcements|appeals|security|marketplace|marketplace-chat|community|airtime-data|games|naija-games|arena|brain-battle|starlife|starlife-3d|ai-assistant|ai-care|notifications|notification-settings|profile|more|promote|private-chat)\.html$/i.test(page);
+  const isTaskerAreaPage = /^(dashboard|task|proof|proofs|wallet|withdrawal|transactions|activation|retry|approved|cancelled|applied-jobs|completed-jobs|social-accounts|referrals|reviews|vip|support|support-centre|announcements|appeals|security|marketplace|marketplace-chat|community|airtime-data|notification-settings|notifications|games|naija-games|arena|brain-battle|starlife|starlife-3d|ai-assistant|ai-care|notifications|notification-settings|profile|more|promote|private-chat)\.html$/i.test(page);
   const isPosterAreaPage = /^(poster-dashboard|poster-job|post-job|post-business)\.html$/i.test(page);
   const isAuthPage = /^(login|signup|poster-login|poster-signup|forgot-password|reset-password|auth-callback)\.html$/i.test(page);
   const hideCampaignBanner = isAuthPage || /^poster-payment\.html$/i.test(page);
@@ -83,17 +83,11 @@
     if (!response.ok) throw new Error('Seasonal campaign settings are unavailable.');
     const rows = await response.json();
     const campaign = Array.isArray(rows) ? rows[0] : null;
-    if (!campaign) {
-      if (isTaskerAreaPage && Date.now() < fallbackCampaignEnd) render(fallbackCampaign, fallbackCampaignEnd);
-      return;
-    }
+    if (!campaign) return;
     const start = Date.parse(campaign.starts_at);
     const end = Date.parse(campaign.ends_at);
     const now = Date.now();
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || now < start || now >= end) {
-      if (isTaskerAreaPage && now < fallbackCampaignEnd) render(fallbackCampaign, fallbackCampaignEnd);
-      return;
-    }
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || now < start || now >= end) return;
     render(campaign, end);
   }
 
@@ -625,7 +619,7 @@
        Keep its campaign banner and artwork, but do not show either role CTA. */
     if (isPosterAuth) actions.append(poster);
     else if (isTaskerAuth) actions.append(tasker);
-    else if (!isTaskerAreaPage) actions.append(poster, tasker);
+    else if (!isTaskerAreaPage && !isPosterAreaPage) actions.append(poster, tasker);
     const countdown = document.createElement('span');
     countdown.className = 'nt-campaign-countdown';
     countdown.setAttribute('aria-live','off');
@@ -640,7 +634,7 @@
     if (actions.childElementCount) copy.append(kicker,title,desc,actions,countdown);
     else copy.append(kicker,title,desc,countdown);
     section.append(copy,art);
-    if (isHome || isTaskerAreaPage) {
+    if (isHome || isTaskerAreaPage || isPosterAreaPage) {
       const homeHero = document.querySelector('.nt-legacy-hero');
       if (homeHero && !document.getElementById('nt-home-santa-flight')) {
         homeHero.style.position = 'relative';
@@ -727,7 +721,7 @@
   loadCampaign()
     .catch(error => {
       console.warn('[NAIJA TASK] Seasonal campaign settings unavailable; using Tasker festive fallback:',error);
-      if (isTaskerAreaPage && Date.now() < fallbackCampaignEnd) render(fallbackCampaign, fallbackCampaignEnd);
+      if (Date.now() < fallbackCampaignEnd) render(fallbackCampaign, new Date('2027-01-03T00:00:00+01:00').getTime());
     })
     .finally(() => {
       /* Reveal the page only after the campaign/theme has either rendered or
