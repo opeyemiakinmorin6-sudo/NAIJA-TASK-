@@ -462,9 +462,9 @@ textarea{min-height:112px;line-height:1.5}
 
     <div id="posterCommentSuggestionNotice" class="help" style="display:none;padding:12px;border:1px solid #cfe5d3;border-radius:12px;background:#f4fbf5;color:#245a34">
       <strong>✍️ Custom comment suggestions</strong>
-      <p style="margin:6px 0">NAIJA TASK will prepare a starter list from your title and instructions. You can edit the list in the Text to use box above.</p>
+      <p style="margin:6px 0">Generate 20 unique AI-written suggestions from your task title, link and instructions. Edit the comments before continuing. Nothing is posted automatically.</p><div id="posterCommentSuggestionStatus" class="help" aria-live="polite">Add your task details to generate comments.</div>
       <div id="posterCommentSuggestionPreview" style="white-space:pre-wrap;line-height:1.6"></div>
-      <button type="button" id="posterRegenerateComments" class="secondary" style="margin-top:8px">Regenerate suggestions</button>
+      <button type="button" id="posterRegenerateComments" class="secondary" style="margin-top:8px">Generate 20 AI comments</button>
     </div>
 
   </div>
@@ -904,34 +904,51 @@ function validateReward(){
 ========================================= */
 
 
-function ntPosterCommentIdeas(title,description){
- const topic=String(title||description||"this post").replaceAll("\n"," ").trim().slice(0,100)||"this post";
- return [
-  "What is the main idea behind “"+topic.replace(/[.!?]+$/g,"")+"”?",
-  "Could you share a little more detail about this?",
-  "Which part of this update should people pay attention to?",
-  "Is there a link or source where people can learn more?",
-  "What inspired this post?",
-  "How does this work for someone seeing it for the first time?",
-  "Are there any important details people should know?",
-  "What would you say is the key takeaway here?",
-  "Thanks for sharing this. Where can the full information be found?",
-  "What questions might people have about this?"
- ];
-}
-function ntRefreshPosterCommentSuggestions(force=false){
+let ntPosterCommentTimer=null;
+let ntPosterCommentRequest=0;
+async function ntRefreshPosterCommentSuggestions(force=false){
  const key=document.getElementById("category")?.value||"";
  const panel=document.getElementById("posterCommentSuggestionNotice"),preview=document.getElementById("posterCommentSuggestionPreview"),copy=document.getElementById("copyText");
  if(!panel)return;
  const isCustom=/custom_comment/i.test(key);
  panel.style.display=isCustom?"block":"none";
  if(!isCustom)return;
- const existing=String(copy?.value||"").trim();
- const ideas=ntPosterCommentIdeas(document.getElementById("title")?.value,document.getElementById("description")?.value);
- if(copy&&(!existing||force))copy.value=ideas.map((v,i)=>(i+1)+". "+v).join("\n");
- if(preview)preview.textContent=copy?.value||ideas.join("\n");
+ if(!force&&String(copy?.value||"").trim()){if(preview)preview.textContent=copy.value;return;}
+ const title=document.getElementById("title")?.value.trim()||"";
+ const description=document.getElementById("description")?.value.trim()||"";
+ const taskLink=document.getElementById("taskLink")?.value.trim()||"";
+ if(title.length<3||description.length<8){
+   if(preview)preview.textContent="Add a clear task title and description. NAIJA TASK will then generate 20 AI comments.";
+   return;
+ }
+ if(ntPosterCommentTimer)clearTimeout(ntPosterCommentTimer);
+ ntPosterCommentTimer=setTimeout(async()=>{
+  const requestId=++ntPosterCommentRequest;
+  const button=document.getElementById("posterRegenerateComments");
+  const status=document.getElementById("posterCommentSuggestionStatus");
+  if(button){button.disabled=true;button.textContent="Generating…";}
+  if(status)status.textContent="Creating 20 unique AI comments from your task details…";
+  try{
+    const user=await getAuthenticatedUser();
+    if(!user)throw new Error("Your poster session has expired. Please log in again.");
+    const {data,error}=await supabaseClient.functions.invoke("generate-custom-comments",{body:{platform:key,title,description,taskLink}});
+    if(error)throw error;
+    const comments=Array.isArray(data?.comments)?data.comments:[];
+    if(data?.success!==true||comments.length!==20)throw new Error(data?.error||"The AI service did not return 20 comments. Please try again.");
+    if(requestId!==ntPosterCommentRequest)return;
+    const formatted=comments.map((v,i)=>(i+1)+". "+String(v).trim()).join("\n");
+    if(copy)copy.value=formatted;
+    if(preview)preview.textContent=formatted;
+    if(status)status.textContent="20 AI-generated comments are ready. Edit the list before continuing.";
+  }catch(error){
+    if(status)status.textContent=error?.message||"AI generation failed. Check the AI service setup and try again.";
+    if(preview)preview.textContent="No template comments were inserted. Fix the AI service setup, then tap Generate 20 AI comments.";
+    console.error("Poster custom comment generation failed:",error);
+  }finally{
+    if(requestId===ntPosterCommentRequest&&button){button.disabled=false;button.textContent="Generate 20 AI comments";}
+  }
+ },force?0:700);
 }
-
 function updateSummary(){
 
   const title =
