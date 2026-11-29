@@ -6696,6 +6696,7 @@ function filterTasks() {
 
 function ntIsCustomCommentService(key){return /custom_comment/i.test(String(key||""));}
 let ntAdminCommentRequest = 0;
+let ntAdminCommentTimer = null;
 async function ntRefreshAdminCommentSuggestions(force=false){
  const key=$("adminTaskService")?.value||"";
  const panel=$("adminCommentSuggestionNotice"),preview=$("adminCommentSuggestionPreview"),copy=$("taskCopyText");
@@ -6710,6 +6711,8 @@ async function ntRefreshAdminCommentSuggestions(force=false){
    if(preview)preview.textContent="Add a clear task title and description, then tap Generate 20 AI comments.";
    return;
  }
+ if(ntAdminCommentTimer){clearTimeout(ntAdminCommentTimer);ntAdminCommentTimer=null;}
+ if(!force){ntAdminCommentTimer=setTimeout(()=>ntRefreshAdminCommentSuggestions(true),700);return;}
  const requestId=++ntAdminCommentRequest;
  const button=panel.querySelector("button");
  const status=$("adminCommentSuggestionStatus");
