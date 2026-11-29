@@ -224,9 +224,12 @@
     tasker.className = 'nt-campaign-btn secondary';
     tasker.href = validLocalPath(campaign.tasker_cta_url);
     tasker.textContent = '🎁 ' + (campaign.tasker_cta_label || 'JOIN AS TASKER');
+    const isTaskerDashboard = /^dashboard\.html$/i.test(page);
+    /* The logged-in Tasker dashboard is not a signup or poster-acquisition page.
+       Keep its campaign banner and artwork, but do not show either role CTA. */
     if (isPosterAuth) actions.append(poster);
     else if (isTaskerAuth) actions.append(tasker);
-    else actions.append(poster, tasker);
+    else if (!isTaskerDashboard) actions.append(poster, tasker);
     const countdown = document.createElement('span');
     countdown.className = 'nt-campaign-countdown';
     countdown.setAttribute('aria-live','off');
@@ -238,7 +241,8 @@
     img.loading = isHome ? 'eager' : 'lazy';
     img.decoding = 'async';
     art.append(img);
-    copy.append(kicker,title,desc,actions,countdown);
+    if (actions.childElementCount) copy.append(kicker,title,desc,actions,countdown);
+    else copy.append(kicker,title,desc,countdown);
     section.append(copy,art);
     if (isHome) {
       const homeHero = document.querySelector('.nt-legacy-hero');
