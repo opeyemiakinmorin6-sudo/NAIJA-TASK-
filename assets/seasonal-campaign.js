@@ -97,7 +97,19 @@
   }
 
   function render(campaign, endAt) {
-    if (document.getElementById('nt-seasonal-campaign')) return;
+    const alreadyRendered = document.getElementById('nt-seasonal-campaign');
+    if (alreadyRendered) {
+      /* Repair placement if an older cached renderer left the banner inside main. */
+      if (/^dashboard\\.html$/i.test(page)) {
+        const taskerHeader = document.querySelector('body > header.topbar, body > header, body > .topbar');
+        const dashboardMain = document.querySelector('body > main, body > #app main, body > .main-content, main');
+        if (taskerHeader) taskerHeader.insertAdjacentElement('afterend', alreadyRendered);
+        else if (dashboardMain && dashboardMain.parentElement === document.body) {
+          document.body.insertBefore(alreadyRendered, dashboardMain);
+        }
+      }
+      return;
+    }
     swapBrandAssets(true);
     const isHome = page === 'index.html';
     document.body.classList.add('nt-season-active');
@@ -277,13 +289,15 @@
     }
     const place = () => {
       const main = document.querySelector('body > main, body > #app main, body > .main-content, main');
-      const header = document.querySelector('body > header, body > .topbar, body > nav');
+      const header = document.querySelector('body > header.topbar, body > header, body > .topbar, body > nav');
       /* Install the complete seasonal stylesheet before revealing the campaign markup. */
       document.head.append(style);
       /* Keep the logged-in Tasker campaign as a standalone full-width banner
          between the top navigation and dashboard main, never inside task content. */
       if (/^dashboard\.html$/i.test(page) && header) {
         header.insertAdjacentElement('afterend', section);
+      } else if (/^dashboard\\.html$/i.test(page) && main && main.parentElement === document.body) {
+        document.body.insertBefore(section, main);
       } else if (main) {
         main.insertBefore(section, main.firstChild);
       } else if (header) {
