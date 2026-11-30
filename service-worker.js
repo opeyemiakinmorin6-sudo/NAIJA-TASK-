@@ -1,4 +1,4 @@
-const CACHE_NAME='naija-task-shell-v22-no-seasonal-flash';
+const CACHE_NAME='naija-task-shell-v23-canonical-auth';
 const APP_SHELL=[
   '/',
   '/index.html',
