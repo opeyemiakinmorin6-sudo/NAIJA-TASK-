@@ -207,7 +207,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}a{color:inherit;
 .nt-task-content h2{font-size:16px;line-height:1.3;margin:4px 0 9px;color:#173326;display:block;overflow:visible}
 .nt-task-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0}
 .nt-task-meta .pill{background:#eaf6ec;color:#176536;font-size:11px;font-weight:800;padding:5px 8px}
-.nt-verification{font-size:10.5px;color:#68796e;font-weight:650}
+.nt-verification{font-size:10.5px;color:#68796e;font-weight:650}.nt-username-required,.nt-platform-missing{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:5px 8px;font-size:10px;line-height:1.25;font-weight:850}.nt-username-required{background:#fff6d9;border:1px solid #f1d78a;color:#785300}.nt-platform-missing{background:#fff0ed;border:1px solid #f2c0b7;color:#9a3022}
 .nt-task-actions{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:13px;padding-top:10px;border-top:1px solid #edf2ed}
 .nt-earn{display:flex;align-items:baseline;gap:7px;min-width:0}
 .nt-earn span{font-size:11px;color:#647568;font-weight:750}
@@ -1096,6 +1096,12 @@ function renderTasks(){
     const hasSlots = Number.isFinite(total) && total > 0;
     const left = hasSlots ? Math.max(total - (Number.isFinite(taken) ? taken : 0), 0) : null;
     const pct = hasSlots ? Math.min(100, Math.round(((total - left) / total) * 100)) : 0;
+    const isBusinessTask=String(task.task_kind||"").startsWith("business_")||String(task.task_type||"").startsWith("business_");
+    const requiredUsernamePlatform=isBusinessTask?null:getRequiredSocialAccountPlatform(task);
+    const isSocialTask=!isBusinessTask&&(["social","social_task","social_media"].includes(String(task.task_type||"").toLowerCase())||!!requiredUsernamePlatform);
+    const usernameVerificationBadge=requiredUsernamePlatform
+      ? '<span class="nt-username-required">🔒 Username verification required · '+escapeHtml(requiredUsernamePlatform.replaceAll("_"," "))+'</span>'
+      : (isSocialTask?'<span class="nt-platform-missing">⚠️ Platform not specified</span>':"");
 
     return `
     <article class="task nt-task-card">
@@ -1105,7 +1111,8 @@ function renderTasks(){
         <h2>${escapeHtml(getTaskCardTitle(task))}</h2>
         <div class="meta nt-task-meta">
           <span class="pill nt-slots">${hasSlots ? left + " slot" + (left === 1 ? "" : "s") + " left" : "Limited slots"}</span>
-          <span class="nt-verification">Verification in 24–48h</span>
+          <span class="nt-verification">Proof review: 24–48h</span>
+          ${usernameVerificationBadge}
         </div>
         <div class="nt-task-actions">
           <div class="nt-earn"><span>Earn</span><strong>${money(getTaskReward(task))}</strong></div>
@@ -1680,6 +1687,12 @@ function openTask(task, verifiedSocialAccount=null){
 let pendingTask = null;
 function askStart(task){
   if (currentSubmissionIds.has(taskId(task))){ openTask(task); return; }
+  const isBusinessTask=String(task?.task_kind||"").startsWith("business_")||String(task?.task_type||"").startsWith("business_");
+  const isSocialTask=!isBusinessTask&&(["social","social_task","social_media"].includes(String(task?.task_type||"").toLowerCase())||!!getRequiredSocialAccountPlatform(task));
+  if(isSocialTask&&!getRequiredSocialAccountPlatform(task)){
+    showNotice("TASK SETUP ISSUE — This social task does not identify its platform (for example, TikTok, Instagram, YouTube or Telegram). This is not a username-verification failure. The poster or admin must correct the task before anyone can start it.","error");
+    return;
+  }
   pendingTask = task;
   const cat = getTaskCategory(task);
   $("confirmText").innerHTML = cat === "other"
@@ -1935,7 +1948,7 @@ async function submitProof(){
       }
       const submissionError=String(error.message||"");
       if(/SOCIAL_PLATFORM_UNCLEAR/i.test(submissionError)){
-        showNotice("This social task has no clear supported platform in its title or instructions. It has been blocked from accepting proof until the task details are corrected.", "error");
+        showNotice("TASK SETUP ISSUE — The platform is missing or unsupported in this task. This is not a username-verification failure. The poster or admin must correct the task before proof can be accepted.", "error");
         return;
       }
       if(/SOCIAL_USERNAME_(?:MISMATCH|REQUIRED)/i.test(submissionError)){
