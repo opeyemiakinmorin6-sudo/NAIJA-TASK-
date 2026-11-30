@@ -24,11 +24,14 @@
   try{
     const query=new URLSearchParams(window.location.search);
     const hash=new URLSearchParams(window.location.hash.replace(/^#/,""));
-    if(query.get("flow")==="signup" && query.has("code")){
+    const authFlow=(query.get("flow")||"").toLowerCase();
+    // Route Google and email-verification codes to the auth callback before
+    // password recovery handling. This also covers Supabase Site URL fallback.
+    if((authFlow==="signup" || authFlow==="google") && query.has("code")){
       window.location.replace(window.location.origin+"/auth-callback.html"+window.location.search+window.location.hash);
       return;
     }
-    const isRecovery=query.has("code") || hash.get("type")==="recovery";
+    const isRecovery=(query.has("code") && !authFlow) || hash.get("type")==="recovery";
     if(!isRecovery) return;
     const roleValue=(query.get("role")||"tasker").toLowerCase();
     const role=["tasker","poster","admin"].includes(roleValue)?roleValue:"tasker";
