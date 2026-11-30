@@ -438,7 +438,7 @@ textarea{min-height:112px;line-height:1.5}
       placeholder="Example: Open the link, follow the account, then submit a screenshot."
     ></textarea>
 
-    <div class="help">Keep it short and list the exact steps. Do not ask for passwords or OTPs. Private-feedback tasks collect honest answers inside NAIJA TASK only; never require a public review or rating.</div>
+    <div class="help" id="descriptionHelp">Choose a task type to see instructions tailored to that action. Do not ask for passwords or OTPs. Private-feedback tasks collect honest answers inside NAIJA TASK only; never require a public review or rating.</div>
 
     <label for="taskLink">Link to the exact page or post</label>
 
@@ -1636,6 +1636,34 @@ function serviceLabel(key){
  if(SERVICE_LABELS[key])return SERVICE_LABELS[key];
  return key.replace(/_/g," ").replace(/\b\w/g,ch=>ch.toUpperCase());
 }
+function updateTaskInstructionGuide(){
+ const key=String(document.getElementById("category")?.value||"").toLowerCase();
+ const field=document.getElementById("description");
+ const help=document.getElementById("descriptionHelp");
+ if(!field||!help)return;
+ const guides=[
+  [/custom_comment|custom_comments/,"Write the exact topic, tone and key points the Tasker should use. NAIJA TASK can suggest custom comments based on your post details.","Example: Read the post and publish one original, relevant comment in a friendly tone."],
+  [/private_feedback/,"Explain what the Tasker should test or experience and what honest feedback you need privately. Do not request a public review or rating.","Example: Try the service and privately describe what worked well and what could be improved."],
+  [/comment|reply/,"State what the Tasker should comment on and include any required wording, tone or question. Do not ask for spam or misleading claims.","Example: Read the post and leave a thoughtful comment answering the question in it."],
+  [/quote_repost/,"Tell Taskers what content to quote and what message or context their quote should include.","Example: Repost the linked post with a short, relevant comment explaining why you agree."],
+  [/repost|retweet/,"Tell Taskers which post to repost and whether any additional steps are required.","Example: Open the linked post, repost it to your profile, then submit proof."],
+  [/share/,"Explain exactly what content to share and where it should be shared.","Example: Share the linked video to your story and submit a screenshot showing the share."],
+  [/like|reaction|upvote|downvote/,"Identify the exact post, comment or item that needs a reaction and specify the required reaction if there is more than one.","Example: Open the linked post and tap Like once."],
+  [/follow|subscribe/,"Identify the exact account, page or channel to follow or subscribe to. Mention any important account-name check.","Example: Open the linked profile and follow the account named in the task."],
+  [/view|watch|stream/,"State what content to open and the required viewing or listening duration. Do not ask Taskers to fake engagement.","Example: Open the linked video and watch it for at least the stated duration."],
+  [/save|favorite|bookmark|playlist/,"Identify the exact post, track or item to save, favourite or add to a playlist.","Example: Open the linked track and add it to your library."],
+  [/download|install/,"Name the app and required store listing. Tell Taskers to download only if they trust the app.","Example: Open the official store link and install the named app."],
+  [/visit|traffic|click|search/,"Give the exact website or search phrase and explain which page Taskers should open and what they should check.","Example: Search for the stated business, open its official website and visit the specified page."],
+  [/signup|register|connect|join|group/,"Explain which account, group or community to join and list any eligibility requirements. Never request passwords or OTPs.","Example: Open the invitation link and join the named public group."]
+ ];
+ const match=guides.find(([pattern])=>pattern.test(key));
+ if(!key){field.placeholder="Select a task type to see a relevant example.";help.textContent="Choose a task type to see instructions tailored to that action. Keep steps clear and never request passwords or OTPs.";return;}
+ const label=serviceLabel(key);
+ const guidance=match?match[1]:"Describe the exact action, destination and completion requirements for this task.";
+ const example=match?match[2]:"Example: Open the supplied link, complete the selected action, then submit clear proof.";
+ field.placeholder=example;
+ help.textContent=label+": "+guidance+" Do not ask for passwords or OTPs.";
+}
 function rebuildPlatformTaskTypes(){
  const platformSelect=document.getElementById("socialPlatform");
  const category=document.getElementById("category");
@@ -1687,9 +1715,10 @@ function rebuildPlatformTaskTypes(){
  }else if(items.length&&category.value){
    rule.textContent=serviceLabel(category.value)+" is available. The displayed price is per 10 slots.";
  }
+ updateTaskInstructionGuide();
 }
 document.getElementById("socialPlatform").addEventListener("change",rebuildPlatformTaskTypes);
-document.getElementById("category").addEventListener("change",function(){calculateFunding();updateSummary();});
+document.getElementById("category").addEventListener("change",function(){calculateFunding();updateSummary();updateTaskInstructionGuide();});
 document.getElementById("businessService")?.addEventListener("change",calculateFunding);
 
 async function loadPosterPricing(){
