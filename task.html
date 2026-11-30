@@ -1196,6 +1196,46 @@ main.container>.count #taskCount{color:#314b3b!important;font-weight:850!importa
   }
 }
 </style>
+
+<style id="nt-proof-username-easy-navigation">
+/* Easier proof-to-username flow; retain the existing NAIJA TASK styling. */
+#overlay .nt-perform-scroll{
+  scrollbar-width:auto!important;
+  scrollbar-color:#087f36 #edf4ee!important;
+  -webkit-overflow-scrolling:touch!important;
+  overscroll-behavior-y:contain!important;
+  touch-action:pan-y!important;
+  scroll-behavior:auto!important;
+}
+#overlay .nt-perform-scroll::-webkit-scrollbar{width:7px!important}
+#overlay .nt-perform-scroll::-webkit-scrollbar-track{background:#edf4ee!important;border-radius:10px!important}
+#overlay .nt-perform-scroll::-webkit-scrollbar-thumb{background:#087f36!important;border:1px solid #edf4ee!important;border-radius:10px!important}
+#usernameVerificationBanner{
+  display:flex!important;align-items:center!important;gap:9px!important;
+  width:100%!important;box-sizing:border-box!important;
+  color:inherit!important;text-decoration:none!important;cursor:pointer!important;
+}
+#usernameVerificationBanner .nt-username-open{
+  flex:0 0 auto!important;margin-left:auto!important;padding:7px 10px!important;
+  border-radius:8px!important;background:#087f36!important;color:#fff!important;
+  font-size:12px!important;font-weight:850!important;white-space:nowrap!important;
+}
+#usernameVerificationBanner:focus-visible{
+  outline:3px solid rgba(8,127,54,.25)!important;outline-offset:3px!important;
+}
+#overlay .nt-proof-field.nt-username-attention{
+  border-radius:12px!important;
+  scroll-margin-block:18px!important;
+}
+#overlay .nt-proof-field.nt-username-attention #usernameVerificationBanner{
+  outline:2px solid rgba(8,127,54,.22)!important;outline-offset:3px!important;
+}
+@media(max-width:600px){
+  #overlay .nt-perform-scroll{padding:10px 12px 8px!important}
+  #overlay .nt-proof-section{gap:8px!important}
+  #overlay .nt-proof-field{scroll-margin-bottom:16px!important}
+}
+</style>
 </head>
 <body>
 
@@ -1277,7 +1317,7 @@ main.container>.count #taskCount{color:#314b3b!important;font-weight:850!importa
           <input id="proofPhoto" class="file" type="file" accept="image/*">
         </section>
         <section class="field nt-perform-field nt-proof-field">
-          <div id="usernameVerificationBanner" class="nt-username-required-banner" role="note" aria-live="polite"><span class="nt-lock-icon">🔒</span><span><strong>USERNAME VERIFICATION REQUIRED</strong><small>Use the exact username already verified in your NAIJA TASK profile for this platform.</small></span></div>
+          <a id="usernameVerificationBanner" class="nt-username-required-banner" href="social-accounts.html" aria-label="Open username verification"><span class="nt-lock-icon">🔒</span><span><strong>USERNAME VERIFICATION REQUIRED</strong><small>Use the exact username already verified in your NAIJA TASK profile for this platform.</small></span><span class="nt-username-open">Verify →</span></a>
           <label class="lab" for="proofText">Your Social Username / Task Response</label>
           <textarea id="proofText" name="task_proof_text" class="form-control username-entry" rows="1" style="height:48px;min-height:48px;resize:none" placeholder="Enter your username" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="text" list="savedUsernameSuggestions" aria-label="Social media username or private feedback"></textarea>
           <datalist id="savedUsernameSuggestions"></datalist>
@@ -2151,6 +2191,14 @@ $("taskSearch").addEventListener("input", renderTasks);
 $("sortBy").addEventListener("change", renderTasks);
 $("refreshBtn").addEventListener("click", loadTasks);
 
+
+$("usernameVerificationBanner").addEventListener("click",event=>{
+  const platform=getRequiredSocialAccountPlatform(selectedTask);
+  if(!platform)return;
+  event.preventDefault();
+  const taskKey=String(selectedTask?.id||"");
+  window.location.href="social-accounts.html?platform="+encodeURIComponent(platform)+"&task_id="+encodeURIComponent(taskKey);
+});
 $("proofPhoto").addEventListener("change", () => {
   const file = $("proofPhoto").files?.[0], pv = $("proofPreview");
   if(pv.src&&pv.src.startsWith("blob:"))URL.revokeObjectURL(pv.src);
@@ -2170,7 +2218,12 @@ $("proofPhoto").addEventListener("change", () => {
   pv.src = URL.createObjectURL(file);
   pv.classList.add("show");
   $("proofDrop").classList.add("has-preview");
-  showNotice("Screenshot added.", "success");
+  showNotice("Screenshot added. Check your verified username below.", "success");
+  const usernameSection=$("usernameVerificationBanner")?.closest(".nt-proof-field");
+  if(usernameSection){
+    usernameSection.classList.add("nt-username-attention");
+    usernameSection.scrollIntoView({behavior:"auto",block:"center"});
+  }
 });
 
 async function uploadProofImage(file, userId, task){
