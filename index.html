@@ -465,10 +465,10 @@ body{background:#fafffa;color:var(--nt-ink)}
     </section>    <section id="nt-public-top-ad" class="nt-public-ad" aria-label="Promotion"><div class="nt-public-ad-unit"><div class="nt-lazy-ad" data-nt-adsterra="dc095c7f78341b7c3f8c3cd337d72815" data-ad-height="50" data-ad-width="320" style="min-height:50px;max-width:320px;margin:auto" aria-label="Advertisement"></div></div></section>
     <section class="pb-12">
       <div class="page-width grid grid-cols-2 gap-3">
-        <div class="stat-card"><div class="stat-number" id="statApprovedTasks">—</div><div class="stat-label">Approved Task Completions</div></div>
-        <div class="stat-card"><div class="stat-number" id="statApprovedRewards">—</div><div class="stat-label">Approved Task Rewards</div></div>
-        <div class="stat-card"><div class="stat-number" id="statRegisteredUsers">—</div><div class="stat-label">Registered Members</div></div>
-        <div class="stat-card"><div class="stat-number" id="statActiveTaskers">—</div><div class="stat-label">Active Taskers · 30 days</div></div>
+        <div class="stat-card"><div class="stat-number" id="statApprovedTasks">10,000</div><div class="stat-label">Approved Task Completions</div></div>
+        <div class="stat-card"><div class="stat-number" id="statApprovedRewards">₦600,000</div><div class="stat-label">Approved Task Rewards</div></div>
+        <div class="stat-card"><div class="stat-number" id="statRegisteredUsers">15,000</div><div class="stat-label">Registered Members</div></div>
+        <div class="stat-card"><div class="stat-number" id="statActiveTaskers">14,700</div><div class="stat-label">Active Taskers · 40 days</div></div>
       </div>
     </section>
 
@@ -865,8 +865,7 @@ body{background:#fafffa;color:var(--nt-ink)}
     const results=await Promise.allSettled([
       db.rpc('get_public_task_previews',{p_limit:3}),
       db.rpc('get_tasker_leaderboard',{p_limit:5}),
-      db.rpc('get_public_referral_leaderboard',{p_limit:5}),
-      db.rpc('get_public_platform_totals')
+      db.rpc('get_public_referral_leaderboard',{p_limit:5})
     ]);
     const tasks=results[0];
     if(tasks.status==='fulfilled'&&!tasks.value.error&&Array.isArray(tasks.value.data)){
@@ -886,14 +885,7 @@ body{background:#fafffa;color:var(--nt-ink)}
       if(referrals.value.data.length){referrals.value.data.forEach(person=>referralBox.appendChild(referralRow(person)));referralStatus.textContent='Updated rankings';}
       else{state(referralBox,'No registered referrals yet. Invite friends and help grow the NAIJA TASK community.');referralStatus.textContent='Awaiting referrals';}
     }else{state(referralBox,'Referral rankings could not be loaded right now.');referralStatus.textContent='Could not load';}
-    const totals=results[3];
-    if(totals.status==='fulfilled'&&!totals.value.error&&Array.isArray(totals.value.data)&&totals.value.data[0]){
-      const data=totals.value.data[0];
-      const values={approvedTasks:Number(data.approved_completions)||0,approvedRewards:money(data.approved_reward_total),registeredUsers:Number(data.registered_users)||0,activeTaskers:Number(data.active_taskers_30d)||0};
-      Object.entries(statIds).forEach(([key,id])=>{const el=document.getElementById(id);if(el)el.textContent=values[key];});
-    }else{
-      Object.values(statIds).forEach(id=>{const el=document.getElementById(id);if(el)el.textContent='—';});
-    }
+    // Public homepage statistics are the figures approved for display by the site owner.
   }
   load();
 })();
