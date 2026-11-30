@@ -118,7 +118,7 @@
 const SUPABASE_URL="https://jwakveeiynpakunwjzkj.supabase.co",SUPABASE_KEY="sb_publishable_iT-y7ZOr_7g_SOx6ZPzR2A_ZjjnLZ6D",ROLE="poster",CALLBACK="https://naijatask.com.ng/auth-callback.html?role=poster&flow=signup";
 let db=null,dbPromise=null;
 function loadSupabaseScript(src){return new Promise((resolve,reject)=>{const s=document.createElement("script");s.src=src;s.async=true;const t=setTimeout(()=>{s.remove();reject(new Error("Timed out loading the secure login service."));},12000);s.onload=()=>{clearTimeout(t);window.supabase?.createClient?resolve():reject(new Error("The secure login service loaded incorrectly."));};s.onerror=()=>{clearTimeout(t);s.remove();reject(new Error("Could not load the secure login service. Check your connection and retry."));};document.head.appendChild(s);});}
-async function ensureDb(){if(db)return db;if(!dbPromise)dbPromise=(async()=>{if(!window.supabase?.createClient){try{await loadSupabaseScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2");}catch(e){await loadSupabaseScript("https://unpkg.com/@supabase/supabase-js@2");}}if(!window.supabase?.createClient)throw new Error("Secure login service is unavailable.");db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:"pkce"}});return db;})();try{return await dbPromise;}catch(e){dbPromise=null;throw e;}}
+async function ensureDb(){if(db)return db;if(!dbPromise)dbPromise=(async()=>{if(!window.supabase?.createClient){try{await loadSupabaseScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2");}catch(e){await loadSupabaseScript("https://unpkg.com/@supabase/supabase-js@2");}}if(!window.supabase?.createClient)throw new Error("Secure login service is unavailable.");db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,flowType:"pkce"}});return db;})();try{return await dbPromise;}catch(e){dbPromise=null;throw e;}}
 function friendlyAuthError(error){const code=error?.code||"",raw=error?.message||"Please try again.";if(code==="email_not_confirmed"||/email not confirmed/i.test(raw))return "Your email address has not been verified. Open the verification email sent by NAIJA TASK. If you need another link, return to Poster signup and request a new verification email.";if(code==="invalid_credentials"||/invalid login credentials/i.test(raw))return "The email address or password is incorrect. Check both fields and try again. If you forgot your password, use the Forgot Password link. Make sure you are using Poster Login.";if(code==="over_email_send_rate_limit")return "Too many emails were requested. Wait a little before trying again.";if(code==="user_already_exists"||code==="email_exists"||/already registered|user already exists|email already exists/i.test(raw))return "This email is already registered. You are on Poster Login—enter your password, or use Forgot Password if you cannot remember it.";if(/failed to fetch|network/i.test(raw))return "We could not connect to NAIJA TASK securely. Check your internet connection and retry.";return raw;}
 const byId=id=>document.getElementById(id),loginForm=byId("loginForm"),loginBtn=byId("loginBtn"),messageId="message";
 function showMessage(id,text,type){const el=byId(id);if(el){el.textContent=text;el.className="message "+type;}}
@@ -131,38 +131,42 @@ function resetNaijaCaptcha(){ntTurnstileToken="";if(window.turnstile&&ntTurnstil
 initNaijaTurnstile();
 
 const googleSignInButton=byId("googleSignInBtn");
+let googleOAuthStarted=false;
 function resetGoogleSignInButton(){
+  googleOAuthStarted=false;
   if(googleSignInButton){
     googleSignInButton.disabled=false;
     const label=googleSignInButton.querySelector("span");
     if(label)label.textContent="Continue with Google";
   }
 }
-window.addEventListener("pageshow",resetGoogleSignInButton);
-document.addEventListener("visibilitychange",()=>{
-  if(document.visibilityState==="visible")resetGoogleSignInButton();
+// Only unlock if the browser restores this exact page after the user cancels.
+window.addEventListener("pageshow",event=>{
+  if(event.persisted)resetGoogleSignInButton();
 });
 googleSignInButton?.addEventListener("click",async()=>{
-  if(googleSignInButton.disabled)return;
+  if(googleOAuthStarted||!googleSignInButton||googleSignInButton.disabled)return;
+  googleOAuthStarted=true;
   googleSignInButton.disabled=true;
   const label=googleSignInButton.querySelector("span");
-  if(label)label.textContent="Connecting to Google…";
+  if(label)label.textContent="Opening Google securely…";
   try{
     const client=await ensureDb();
-    const googleCallback=new URL(CALLBACK);
+    const googleCallback=new URL("https://naijatask.com.ng/auth-callback.html");
     googleCallback.searchParams.set("role",ROLE);
     googleCallback.searchParams.set("flow","google");
-    const {error}=await client.auth.signInWithOAuth({
+    const {data,error}=await client.auth.signInWithOAuth({
       provider:"google",
       options:{
         redirectTo:googleCallback.toString(),
         queryParams:{prompt:"select_account"},
-        skipBrowserRedirect:false
+        skipBrowserRedirect:true
       }
     });
     if(error)throw error;
-    // Keep the button locked while Google is open; reset only when the user
-    // returns to this page or when starting OAuth fails.
+    if(!data?.url)throw new Error("Google did not return a sign-in address. Please try again.");
+    // Navigate in this same browser tab; do not open a second window on Android.
+    window.location.assign(data.url);
   }catch(error){
     console.error("Google authentication error:",error);
     resetGoogleSignInButton();
