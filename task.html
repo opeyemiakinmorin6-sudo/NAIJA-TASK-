@@ -191,7 +191,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}a{color:inherit;
 #submitProofBtn:active{transform:translateY(1px);filter:brightness(.94)}
 #submitProofBtn:focus-visible{outline:4px solid #b7ef43;outline-offset:3px}
 #submitProofBtn:disabled{opacity:.65;box-shadow:none}
-.username-hint{margin:7px 2px 0;color:#617468;font-size:11px;line-height:1.5}
+.username-hint{margin:7px 2px 0;color:#617468;font-size:11px;line-height:1.5}.nt-username-required-banner{display:none;align-items:flex-start;gap:10px;margin:0 0 12px;padding:13px 14px;border:2px solid #d7a817;border-left:7px solid #b77900;border-radius:13px;background:#fff7d8;color:#654600;font-size:13px;line-height:1.45;font-weight:900}.nt-username-required-banner.show{display:flex}.nt-username-required-banner .nt-lock-icon{font-size:21px;line-height:1}.nt-username-required-banner strong{display:block;font-size:14px;font-weight:1000;letter-spacing:.15px}.nt-username-required-banner small{display:block;margin-top:3px;font-size:11px;font-weight:750;color:#785b18}
 .form-control.username-entry{display:block;width:100%;height:48px;min-height:48px;padding:11px 13px;resize:none;overflow:hidden;border:1px solid #cbd9ce;border-radius:10px;line-height:24px;background:#fff}
 .drop.has-preview{align-items:stretch;justify-content:flex-start;min-height:0;padding:10px;gap:10px;overflow:hidden}
 .drop.has-preview .preview.show{display:block;width:100%;height:min(62vh,480px);min-height:240px;max-height:480px;object-fit:contain;margin:0;border:3px solid var(--green);border-radius:14px;background:#07190d;box-shadow:0 8px 22px rgba(6,77,37,.18)}
@@ -877,6 +877,7 @@ main.container>.count #taskCount{color:#314b3b!important;font-weight:850!importa
           <input id="proofPhoto" class="file" type="file" accept="image/*">
         </section>
         <section class="field nt-perform-field nt-proof-field">
+          <div id="usernameVerificationBanner" class="nt-username-required-banner" role="note" aria-live="polite"><span class="nt-lock-icon">🔒</span><span><strong>USERNAME VERIFICATION REQUIRED</strong><small>Use the exact username already verified in your NAIJA TASK profile for this platform.</small></span></div>
           <label class="lab" for="proofText">Your Social Username / Task Response</label>
           <textarea id="proofText" name="task_proof_text" class="form-control username-entry" rows="1" style="height:48px;min-height:48px;resize:none" placeholder="Enter your username" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="text" list="savedUsernameSuggestions" aria-label="Social media username or private feedback"></textarea>
           <datalist id="savedUsernameSuggestions"></datalist>
@@ -1624,6 +1625,15 @@ function openTask(task, verifiedSocialAccount=null){
   $("proofText").setAttribute("autocapitalize","none");
   $("proofText").setAttribute("spellcheck","false");
   const usernameHint = $("usernameMemoryHint");
+  const usernameVerificationBanner=$("usernameVerificationBanner");
+  const requiredUsernamePlatform=isBusinessTask?null:getRequiredSocialAccountPlatform(task);
+  if(usernameVerificationBanner){
+    usernameVerificationBanner.classList.toggle("show",!!requiredUsernamePlatform);
+    if(requiredUsernamePlatform){
+      usernameVerificationBanner.querySelector("strong").textContent="🔒 USERNAME VERIFICATION REQUIRED — "+requiredUsernamePlatform.replaceAll("_"," ").toUpperCase();
+      usernameVerificationBanner.querySelector("small").textContent="Enter the exact username already verified in Profile → My Social Accounts. Unverified or different usernames will not be accepted.";
+    }
+  }
   if (isPrivateFeedback) {
     $("proofText").classList.remove("username-entry");
     $("proofText").rows=4;
