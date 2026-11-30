@@ -181,14 +181,12 @@ googleSignInButton?.addEventListener("click",async()=>{
       provider:"google",
       options:{
         redirectTo:googleCallback.toString(),
-        queryParams:{prompt:"select_account"},
-        skipBrowserRedirect:true
+        queryParams:{prompt:"select_account"}
       }
     });
     if(error)throw error;
-    if(!data?.url)throw new Error("Google did not return a sign-in address. Please try again.");
-    // Navigate in this same browser tab; do not open a second window on Android.
-    window.location.assign(data.url);
+    // Let Supabase perform its built-in same-tab browser redirect. This avoids
+    // a second, manually-triggered navigation during Android Google sign-in.
   }catch(error){
     console.error("Google authentication error:",error);
     resetGoogleSignInButton();
