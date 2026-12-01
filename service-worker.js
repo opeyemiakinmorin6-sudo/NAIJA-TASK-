@@ -1,5 +1,8 @@
-const CACHE_NAME='naija-task-shell-v23-canonical-auth';
-const APP_SHELL=[
+/* NAIJA TASK PWA service worker.
+   Optional shell files are cached independently so one missing/blocked asset
+   cannot cancel the entire installation. HTML/CSS/JS stay network-first. */
+const CACHE_NAME = 'naija-task-shell-v24-pwa-recovery';
+const APP_SHELL = [
   '/',
   '/index.html',
   '/manifest.json',
@@ -13,50 +16,79 @@ const APP_SHELL=[
   '/naija-games.html',
   '/arena.html'
 ];
-self.addEventListener('install',event=>{
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then(cache=>cache.addAll(APP_SHELL))
-      .then(()=>self.skipWaiting())
-  );
+
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await Promise.allSettled(APP_SHELL.map(async path => {
+      try {
+        const response = await fetch(path, { cache: 'reload' });
+        if (response && response.ok && response.type !== 'opaque') {
+          await cache.put(path, response);
+        }
+      } catch (error) {
+        // This file is optional for installation; continue with the rest.
+      }
+    }));
+    await self.skipWaiting();
+  })());
 });
-self.addEventListener('activate',event=>{
-  event.waitUntil(
-    caches.keys()
-      .then(keys=>Promise.all(keys.filter(key=>key!==CACHE_NAME).map(key=>caches.delete(key))))
-      .then(()=>self.clients.claim())
-  );
+
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys
+      .filter(key => key.startsWith('naija-task-shell-') && key !== CACHE_NAME)
+      .map(key => caches.delete(key)));
+    await self.clients.claim();
+  })());
 });
-self.addEventListener('fetch',event=>{
-  const request=event.request;
-  if(request.method!=='GET') return;
-  const url=new URL(request.url);
-  if(url.origin!==self.location.origin) return;
-  /* Always fetch HTML, CSS and JavaScript from the network first.
-     Cached-first assets caused an old page style/script to flash before the
-     browser applied the current version. Keep cache only as an offline fallback. */
-  const isFreshAsset = /\.(?:html?|css|js)$/i.test(url.pathname);
-  if(request.mode==='navigate' || isFreshAsset){
-    event.respondWith(
-      fetch(request,{cache:'no-store'}).then(response=>{
-        if(response.ok){
-          const copy=response.clone();
-          caches.open(CACHE_NAME).then(cache=>cache.put(request,copy));
+
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  const isNavigation = request.mode === 'navigate';
+  const isFreshAsset = /\\.(?:html?|css|js)$/i.test(url.pathname);
+
+  if (isNavigation || isFreshAsset) {
+    event.respondWith((async () => {
+      try {
+        const response = await fetch(request, { cache: 'no-store' });
+        if (response && response.ok) {
+          const cache = await caches.open(CACHE_NAME);
+          await cache.put(request, response.clone());
         }
         return response;
-      }).catch(()=>caches.match(request).then(cached=>cached||(
-        request.mode==='navigate' ? caches.match('/index.html') : Promise.reject(new Error('Asset unavailable offline'))
-      )))
-    );
+      } catch (error) {
+        const cached = await caches.match(request);
+        if (cached) return cached;
+        if (isNavigation) {
+          const home = await caches.match('/index.html');
+          if (home) return home;
+        }
+        return new Response(
+          isNavigation
+            ? 'NAIJA TASK is temporarily unavailable offline. Please reconnect and try again.'
+            : 'This file is not available offline.',
+          { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }
+        );
+      }
+    })());
     return;
   }
-  event.respondWith(
-    caches.match(request).then(cached=>cached||fetch(request).then(response=>{
-      if(response.ok){
-        const copy=response.clone();
-        caches.open(CACHE_NAME).then(cache=>cache.put(request,copy));
-      }
-      return response;
-    }))
-  );
+
+  event.respondWith((async () => {
+    const cached = await caches.match(request);
+    if (cached) return cached;
+    const response = await fetch(request);
+    if (response && response.ok) {
+      const cache = await caches.open(CACHE_NAME);
+      await cache.put(request, response.clone());
+    }
+    return response;
+  })());
 });
