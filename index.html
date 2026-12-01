@@ -877,7 +877,7 @@ header.sticky #homepageInstallApp{
   const statIds={approvedTasks:'statApprovedTasks',approvedRewards:'statApprovedRewards',registeredUsers:'statRegisteredUsers',activeTaskers:'statActiveTaskers'};
   if(!taskBox || !rankBox) return;
   const money=value=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:0}).format(Number(value)||0);
-  const safeText=(value,fallback)=>String(value??fallback).replace(/[\\u0000-\\u001f]/g,' ').trim() || fallback;
+  const safeText=(value,fallback)=>String(value == null ? fallback : value).replace(/[\\u0000-\\u001f]/g,' ').trim() || fallback;
   function state(box,message){box.replaceChildren();const p=document.createElement('p');p.className='py-3 text-[11px] leading-5 text-[#777]';p.textContent=message;box.appendChild(p);}
   function taskRow(task){
     const row=document.createElement('div');row.className='live-task-row';
@@ -906,12 +906,16 @@ header.sticky #homepageInstallApp{
     row.append(rank,name,amount);return row;
   }
   async function load(){
-    if(!window.supabase?.createClient){state(taskBox,'Task listings are temporarily unavailable. Please visit the Task Marketplace.');state(rankBox,'The leaderboard is temporarily unavailable.');taskStatus.textContent='Unavailable';rankStatus.textContent='Unavailable';return;}
+    if(!(window.supabase && window.supabase.createClient)){state(taskBox,'Task listings are temporarily unavailable. Please visit the Task Marketplace.');state(rankBox,'The leaderboard is temporarily unavailable.');taskStatus.textContent='Unavailable';rankStatus.textContent='Unavailable';return;}
     const db=window.supabase.createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
-    const results=await Promise.allSettled([
-      db.rpc('get_public_task_previews',{p_limit:3}),
-      db.rpc('get_tasker_leaderboard',{p_limit:5}),
-      db.rpc('get_public_referral_leaderboard',{p_limit:5})
+    const settle = promise => Promise.resolve(promise).then(
+      value => ({status:'fulfilled',value}),
+      reason => ({status:'rejected',reason})
+    );
+    const results=await Promise.all([
+      settle(db.rpc('get_public_task_previews',{p_limit:3})),
+      settle(db.rpc('get_tasker_leaderboard',{p_limit:5})),
+      settle(db.rpc('get_public_referral_leaderboard',{p_limit:5}))
     ]);
     const tasks=results[0];
     if(tasks.status==='fulfilled'&&!tasks.value.error&&Array.isArray(tasks.value.data)){
@@ -1006,7 +1010,7 @@ if ('serviceWorker' in navigator) {
 <script id="nt-home-feature-navigation-20261118">
 (function(){
  const start=()=>{
-  const featureSection=[...document.querySelectorAll('main section')].find(section=>(section.querySelector('h2')?.textContent||'').includes('Everything You Need in One Place'));
+  const featureSection=[...document.querySelectorAll('main section')].find(section=>((section.querySelector('h2') && section.querySelector('h2').textContent)||'').includes('Everything You Need in One Place'));
   if(!featureSection)return;
   const accessNote=document.createElement('div');
   accessNote.className='nt-feature-access-note';
