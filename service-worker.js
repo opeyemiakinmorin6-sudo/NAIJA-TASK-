@@ -52,7 +52,7 @@ self.addEventListener('fetch', event => {
   if (url.origin !== self.location.origin) return;
 
   const isNavigation = request.mode === 'navigate';
-  const isFreshAsset = /\\.(?:html?|css|js)$/i.test(url.pathname);
+  const isFreshAsset = /\.(?:html?|css|js)$/i.test(url.pathname);
 
   if (isNavigation || isFreshAsset) {
     event.respondWith((async () => {
