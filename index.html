@@ -984,8 +984,22 @@ header.sticky #homepageInstallApp{
   cancel.addEventListener('click',()=>{actions.hidden=true;help.hidden=true;help.textContent='';});
 })();
 /* Register the service worker so Chrome can offer its native install option. */
-if('serviceWorker' in navigator){
-  window.addEventListener('load',()=>navigator.serviceWorker.register('/service-worker.js').catch(error=>console.warn('NAIJA TASK offline setup unavailable:',error)));
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    // Bypass stale HTTP-cached worker scripts so installed Android shortcuts
+    // receive the latest compatible worker after the next online launch.
+    navigator.serviceWorker.register('/service-worker.js', { updateViaCache: 'none' })
+      .then(function (registration) {
+        if (registration && typeof registration.update === 'function') {
+          registration.update().catch(function (error) {
+            console.warn('NAIJA TASK service worker update check:', error);
+          });
+        }
+      })
+      .catch(function (error) {
+        console.warn('NAIJA TASK offline setup unavailable:', error);
+      });
+  });
 }
 </script>
 
