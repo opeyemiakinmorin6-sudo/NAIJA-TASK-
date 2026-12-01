@@ -1,7 +1,7 @@
 /* NAIJA TASK PWA service worker.
    Optional shell files are cached independently so one missing/blocked asset
    cannot cancel the entire installation. HTML/CSS/JS stay network-first. */
-const CACHE_NAME = 'naija-task-shell-v24-pwa-recovery';
+const CACHE_NAME = 'naija-task-shell-v25-android-compat';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -20,15 +20,15 @@ const APP_SHELL = [
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
-    await Promise.allSettled(APP_SHELL.map(async path => {
-      try {
-        const response = await fetch(path, { cache: 'reload' });
+    // Use Promise.all with individually caught requests for older Android Chrome.
+    // Promise.allSettled is unavailable in some older WebView/Chrome versions.
+    await Promise.all(APP_SHELL.map(path => {
+      return fetch(path, { cache: 'reload' }).then(response => {
         if (response && response.ok && response.type !== 'opaque') {
-          await cache.put(path, response);
+          return cache.put(path, response);
         }
-      } catch (error) {
-        // This file is optional for installation; continue with the rest.
-      }
+        return Promise.resolve();
+      }).catch(() => Promise.resolve());
     }));
     await self.skipWaiting();
   })());
