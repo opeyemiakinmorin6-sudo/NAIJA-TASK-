@@ -53,7 +53,7 @@
   }
   if (EXCLUDED.test(page)) return;
 
-  const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const escapeHtml = value => String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const validLocalPath = value => typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') ? value : '/';
   const formatCountdown = ms => {
     const total = Math.max(0, Math.floor(ms / 1000));
