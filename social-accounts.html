@@ -116,12 +116,17 @@ async function loadAccounts(){
   }));
   root.querySelectorAll("[data-resume]").forEach(button=>button.addEventListener("click",()=>{
    const a=data.accounts.find(x=>x.id===button.dataset.resume);if(!a)return;
-   activeChallenge={account:{id:a.id,platform:a.platform,username:a.username,profile_url:a.profile_url},challenge_token:a.challenge_token,method:a.verification_method};
+   activeChallenge={account:{id:a.id,platform:a.platform,username:a.username,profile_url:a.profile_url},challenge_id:a.challenge_id,challenge_token:a.challenge_token,method:a.verification_method};
    $("challengeCard").classList.remove("hidden");$("challengeTitle").textContent="Continue website verification";
-   $("challengeToken").textContent="";$("challengeHelp").textContent="Continue the separate website ownership check.";
-   $("challengeTarget").textContent="Website: "+(a.profile_url||"Not available");
-   $("copyBtn").classList.add("hidden");$("verifyEmailBtn").classList.add("hidden");$("emailOtpFields").classList.add("hidden");
-   $("verifyBtn").classList.add("hidden");$("reviewBtn").classList.remove("hidden");
+   $("challengeToken").textContent="";$("challengeTarget").textContent="Website: "+(a.profile_url||"Not available");
+   $("copyBtn").classList.add("hidden");$("verifyBtn").classList.add("hidden");$("reviewBtn").classList.add("hidden");
+   if(a.verification_method==="email_otp"){
+    $("challengeHelp").textContent="Enter the 6-digit code sent to your Gmail address. If the code has expired, start a new website verification request.";
+    $("emailOtpFields").classList.remove("hidden");$("verifyEmailBtn").classList.remove("hidden");
+   }else{
+    $("challengeHelp").textContent="Continue the separate website ownership check.";
+    $("emailOtpFields").classList.add("hidden");$("verifyEmailBtn").classList.add("hidden");$("reviewBtn").classList.remove("hidden");
+   }
    $("challengeCard").scrollIntoView({behavior:"smooth",block:"start"});
   }));
  }catch(e){$("accounts").innerHTML='<p class="muted">Could not load accounts. '+esc(e.message)+'</p>';}
