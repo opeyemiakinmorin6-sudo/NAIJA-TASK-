@@ -1832,13 +1832,17 @@ function renderMembershipOffers(){
 async function readOwnProfileWithRetry(columns, attempts = 8){
   let lastError = null;
   for(let attempt = 0; attempt < attempts; attempt++){
-    const result = await withTimeout(
-      supabaseClient.from("profiles").select(columns).eq("id", currentUser.id).maybeSingle()
-    );
-    if(result.data && !result.error) return result;
-    if(result.error){
-      lastError = result.error;
-      if(result.error.code === "42703" || /is_vip/i.test(result.error.message || "")) return result;
+    try{
+      const result = await withTimeout(
+        supabaseClient.from("profiles").select(columns).eq("id", currentUser.id).maybeSingle()
+      );
+      if(result.data && !result.error) return result;
+      if(result.error){
+        lastError = result.error;
+        if(result.error.code === "42703" || /is_vip/i.test(result.error.message || "")) return result;
+      }
+    }catch(error){
+      lastError = error;
     }
     if(attempt < attempts - 1) await new Promise(resolve => setTimeout(resolve, 250 + attempt * 250));
   }
