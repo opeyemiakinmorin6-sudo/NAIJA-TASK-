@@ -81,8 +81,16 @@ async function loadSdk(){
       if(roleError)throw new Error("Google sign-in worked, but NAIJA TASK could not finish setting up your account type. Please contact support.");
     }
     let actualRole="";
-    const profileResult=await db.from("profiles").select("role").eq("id",data.user.id).maybeSingle();
-    if(profileResult.error||!profileResult.data?.role)throw new Error("Your NAIJA TASK account profile is not ready. Please contact support.");
+    /* A brand-new auth session can arrive a fraction before the first profile read is
+       visible to PostgREST. Wait briefly for the trigger-created row instead of failing signup. */
+    let profileResult=null;
+    for(let attempt=0;attempt<8;attempt++){
+      profileResult=await db.from("profiles").select("role").eq("id",data.user.id).maybeSingle();
+      if(profileResult.data?.role&&!profileResult.error)break;
+      if(profileResult.error && profileResult.error.code!=="PGRST116") throw profileResult.error;
+      if(attempt<7) await new Promise(resolve=>setTimeout(resolve,300+attempt*250));
+    }
+    if(profileResult?.error||!profileResult?.data?.role)throw new Error("Your NAIJA TASK account profile is still being prepared. Please wait a moment and try opening your account again.");
     actualRole=String(profileResult.data.role).trim().toLowerCase();
     const isPoster=actualRole==="poster"||actualRole==="task_poster";
     const isTasker=actualRole==="tasker"||actualRole==="user";
