@@ -1827,17 +1827,35 @@ function renderMembershipOffers(){
   }
 }
 
+/* New-account consistency: retry the first authenticated profile read while the
+   new session/RLS context settles, instead of showing a false missing-profile state. */
+async function readOwnProfileWithRetry(columns, attempts = 8){
+  let lastError = null;
+  for(let attempt = 0; attempt < attempts; attempt++){
+    const result = await withTimeout(
+      supabaseClient.from("profiles").select(columns).eq("id", currentUser.id).maybeSingle()
+    );
+    if(result.data && !result.error) return result;
+    if(result.error){
+      lastError = result.error;
+      if(result.error.code === "42703" || /is_vip/i.test(result.error.message || "")) return result;
+    }
+    if(attempt < attempts - 1) await new Promise(resolve => setTimeout(resolve, 250 + attempt * 250));
+  }
+  return {data:null,error:lastError};
+}
+
 /* ---------- Profile and wallet ---------- */
 async function loadProfile(){
   profileVerified = false;
   dashboardProfile = null;
   hideMembershipOffers();
 
-  let res = await withTimeout(supabaseClient.from("profiles").select("id, full_name, balance, is_activated, is_vip, role").eq("id", currentUser.id).maybeSingle());
+  let res = await readOwnProfileWithRetry("id, full_name, balance, is_activated, is_vip, role");
 
   /* If the is_vip column does not exist, retry without it so the wallet and name still load. */
   if (res.error && (res.error.code === "42703" || /is_vip/i.test(res.error.message || ""))){
-    res = await withTimeout(supabaseClient.from("profiles").select("id, full_name, balance, is_activated, role").eq("id", currentUser.id).maybeSingle());
+    res = await readOwnProfileWithRetry("id, full_name, balance, is_activated, role");
   }
   if (res.error) throw res.error;
 
@@ -2279,9 +2297,10 @@ async function startDashboard(){
 
     currentUser = data.session.user;
     startNotificationUpdates();
-    const { data: roleProfile, error: roleError } = await supabaseClient
-      .from("profiles").select("role").eq("id", currentUser.id).maybeSingle();
-    if (roleError || !roleProfile) throw roleError || new Error("Your account role could not be verified.");
+    const roleResult = await readOwnProfileWithRetry("role");
+    const roleProfile = roleResult.data;
+    const roleError = roleResult.error;
+    if (roleError || !roleProfile) throw roleError || new Error("Your account role could not be verified. Please wait a moment and reopen the dashboard.");
     const dashboardRole = String(roleProfile.role || "user").trim().toLowerCase();
     if (dashboardRole === "task_poster" || dashboardRole === "poster") {
       showNotice("This is a Poster account. The Tasker Dashboard is a separate workspace. Sign out, then use your registered Tasker account at login.html. Your Poster dashboard has not been opened or merged here.", true);
