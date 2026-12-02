@@ -261,7 +261,23 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:15px}
   load().catch(() => {
     priceEl.textContent = "Unavailable";
     payButton.textContent = "Please refresh";
-    showMessage("The activation page could not finish loading.");
+    payButton.disabled = false;
+    showMessage("The activation page could not finish loading. Please refresh and try again.");
+  });
+
+  // Mobile browsers may restore this page from the back-forward cache after
+  // the customer leaves Flutterwave. Re-run the account/payment state check
+  // so the button never remains stuck on "Preparing secure payment…".
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) {
+      payButton.disabled = true;
+      payButton.textContent = "Checking payment status…";
+      load().catch(() => {
+        payButton.disabled = false;
+        payButton.textContent = "Try payment again";
+        showMessage("We couldn't refresh the payment status. Please tap Try payment again.");
+      });
+    }
   });
 })();
 </script>
