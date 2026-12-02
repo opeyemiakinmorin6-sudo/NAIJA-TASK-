@@ -142,6 +142,20 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:15px}
     payButton.textContent = "Pay " + naira(settings.activation_fee);
     payButton.onclick = startPayment;
     await verifyReturn();
+
+    // If the customer used Back while Flutterwave was open, resume the
+    // exact same hosted checkout URL instead of creating a second charge.
+    const paymentReturnParams = new URLSearchParams(location.search);
+    const hasPaymentReturn = ["transaction_id", "tx_ref", "status"]
+      .some((key) => paymentReturnParams.has(key));
+    let savedCheckoutUrl = "";
+    try { savedCheckoutUrl = sessionStorage.getItem("nt_activation_checkout_url") || ""; } catch (_) {}
+    if (!hasPaymentReturn && savedCheckoutUrl && /^https:\/\/checkout\.flutterwave\.com\//i.test(savedCheckoutUrl)) {
+      payButton.disabled = false;
+      payButton.textContent = "Return to Flutterwave";
+      payButton.onclick = () => { location.href = savedCheckoutUrl; };
+      showMessage("Your previous checkout is still available. Tap Return to Flutterwave to continue the same payment safely.");
+    }
   }
 
   async function startPayment() {
@@ -177,6 +191,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:15px}
         throw new Error(result.error || "Could not start payment.");
       }
 
+      try { sessionStorage.setItem("nt_activation_checkout_url", result.payment_url); } catch (_) {}
       location.href = result.payment_url;
     } catch (error) {
       showMessage(error.message || "Payment could not be started.");
@@ -200,6 +215,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:15px}
     if (status && status.toLowerCase() !== "successful") {
       clearPaymentReturn();
       const cancelled = status.toLowerCase() === "cancelled";
+      try { sessionStorage.removeItem("nt_activation_checkout_url"); } catch (_) {}
       showMessage(cancelled
         ? "Payment was cancelled. Your account has not been activated."
         : "Flutterwave did not confirm a successful payment. Your account has not been activated. If you were charged, contact support before trying again.");
@@ -245,6 +261,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:15px}
       }
 
       clearPaymentReturn();
+      try { sessionStorage.removeItem("nt_activation_checkout_url"); } catch (_) {}
       showMessage("Payment verified. Your account activation is complete!", true);
       payButton.textContent = "Activation successful";
       payButton.disabled = true;
