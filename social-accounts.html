@@ -21,11 +21,11 @@
 </head>
 <body><main class="wrap">
 <div class="top"><button class="back" onclick="location.href='profile.html'">← Back</button><div class="brand">NAIJA TASK</div></div>
-<h1>My Social Accounts</h1><p class="sub">Verify the social accounts you own. You only need to verify each account once, unless you change the username or account.</p>
+<h1>My Social & Website Accounts</h1><p class="sub">Verify the accounts you actually own. You only need to verify each account once, unless you change the username, account or website domain.</p>
 <div id="notice" class="notice" role="status" aria-live="polite"></div><div id="claimHelp" class="card hidden" style="border:1px solid #e5c77b;background:#fffaf0"><strong>Account ownership conflict</strong><p class="muted">This handle is already linked to another NAIJA TASK login. For security, it cannot be transferred automatically. Contact support from the email address you use on NAIJA TASK so the team can check the existing claim and help recover access. The account will remain unverified until ownership is confirmed.</p><a id="claimSupport" class="btn secondary" href="mailto:naijataskofficia@gmail.com">Request ownership review</a></div>
 <section class="card">
 <h2>Add an account</h2>
-<p class="muted">Choose a social platform, enter your username, and follow the ownership check. A username by itself is not verification.</p>
+<p class="muted">Choose the platform, enter your username or website domain, and follow the ownership check. A username by itself is not verification.</p>
 <label for="platform">Platform / service</label>
 <select id="platform">
 <option value="" selected disabled>Select the platform for your task</option><optgroup label="Social networks"><option value="facebook">Facebook</option><option value="instagram">Instagram</option><option value="tiktok">TikTok</option><option value="x">X (Twitter)</option><option value="threads">Threads</option><option value="linkedin">LinkedIn</option><option value="snapchat">Snapchat</option><option value="quora">Quora</option></optgroup>
@@ -33,11 +33,15 @@
 <optgroup label="Video"><option value="youtube">YouTube</option></optgroup>
 <optgroup label="Music"><option value="spotify">Spotify</option><option value="audiomack">Audiomack</option><option value="boomplay">Boomplay</option><option value="apple_music">Apple Music</option><option value="youtube_music">YouTube Music</option></optgroup>
 <optgroup label="Apps & stores"><option value="google_play">Google Play</option><option value="apple_app_store">Apple App Store</option></optgroup>
-
+<optgroup label="Websites"><option value="website">Website</option></optgroup>
 </select>
 <div id="socialFields"><label id="identifierLabel" for="identifier">Username / handle</label><input id="identifier" maxlength="200" placeholder="Enter your username, without @">
 <label for="profileUrl">Public profile link (optional)</label><input id="profileUrl" type="url" placeholder="https://..."></div>
-
+<div id="websiteFields" class="hidden">
+<label for="websiteUrl">Website URL</label><input id="websiteUrl" type="url" maxlength="500" placeholder="https://example.com">
+<label for="websiteMethod">Verification method</label><select id="websiteMethod"><option value="email_otp">Gmail</option></select>
+<label for="websiteEmail">Gmail address</label><input id="websiteEmail" type="email" maxlength="254" placeholder="yourname@gmail.com" autocomplete="email">
+<p class="muted">Verification method: Gmail. We will send a one-time code to this Gmail address. The code confirms your email address once. Your verified Gmail is reused for future website URLs; each new website still receives its own ownership review.</p></div>
 <p class="muted" id="methodHint">NAIJA TASK creates a profile link from your username where supported. Add the temporary code to your public bio, then tap Check automatically. Backup review is available if the platform blocks the check.</p>
 <button class="btn primary full" id="addBtn">Create verification request</button>
 </section>
@@ -46,12 +50,12 @@
 <div class="challenge-kicker">YOUR TEMPORARY CODE</div><div class="token" id="challengeToken"></div>
 <button class="btn secondary full hidden" id="copyBtn">Copy code</button>
 <p class="challenge-target" id="challengeTarget">Add the code to your public bio/about section. If automatic checking is blocked, request backup review.</p>
-
-<div class="challenge-actions"><button class="btn primary hidden" id="verifyBtn">Check bio automatically</button><button class="btn secondary hidden" id="reviewBtn">Request manual review</button></div>
+<div id="emailOtpFields" class="hidden"><label for="emailOtp">Gmail verification code</label><input id="emailOtp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Enter 6-digit code"></div>
+<div class="challenge-actions"><button class="btn primary hidden" id="verifyBtn">Check bio automatically</button><button class="btn primary hidden" id="verifyEmailBtn">Verify Gmail</button><button class="btn secondary hidden" id="reviewBtn">Request manual review</button></div>
 <p class="challenge-foot">Once NAIJA TASK confirms ownership, remove the temporary code from your bio/about section.</p>
 </section>
 <section class="card"><div class="row" style="justify-content:space-between;align-items:center"><div><h2 style="margin:0">Your saved accounts</h2><p class="muted" style="margin:5px 0 0">Live status · refreshes automatically every 20 seconds</p></div><button class="btn secondary" id="refreshBtn">↻ Refresh now</button></div><div id="accounts"><p class="muted">Loading accounts…</p></div></section>
-<section class="card"><h3>Important</h3><ul class="muted"><li>Where supported, NAIJA TASK checks the temporary bio code automatically. Some platforms block automated profile access; those accounts stay pending until backup review is completed. Official platform connections can be added when developer access is configured.</li><li>Changing a username/account requires a fresh ownership check.</li><li>Only accounts marked Verified can be used to qualify for matching platform tasks.</li></ul><p class="muted">Need help? <a href="mailto:naijataskofficia@gmail.com">naijataskofficia@gmail.com</a></p></section>
+<section class="card"><h3>Important</h3><ul class="muted"><li>Website verification uses a one-time code sent to your Gmail address. This confirms your Gmail address; website ownership must still be independently established where the task requires it.</li><li>Where supported, NAIJA TASK checks the temporary bio code automatically. Some platforms block automated profile access; those accounts stay pending until backup review is completed. Official platform connections can be added when developer access is configured.</li><li>Changing a username/account requires a fresh ownership check.</li><li>Only accounts marked Verified can be used to qualify for matching platform tasks.</li></ul><p class="muted">Need help? <a href="mailto:naijataskofficia@gmail.com">naijataskofficia@gmail.com</a></p></section>
 </main>
 <script>
 const SUPABASE_URL="https://jwakveeiynpakunwjzkj.supabase.co";
@@ -59,81 +63,19 @@ const SUPABASE_KEY="sb_publishable_iT-y7ZOr_7g_SOx6ZPzR2A_ZjjnLZ6D";
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const $=id=>document.getElementById(id);
 let activeChallenge=null;
+const webPlatforms=new Set(["website"]);
 function notice(message,type="info"){const n=$("notice");n.className="notice show "+(type==="success"?"ok":type==="error"?"bad":"info");n.textContent=message;}\nfunction showClaimHelp(platform,identifier){const box=$("claimHelp");const subject="NAIJA TASK account ownership review";const body="Hello NAIJA TASK Support,\\n\\nI am trying to verify an account that is reported as already registered. Please help me review ownership and recover access safely.\\n\\nPlatform: "+platform+"\\nUsername/domain: "+identifier+"\\n\\nI understand the account must remain unverified until ownership is confirmed."; $("claimSupport").href="mailto:naijataskofficia@gmail.com?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(body);box.classList.remove("hidden");}
 async function session(){const {data,error}=await sb.auth.getSession();if(error||!data.session){location.href="login.html?redirect=social-accounts.html";return null;}return data.session;}
 async function call(action,payload={}){const s=await session();if(!s)return null;const {data,error}=await sb.functions.invoke("social-account-verification",{body:{action,...payload}});if(error){let message=data?.error||"";let responseBody=data||{};const context=error.context;if(context){try{responseBody=await context.clone().json();message=message||responseBody?.error||responseBody?.message||"";}catch{try{message=message||(await context.clone().text()).slice(0,300);}catch{}}}const err=new Error(message||error.message||"The verification service could not complete this request. Please try again.");err.code=responseBody?.code||"";throw err;}if(data?.error)throw new Error(data.error);return data;}
-function platformChanged(){
-  $("socialFields").classList.remove("hidden");
-  $("methodHint").textContent="A unique code will be issued. Add it temporarily to your public bio/about section, then let NAIJA TASK check it automatically. If the platform blocks automated profile access, backup review is available.";
-}
+function platformChanged(){const web=$("platform").value==="website";$("socialFields").classList.toggle("hidden",web);$("websiteFields").classList.toggle("hidden",!web);$("methodHint").textContent=web?"Verification method: Gmail. Enter the website URL and Gmail address. A one-time code will be sent to that Gmail.":"A unique code will be issued. Add it temporarily to your public bio/about section, then let NAIJA TASK check it automatically. If the platform blocks automated profile access, backup review is available."; }
 
-async function loadAccounts(){
-  try{
-    const data=await call("list");if(!data)return;
-    const accounts=(data.accounts||[]).filter(a=>a.platform!=="website");
-    const root=$("accounts");
-    if(!accounts.length){root.innerHTML='<p class="muted">No social accounts added yet.</p>';$("challengeCard").classList.add("hidden");activeChallenge=null;return;}
-    const pending=accounts.find(a=>a.verification_status==="pending"&&!a.reverify_required&&a.challenge_token);
-    if(pending){
-      activeChallenge={account:pending,challenge_token:pending.challenge_token,method:pending.verification_method};
-      $("challengeCard").classList.remove("hidden");
-      $("challengeToken").textContent=pending.challenge_token;
-      $("challengeTitle").textContent="Social account ownership challenge";
-      $("challengeHelp").textContent=pending.verification_method==="bio_auto"?"Keep the temporary code in your public bio/about section and tap Check automatically. Remove it after verification.":"Add the temporary code to the public bio/about section, then request backup review.";
-      $("challengeTarget").textContent="If the platform blocks automatic checking, use backup review. The account remains unverified until ownership is confirmed.";
-      $("copyBtn").classList.remove("hidden");
-      if(pending.verification_method==="bio_auto"){
-        $("verifyBtn").textContent="Check bio automatically";
-        $("verifyBtn").classList.remove("hidden");
-      }else{$("verifyBtn").classList.add("hidden");}
-      $("reviewBtn").classList.remove("hidden");
-      $("verifyBtn").disabled=false;$("reviewBtn").disabled=false;
-      addOpenSocialLink(pending.platform,pending.profile_url,pending.username);
-    }else{$("challengeCard").classList.add("hidden");activeChallenge=null;}
-    root.innerHTML=accounts.map(a=>{
-      const status=a.reverify_required?"Re-verification required":a.verification_status;
-      const label=status.replaceAll("_"," ").replace(/\\b\\w/g,x=>x.toUpperCase());
-      return '<div class="account"><div class="account-head"><strong>'+esc(a.platform.replaceAll("_"," "))+' · '+esc(a.username||"")+'</strong><span class="status '+esc(a.verification_status)+(a.reverify_required?" revoked":"")+'">'+esc(label)+'</span></div><p class="muted">'+esc(a.profile_url||"")+'</p><p class="muted">Method: '+esc(a.verification_method||"")+' · Added: '+new Date(a.created_at).toLocaleDateString()+'</p></div>';
-    }).join("");
-  }catch(e){$("accounts").innerHTML='<p class="muted">Could not load accounts. '+esc(e.message)+'</p>';}
-}
+async function loadAccounts(){try{const data=await call("list");if(!data)return;const root=$("accounts");if(!data.accounts?.length){root.innerHTML='<p class="muted">No accounts added yet.</p>';return;}const pending=(data.accounts||[]).find(a=>a.verification_status==="pending"&&!a.reverify_required&&a.challenge_token);if(pending){activeChallenge={account:pending,challenge_token:pending.challenge_token,method:pending.verification_method,dns_record_name:pending.website_domain?"_naijatask-verification."+pending.website_domain:null};addOpenSocialLink(pending.platform,pending.profile_url,pending.username);$("challengeCard").classList.remove("hidden");$("challengeToken").textContent=pending.verification_method==="email_otp"?"":pending.challenge_token;$("challengeTitle").textContent=pending.verification_method==="email_otp"?"Verify your Gmail address":pending.verification_method==="dns_txt"?"Website DNS verification":(pending.platform==="website"?"Website ownership review":"Social account ownership challenge");if(pending.verification_method==="email_otp"){$("challengeHelp").textContent="Enter the 6-digit code sent to your Gmail address. The code expires after 15 minutes.";$("challengeTarget").textContent="Website: "+(pending.profile_url||"");$("emailOtpFields").classList.remove("hidden");$("verifyEmailBtn").classList.remove("hidden");$("verifyBtn").classList.add("hidden");$("reviewBtn").classList.add("hidden");$("copyBtn").classList.add("hidden");}else if(pending.verification_method==="dns_txt"){$("copyBtn").classList.remove("hidden");$("challengeHelp").textContent="Add this TXT record to your domain DNS, then check it below.";$("challengeTarget").textContent="Record name / host: "+activeChallenge.dns_record_name+" · Type: TXT";$("verifyBtn").classList.remove("hidden");$("reviewBtn").classList.add("hidden");}else if(pending.verification_method==="bio_auto"){$("copyBtn").classList.remove("hidden");$("challengeHelp").textContent="Keep the temporary code in your public bio/about section and tap Check automatically. Remove it after verification.";$("challengeTarget").textContent="If the platform blocks automatic checking, use backup review.";$("verifyBtn").textContent="Check bio automatically";$("verifyBtn").classList.remove("hidden");$("reviewBtn").classList.remove("hidden");}else{$("copyBtn").classList.remove("hidden");$("challengeHelp").textContent=pending.platform==="website"?"Your website/profile details are awaiting ownership review. You do not need to publish this code anywhere.":"Add this code to the public bio/about section, then request backup review.";$("challengeTarget").textContent=pending.platform==="website"?"Review reference: "+pending.challenge_token:"The account remains unverified until the check is complete.";$("reviewBtn").classList.remove("hidden");$("verifyBtn").classList.add("hidden");}}root.innerHTML=data.accounts.map(a=>{const status=a.reverify_required?"Re-verification required":(a.platform==="website"&&a.verification_details?.gmail_verified&&a.verification_status==="pending"?"Gmail verified · awaiting website review":a.verification_status);const label=status.replaceAll("_"," ").replace(/\\b\\w/g,x=>x.toUpperCase());const details=a.verification_details||{};const accountLabel=a.platform==="website"?"Website":a.platform.replaceAll("_"," ");return '<div class="account"><div class="account-head"><strong>'+esc(accountLabel)+' · '+esc(a.username||a.website_domain||'')+'</strong><span class="status '+esc(a.verification_status)+(a.reverify_required?" revoked":"")+'">'+esc(label)+'</span></div><p class="muted">'+esc(a.profile_url||'')+'</p><p class="muted">Method: '+esc(a.verification_method==="email_otp"?"Gmail":a.verification_method)+' · Added: '+new Date(a.created_at).toLocaleDateString()+'</p></div>';}).join("");}catch(e){$("accounts").innerHTML='<p class="muted">Could not load accounts. '+esc(e.message)+'</p>';}}
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-async function addAccount(){
-  const btn=$("addBtn");const platform=$("platform").value;
-  if(!platform){notice("Choose the social platform required by your task first.","error");return;}
-  const identifier=$("identifier").value.trim();
-  if(!identifier){notice("Enter your social username or handle.","error");return;}
-  btn.disabled=true;btn.textContent="Creating…";
-  try{
-    const profileUrl=$("profileUrl").value.trim();
-    const data=await call("create",{platform,identifier,profile_url:profileUrl});
-    activeChallenge=data;
-    $("challengeCard").classList.remove("hidden");
-    $("challengeToken").textContent=data.challenge_token||"";
-    addOpenSocialLink(platform,profileUrl,identifier);
-    $("challengeTitle").textContent="Prove this social account is yours";
-    $("challengeHelp").textContent=data.method==="bio_auto"?"Copy this unique code into the bio/about section of the exact account. Then tap Check automatically. Remove the code after NAIJA TASK confirms ownership.":"This platform does not currently support automatic public-profile checking. Add the code to your public profile and request backup review.";
-    $("challengeTarget").textContent="The account stays unverified until ownership is confirmed.";
-    $("copyBtn").classList.remove("hidden");
-    if(data.method==="bio_auto"){$("verifyBtn").textContent="Check bio automatically";$("verifyBtn").classList.remove("hidden");}else{$("verifyBtn").classList.add("hidden");}
-    $("reviewBtn").classList.remove("hidden");
-    notice("Verification request created. Follow the instructions shown below.","success");
-    await loadAccounts();
-  }catch(e){notice(e.message,"error");if(e.code==="ACCOUNT_CLAIM_REVIEW_REQUIRED")showClaimHelp(platform,identifier);}
-  finally{btn.disabled=false;btn.textContent="Create verification request";}
-}
-async function verifyDns(){
-  if(!activeChallenge)return;
-  try{
-    $("verifyBtn").disabled=true;
-    const r=await call("verify_bio",{account_id:activeChallenge.account.id,challenge_token:activeChallenge.challenge_token});
-    if(r.verified){notice(r.message,"success");$("challengeCard").classList.add("hidden");activeChallenge=null;await loadAccounts();}
-    else notice(r.error||"The code was not confirmed yet. You can retry or use backup review.","error");
-  }catch(e){notice(e.message,"error");}
-  finally{$("verifyBtn").disabled=false;}
-}
+async function addAccount(){const btn=$("addBtn");const platform=$("platform").value;if(!platform){notice("Choose the social platform required by your task first.","error");return;}const isWebsite=platform==="website";const profileUrl=isWebsite?$("websiteUrl").value.trim():$("profileUrl").value.trim();if(isWebsite&&!profileUrl){notice("Enter the website or public profile URL.","error");return;}btn.disabled=true;btn.textContent="Creating…";try{const gmail=$("websiteEmail").value.trim();if(isWebsite&&!/^[^\s@]+@gmail\.com$/i.test(gmail)){notice("Enter a valid Gmail address ending in @gmail.com.","error");return;}const payload=isWebsite?{platform,identifier:profileUrl,profile_url:profileUrl,website_email:gmail,verification_method:$("websiteMethod").value}:{platform,identifier:$("identifier").value,profile_url:profileUrl};const data=await call("create",payload);activeChallenge=data;$("challengeCard").classList.remove("hidden");$("challengeToken").textContent=data.method==="email_otp"?"":data.challenge_token;addOpenSocialLink(platform,profileUrl,$("identifier").value.trim());$("challengeTitle").textContent=data.method==="email_otp"?"Verify your Gmail address":data.method==="dns_txt"?"Add this DNS TXT record":(isWebsite?"Website ownership review":"Prove this social account is yours");if(data.method==="email_otp"&&data.gmail_already_verified){$("challengeHelp").textContent="Your Gmail address has already been verified. This website has been added and is awaiting a one-time ownership review by NAIJA TASK.";$("challengeTarget").textContent="Website: "+profileUrl;$("emailOtpFields").classList.add("hidden");$("verifyEmailBtn").classList.add("hidden");$("verifyBtn").classList.add("hidden");$("reviewBtn").classList.add("hidden");$("copyBtn").classList.add("hidden");}else if(data.method==="email_otp"){$("challengeHelp").textContent="We sent a 6-digit verification code to "+$("websiteEmail").value.trim()+". Enter it below. The code expires in 15 minutes. Once confirmed, this Gmail will be reused for your future website verifications.";$("challengeTarget").textContent="Website: "+profileUrl;$("emailOtpFields").classList.remove("hidden");$("verifyEmailBtn").classList.remove("hidden");$("verifyBtn").classList.add("hidden");$("reviewBtn").classList.add("hidden");$("copyBtn").classList.add("hidden");}else if(data.method==="dns_txt"){$("copyBtn").classList.remove("hidden");$("challengeHelp").textContent="Open your domain DNS manager and create a TXT record. Do not change your website's nameservers."; $("challengeTarget").textContent="Record name / host: "+data.dns_record_name+" · Type: TXT · Value: copy the code above. After DNS updates, press Check DNS record."; $("verifyBtn").classList.remove("hidden");$("reviewBtn").classList.add("hidden");}else if(data.method==="bio_auto"){$("copyBtn").classList.remove("hidden");$("challengeHelp").textContent="Copy this unique code into the bio/about section of the exact account. Then tap Check automatically. Remove the code after NAIJA TASK confirms ownership.";$("challengeTarget").textContent="Automatic checking is attempted first. If the platform blocks it, you can request backup review. The account stays unverified until confirmation.";$("verifyBtn").textContent="Check bio automatically";$("verifyBtn").classList.remove("hidden");$("reviewBtn").classList.remove("hidden");}else{$("copyBtn").classList.remove("hidden");$("challengeHelp").textContent=isWebsite?"Your website/profile details have been submitted for ownership review. You do not need to publish this code anywhere. The account stays pending until ownership is confirmed.":"This platform does not currently support automatic public-profile checking. Add the code to your public profile and request backup review.";$("challengeTarget").textContent=isWebsite?"Review reference: "+data.challenge_token:"The account stays unverified until the check is completed.";$("reviewBtn").classList.remove("hidden");$("verifyBtn").classList.add("hidden");}notice("Verification request created. Follow the instructions shown below.","success");await loadAccounts();}catch(e){notice(e.message,"error");if(e.code==="ACCOUNT_CLAIM_REVIEW_REQUIRED")showClaimHelp(platform,isWebsite?profileUrl:$("identifier").value.trim());}finally{btn.disabled=false;btn.textContent="Create verification request";}}
+async function verifyDns(){if(!activeChallenge)return;try{$("verifyBtn").disabled=true;const action=activeChallenge.method==="dns_txt"?"verify_dns":"verify_bio";const r=await call(action,{account_id:activeChallenge.account.id,challenge_token:activeChallenge.challenge_token});if(r.verified){notice(r.message,"success");$("challengeCard").classList.add("hidden");activeChallenge=null;await loadAccounts();}else notice(r.error||"The code was not confirmed yet. You can retry or use backup review.","error");}catch(e){notice(e.message,"error");}finally{$("verifyBtn").disabled=false;}}
+async function verifyEmailOtp(){if(!activeChallenge)return;const code=$("emailOtp").value.trim();if(!/^\d{6}$/.test(code)){notice("Enter the 6-digit code sent to your Gmail address.","error");return;}try{$("verifyEmailBtn").disabled=true;const r=await call("verify_email",{account_id:activeChallenge.account.id,otp:code});if(r.verified){notice(r.message,"success");$("challengeCard").classList.add("hidden");activeChallenge=null;$("emailOtp").value="";await loadAccounts();}else notice(r.error||"The code could not be verified.","error");}catch(e){notice(e.message,"error");}finally{$("verifyEmailBtn").disabled=false;}}
 async function requestReview(){if(!activeChallenge)return;try{$("reviewBtn").disabled=true;const r=await call("request_review",{account_id:activeChallenge.account.id});notice(r.message,"success");await loadAccounts();}catch(e){notice(e.message,"error");}finally{$("reviewBtn").disabled=false;}}
-$("platform").addEventListener("change",platformChanged);$("addBtn").addEventListener("click",addAccount);$("refreshBtn").addEventListener("click",loadAccounts);$("verifyBtn").addEventListener("click",verifyDns);$("reviewBtn").addEventListener("click",requestReview);$("copyBtn").addEventListener("click",async()=>{if(activeChallenge){await navigator.clipboard.writeText(activeChallenge.challenge_token);notice("Challenge code copied.","success");}});
+$("platform").addEventListener("change",platformChanged);$("addBtn").addEventListener("click",addAccount);$("refreshBtn").addEventListener("click",loadAccounts);$("verifyBtn").addEventListener("click",verifyDns);$("verifyEmailBtn").addEventListener("click",verifyEmailOtp);$("reviewBtn").addEventListener("click",requestReview);$("copyBtn").addEventListener("click",async()=>{if(activeChallenge){await navigator.clipboard.writeText(activeChallenge.challenge_token);notice("Challenge code copied.","success");}});
 const requestedParams=new URLSearchParams(location.search);const requestedPlatform=requestedParams.get("platform")||"";
 if(requestedPlatform && Array.from($("platform").options).some(option=>option.value===requestedPlatform)){$("platform").value=requestedPlatform;platformChanged();}
 
