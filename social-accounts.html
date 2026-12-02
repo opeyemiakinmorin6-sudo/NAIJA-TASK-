@@ -164,7 +164,7 @@ async function addAccount(){
   await loadAccounts();
  }catch(e){
   notice(e.message,"error");
-  if(e.code==="ACCOUNT_CLAIM_REVIEW_REQUIRED"||e.code==="OWNERSHIP_REVIEW_REQUIRED")showClaimHelp(platform,isWebsite?profileUrl:username);
+  if(e.code==="ACCOUNT_CLAIM_REVIEW_REQUIRED")showClaimHelp(platform,isWebsite?profileUrl:username);else if(e.code==="OWNERSHIP_REVIEW_REQUIRED")notice("This username needs an additional security review before it can be used. Contact support if you believe this is an error.","error");
  }finally{btn.disabled=false;btn.textContent=isWebsite?"Create website verification request":"Save username";}
 }
 function challengeResult(message,type="info",support=false){const box=$("challengeResult");box.className="challenge-result show "+type;box.textContent=message;if(support){const account=activeChallenge&&activeChallenge.account||{};const platform=String(account.platform||"social account");const username=String(account.username||"the account");const body="Hello NAIJA TASK Support,\n\nI need help with a pending account ownership recovery.\nPlatform: "+platform+"\nUsername: "+username+"\n\nPlease review the pending claim. I understand it must remain unverified until ownership is independently confirmed.";const link=document.createElement("a");link.href="mailto:naijataskofficia@gmail.com?subject="+encodeURIComponent("NAIJA TASK account ownership recovery")+"&body="+encodeURIComponent(body);link.textContent="Contact ownership support";box.appendChild(document.createElement("br"));box.appendChild(link);}}
