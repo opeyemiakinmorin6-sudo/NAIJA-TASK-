@@ -2279,7 +2279,7 @@ async function submitProof(){
     const isWebsiteTask=requiredPlatform==="website";
     let accountQuery=db.from("social_accounts").select("id,username,normalized_identifier,profile_url,verification_details").eq("user_id",currentUser.id).eq("platform",requiredPlatform).eq("reverify_required",false);
     if(isWebsiteTask)accountQuery=accountQuery.eq("verification_status","verified").not("ownership_verified_at","is",null);
-    else accountQuery=accountQuery.in("verification_status",["pending","verified"]);
+    else accountQuery=accountQuery.eq("verification_status","verified");
     const {data:registeredAccounts,error:accountError}=await accountQuery.limit(20);
     if(accountError){showNotice("We could not check your saved username. Please try again.","error");return;}
     const eligibleAccounts=registeredAccounts||[];
