@@ -1,0 +1,2 @@
+drop index if exists public.social_accounts_one_active_per_user_platform;
+create unique index social_accounts_one_active_per_user_platform on public.social_accounts (user_id, platform) where platform not in ('website','blog','online_store','forum','trustpilot','google_business') and verification_status in ('pending','verified') and reverify_required = false;
