@@ -28,6 +28,31 @@ async function readProfileProofUsername(admin:any,proofPath:string,mime:string,f
  const matched=tokens.some((token:string)=>token.replace(/^@/,"")===wanted);
  return {matched,extracted:extracted.slice(0,2000),provider:"ocr.space",checked_at:new Date().toISOString()};
 }
+
+async function inspectPublicProfile(platform:string,username:string,profileUrl:string|null){
+ if(!profileUrl)return {status:"not_supported",checked_at:new Date().toISOString(),reason:"No public profile URL is available for this platform."};
+ const checked_at=new Date().toISOString();
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),9000);
+ try{
+  const response=await fetch(profileUrl,{method:"GET",redirect:"follow",signal:controller.signal,headers:{"User-Agent":"Mozilla/5.0 (compatible; NAIJATASKAccountCheck/1.0)","Accept":"text/html,application/xhtml+xml"}});
+  const status=response.status;
+  if(status===404||status===410)return {status:"unavailable",checked_at,http_status:status,reason:"The public profile returned a not-found response."};
+  if(status===401||status===403||status===429||status>=500)return {status:"unknown",checked_at,http_status:status,reason:"The platform did not allow an automated public check."};
+  const html=(await response.text()).slice(0,1200000).toLowerCase();
+  const privateSignals=["this account is private","account is private","private account","this profile is private","this user is private"];
+  if(privateSignals.some(x=>html.includes(x)))return {status:"private",checked_at,http_status:status,reason:"The platform page explicitly identifies this account as private."};
+  const unavailableSignals=["couldn't find this account","could not find this account","account not found","user not found","this page isn't available","page isn't available","account has been disabled","account was suspended","user has been suspended","profile is unavailable"];
+  if(unavailableSignals.some(x=>html.includes(x)))return {status:"unavailable",checked_at,http_status:status,reason:"The platform page explicitly indicates that this profile is unavailable."};
+  const u=String(username||"").replace(/^@+/,"").toLowerCase();
+  const hasIdentity=!!u&&html.includes(u);
+  if(response.ok&&hasIdentity)return {status:"public",checked_at,http_status:status,reason:"The public profile page loaded and contained the submitted username."};
+  return {status:"unknown",checked_at,http_status:status,reason:"The page loaded but did not provide enough evidence to confirm public account status."};
+ }catch(e){
+  return {status:"unknown",checked_at,reason:e instanceof Error&&e.name==="AbortError"?"The public profile check timed out.":"The platform could not be reached for an automated check."};
+ }finally{clearTimeout(timeout);}
+}
+
 async function sendWebsiteOtp(to:string,code:string){const apiKey=Deno.env.get("RESEND_API_KEY"),from=Deno.env.get("NAIJATASK_FROM_EMAIL");if(!apiKey||!from)return false;const r=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json"},body:JSON.stringify({from,to:[to],subject:"Your NAIJA TASK Gmail verification code",text:"Your NAIJA TASK verification code is "+code+". It expires in 15 minutes.",html:"<div style=\"font-family:Arial,sans-serif;padding:24px\"><h2>NAIJA TASK</h2><p>Your Gmail verification code:</p><p style=\"font-size:30px;font-weight:bold;letter-spacing:8px\">"+code+"</p><p>This code expires in 15 minutes.</p></div>"})});return r.ok;}
 Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
@@ -46,6 +71,9 @@ Deno.serve(async(req:Request)=>{
    const entered=String(b.identifier||"").trim().replace(/^@+/,"");
    if(entered.length<2||entered.length>120||/\s/.test(entered))return json({error:"Enter a valid username or account handle without spaces."},400);
    const normalized=entered.toLowerCase();
+   const publicProfileUrl=profileUrlFor(platform,entered);
+   const initialProfileCheck=await inspectPublicProfile(platform,entered,publicProfileUrl);
+   if(initialProfileCheck.status==="private"||initialProfileCheck.status==="unavailable")return json({error:initialProfileCheck.status==="private"?"This account is private. Change it to public before registering it on NAIJA TASK.":"This profile is unavailable or deleted. Check the username and try again.",code:initialProfileCheck.status==="private"?"ACCOUNT_PRIVATE":"ACCOUNT_UNAVAILABLE",profile_check:initialProfileCheck},422);
    const {data:rows,error:rowsError}=await admin.from("social_accounts").select("id,user_id,platform,username,normalized_identifier,verification_status,reverify_required,verification_details").eq("platform",platform);
    if(rowsError)throw rowsError;
    const existing=(rows||[]).find((r:any)=>String(r.normalized_identifier||r.username||"").replace(/^@+/,"").toLowerCase()===normalized);
@@ -65,7 +93,7 @@ Deno.serve(async(req:Request)=>{
    if(!ocrResult.matched)return json({error:"The username reader could not find the exact submitted username in this picture. Upload a clear profile screenshot where the username is visible.",code:"USERNAME_IMAGE_MISMATCH",ocr_checked:true},422);
    if(existing&&existing.user_id===uid){
     const now=new Date().toISOString();
-    const details={...(existing.verification_details||{}),task_proof_registration:false,social_ownership_proof:true,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,ownership_confirmed:false,review_method:"profile_picture_username_match_auto",profile_picture_auto_approved:true,profile_picture_approved_at:now,ocr_username_match:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider};
+    const details={...(existing.verification_details||{}),task_proof_registration:false,social_ownership_proof:true,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,ownership_confirmed:false,review_method:"profile_picture_username_match_auto",profile_picture_auto_approved:true,profile_picture_approved_at:now,ocr_username_match:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,public_profile_checked_at:initialProfileCheck.checked_at};
     const {error}=await admin.from("social_accounts").update({verification_status:"verified",verification_method:"manual",verified_at:now,ownership_verified_at:null,last_checked_at:now,reverify_required:false,verification_details:details,updated_at:now}).eq("id",existing.id).eq("user_id",uid);
     if(error)throw error;
     await admin.from("social_account_events").insert({user_id:uid,social_account_id:existing.id,platform,event_type:"profile_picture_auto_approved",old_identifier:normalized,new_identifier:normalized,details:{proof_path:proofPath,ocr_username_match:true,approved_at:now}});
@@ -78,8 +106,8 @@ Deno.serve(async(req:Request)=>{
      await admin.from("social_account_events").insert({user_id:uid,social_account_id:row.id,platform,event_type:"account_changed",old_identifier:row.normalized_identifier||row.username,new_identifier:normalized,details:{reason:"Username changed; previous record retained and new username requires fresh one-time proof."}});
     }
    }
-   const profileUrl=profileUrlFor(platform,entered);
-   const {data:account,error:createError}=await admin.from("social_accounts").insert({user_id:uid,platform,platform_user_id:normalized,username:entered,normalized_identifier:normalized,profile_url:profileUrl,website_domain:null,account_type:accountTypes[platform]||"other",verification_method:"manual",verification_status:"verified",verified_at:now,ownership_verified_at:null,last_checked_at:now,reverify_required:false,verification_details:{task_proof_registration:false,social_ownership_proof:true,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,ownership_confirmed:false,review_method:"profile_picture_username_match_auto",profile_picture_auto_approved:true,profile_picture_approved_at:now,ocr_username_match:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider}}).select("id,platform,username,profile_url,verification_status,verification_method,reverify_required,created_at,updated_at,normalized_identifier,verification_details").single();
+   const profileUrl=publicProfileUrl;
+   const {data:account,error:createError}=await admin.from("social_accounts").insert({user_id:uid,platform,platform_user_id:normalized,username:entered,normalized_identifier:normalized,profile_url:profileUrl,website_domain:null,account_type:accountTypes[platform]||"other",verification_method:"manual",verification_status:"verified",verified_at:now,ownership_verified_at:null,last_checked_at:now,reverify_required:false,verification_details:{task_proof_registration:false,social_ownership_proof:true,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,ownership_confirmed:false,review_method:"profile_picture_username_match_auto",profile_picture_auto_approved:true,profile_picture_approved_at:now,ocr_username_match:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,public_profile_checked_at:initialProfileCheck.checked_at}}).select("id,platform,username,profile_url,verification_status,verification_method,reverify_required,created_at,updated_at,normalized_identifier,verification_details").single();
    if(createError)throw createError;
    await admin.from("social_account_events").insert({user_id:uid,social_account_id:account.id,platform,event_type:"profile_picture_auto_approved",new_identifier:normalized,details:{proof_path:proofPath,ocr_username_match:true,approved_at:now}});
    return json({account,submitted:true,verified:true,approved:true,message:"Your profile picture shows the exact username. Your account is approved and ready for eligible tasks."});
@@ -112,8 +140,26 @@ Deno.serve(async(req:Request)=>{
    if(error)throw error;
    const {data:challenges,error:challengeError}=await admin.from("social_verification_challenges").select("id,platform,expected_username,challenge_token,verification_method,expires_at,consumed_at").eq("user_id",uid).is("consumed_at",null).order("created_at",{ascending:false});
    if(challengeError)throw challengeError;
-   const mapped=(accounts||[]).map((a:any)=>{const c=(challenges||[]).find((x:any)=>x.platform===a.platform&&x.expected_username===a.normalized_identifier);return {...a,challenge_token:c?.challenge_token||null,challenge_id:c?.id||null,challenge_expires_at:c?.expires_at||null};});
-   return json({accounts:mapped,claims:[]});
+   const monitored:any[]=[];
+   for(const a of (accounts||[])){
+    const details=a.verification_details||{};
+    const last=details.public_profile_checked_at||null;
+    const stale=!last||(Date.now()-new Date(last).getTime()>6*60*60*1000);
+    if(a.platform!=="website"&&a.verification_status==="verified"&&!a.reverify_required&&stale&&monitored.length<5){
+     const check=await inspectPublicProfile(a.platform,a.username,a.profile_url||profileUrlFor(a.platform,a.username));
+     const nextDetails={...details,public_profile_check:check,public_profile_checked_at:check.checked_at};
+     const bad=check.status==="private"||check.status==="unavailable";
+     const patch={verification_details:nextDetails,last_checked_at:check.checked_at,updated_at:check.checked_at,...(bad?{verification_status:"revoked",reverify_required:true}:{})};
+     const {error:updateError}=await admin.from("social_accounts").update(patch).eq("id",a.id).eq("user_id",uid);
+     if(updateError)throw updateError;
+     if(bad)await admin.from("social_account_events").insert({user_id:uid,social_account_id:a.id,platform:a.platform,event_type:check.status==="private"?"account_became_private":"account_unavailable_detected",old_identifier:a.normalized_identifier||a.username,new_identifier:a.normalized_identifier||a.username,details:{source:"automatic_public_profile_check",check}});
+     a.verification_details=nextDetails;a.last_checked_at=check.checked_at;
+     if(bad){a.verification_status="revoked";a.reverify_required=true;}
+    }
+    monitored.push(a);
+   }
+   const mapped=monitored.map((a:any)=>{const c=(challenges||[]).find((x:any)=>x.platform===a.platform&&x.expected_username===a.normalized_identifier);return {...a,challenge_token:c?.challenge_token||null,challenge_id:c?.id||null,challenge_expires_at:c?.expires_at||null};});
+   return json({accounts:mapped,claims:[],monitoring:{interval_hours:6,per_refresh_limit:5}});
   }
   if(action==="create"){
    const platform=String(b.platform||"").toLowerCase();
