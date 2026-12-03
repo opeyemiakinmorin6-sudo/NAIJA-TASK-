@@ -1506,6 +1506,23 @@ header.topbar .top-actions .icon-button svg{display:block!important;width:20px!i
  header.topbar .top-actions .icon-button{flex-basis:33px!important;width:33px!important;min-width:33px!important;height:33px!important}
 }
 </style>
+
+<style id="nt-approved-social-usernames">
+.nt-approved-accounts{margin:0 0 18px;padding:15px;border:1px solid #cfe5d3;border-radius:16px;background:linear-gradient(145deg,#f5fff6,#fff);box-shadow:0 5px 16px rgba(8,80,35,.06)}
+.nt-approved-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:11px}
+.nt-approved-title{display:flex;align-items:center;gap:8px;min-width:0;font-size:16px;font-weight:950;color:#123d24}
+.nt-approved-count{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 7px;border-radius:8px;background:#dff4e4;color:#087f36;font-size:12px;font-weight:950}
+.nt-approved-refresh{border:1px solid #cfe5d3;border-radius:9px;padding:8px 10px;background:#fff;color:#087f36;font-size:11px;font-weight:850;white-space:nowrap}
+.nt-approved-list{display:grid;gap:8px}
+.nt-approved-account{display:flex;align-items:center;gap:10px;min-width:0;padding:11px;border:1px solid #e0ece2;border-radius:12px;background:#fff}
+.nt-approved-platform{display:grid;place-items:center;width:38px;height:38px;flex:0 0 38px;border-radius:11px;background:#eaf6ec;font-size:19px}
+.nt-approved-copy{flex:1;min-width:0}.nt-approved-copy strong,.nt-approved-copy small{display:block;overflow-wrap:anywhere}
+.nt-approved-copy strong{font-size:12px;color:#173326}.nt-approved-copy small{margin-top:4px;color:#68796e;font-size:10px;text-transform:capitalize}
+.nt-approved-state{flex:0 0 auto;padding:5px 7px;border-radius:20px;background:#e8f7eb;color:#087f36;font-size:9px;font-weight:900;white-space:nowrap}
+.nt-approved-empty,.nt-approved-error{padding:13px;border-radius:11px;background:#f7faf7;color:#627367;font-size:11px;line-height:1.55}
+.nt-approved-empty a,.nt-approved-error a{color:#087f36;font-weight:900;text-decoration:underline}
+@media(max-width:380px){.nt-approved-accounts{padding:12px}.nt-approved-title{font-size:14px}.nt-approved-account{padding:9px}.nt-approved-state{font-size:8px;padding:5px}}
+</style>
 </head>
 <body>
 
@@ -1516,6 +1533,7 @@ header.topbar .top-actions .icon-button svg{display:block!important;width:20px!i
   </a>
   <div class="top-actions">
     <a class="icon-button nt-header-icon nt-bell-icon" href="notifications.html" aria-label="Notifications" style="position:relative"><span id="ntUnreadBadge" style="display:none;position:absolute;right:-4px;top:-5px;min-width:18px;height:18px;padding:0 4px;border-radius:10px;background:#e11d48;color:#fff;font:800 10px/18px Arial;text-align:center"></span><svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path d="M37 19a13 13 0 0 0-26 0c0 15-6 15-6 19h38c0-4-6-4-6-19M19 43h10" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></a>
+    <a class="nt-header-verify" href="social-accounts.html" aria-label="Manage social account verification" title="Verify or manage your social usernames">🛡️ Verify</a>
     <a class="icon-button nt-header-icon nt-profile-icon" href="profile.html" aria-label="Profile"><svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><circle cx="24" cy="16" r="9" fill="none" stroke="currentColor" stroke-width="3"/><path d="M7 42c1-10 7-15 17-15s16 5 17 15" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></a>
     <a class="icon-button nt-header-icon nt-menu-icon" href="more.html" aria-label="Menu"><svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path d="M7 13h34M7 24h34M7 35h34" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg></a>
   </div>
@@ -1547,6 +1565,10 @@ header.topbar .top-actions .icon-button svg{display:block!important;width:20px!i
       <a href="transactions.html" class="btn btn-outline">History</a>
     </div>
   </section>
+<section class="nt-approved-accounts" id="approvedSocialUsernames" aria-labelledby="approvedSocialTitle">
+ <div class="nt-approved-head"><div class="nt-approved-title" id="approvedSocialTitle">✅ Approved Usernames <span class="nt-approved-count" id="approvedSocialCount">—</span></div><button class="nt-approved-refresh" type="button" onclick="loadApprovedSocialUsernames()">↻ Refresh</button></div>
+ <div class="nt-approved-list" id="approvedSocialList" aria-live="polite"><div class="loading">Loading approved usernames…</div></div>
+</section>
 <section class="section nt-section nt-work-section" id="availableTasksSection" data-cat="earn">
     <div class="section-heading"><div><span class="nt-eyebrow">OPPORTUNITIES</span><h2>Tasks available to you <span id="tasksCount" class="nt-count" aria-label="Available task count">0</span> <span class="nt-live-indicator" role="status"><i aria-hidden="true"></i> LIVE</span></h2><p class="nt-section-copy">Choose a task, follow its instructions and submit your proof.</p></div><a href="task.html">Browse all →</a></div>
     <div class="panel nt-task-panel"><div id="tasksList" class="task-list"><div class="loading">Loading available tasks…</div></div></div>
@@ -2282,6 +2304,35 @@ async function loadTaskerPointsLeaderboard(period = "weekly"){
   }
 }
 
+/* ---------- Approved social usernames ---------- */
+async function loadApprovedSocialUsernames(){
+ const list=$("approvedSocialList"),count=$("approvedSocialCount");if(!list||!count)return;
+ list.innerHTML='<div class="loading">Checking approved usernames…</div>';
+ try{
+  const {data,error}=await supabaseClient.functions.invoke("social-account-verification",{body:{action:"list"}});
+  if(error)throw error;
+  if(data?.error)throw new Error(data.error);
+  const approved=(data?.accounts||[]).filter(a=>String(a.verification_status||"").toLowerCase()==="verified"&&!a.reverify_required&&String(a.platform||"").toLowerCase()!=="website"&&String(a.username||"").trim());
+  count.textContent=String(approved.length);
+  if(!approved.length){list.innerHTML='<div class="nt-approved-empty">You have no approved social usernames yet. Add and verify the username you use for tasks in <a href="social-accounts.html">Social Account Verification</a>.</div>';return;}
+  const icons={tiktok:"🎵",instagram:"📸",youtube:"▶️",facebook:"ⓕ",x:"𝕏",threads:"🧵",telegram:"✈️",whatsapp:"💬",linkedin:"💼",spotify:"🎧",snapchat:"👻",audiomack:"🎶",boomplay:"🎵",quora:"❓"};
+  list.innerHTML=approved.map(a=>{
+   const platform=String(a.platform||"social").toLowerCase();
+   const username=String(a.username||"").trim().replace(/^@+/,"");
+   const profile=String(a.profile_url||"");
+   const safeProfile=/^https:\/\//i.test(profile)?profile:"";
+   const name=platform.replaceAll("_"," ");
+   const userHtml='<strong>@'+escapeHTML(username)+'</strong><small>'+escapeHTML(name)+'</small>';
+   const copy=safeProfile?'<a class="nt-approved-copy" href="'+escapeHTML(safeProfile)+'" target="_blank" rel="noopener noreferrer" aria-label="Open approved '+escapeHTML(name)+' profile">'+userHtml+'</a>':'<div class="nt-approved-copy">'+userHtml+'</div>';
+   return '<div class="nt-approved-account"><span class="nt-approved-platform" aria-hidden="true">'+(icons[platform]||"🌐")+'</span>'+copy+'<span class="nt-approved-state">✓ Approved</span></div>';
+  }).join("");
+ }catch(error){
+  console.warn("Approved social usernames unavailable:",error);
+  count.textContent="—";
+  list.innerHTML='<div class="nt-approved-error">Approved usernames could not be loaded right now. Your saved verification records have not been changed. <a href="social-accounts.html">Open Social Accounts</a> to check them.</div>';
+ }
+}
+
 /* ---------- Refresh ---------- */
 async function refreshDashboard(){
   if (refreshRunning || !currentUser) return;
@@ -2297,7 +2348,8 @@ async function refreshDashboard(){
       submissionsReady,
       loadWalletTransactions(),
       loadTaskerRetentionHistory(),
-       loadTrustSafetyCases()
+      loadTrustSafetyCases(),
+      loadApprovedSocialUsernames()
     ]);
 
     const profileResult = results[0];
