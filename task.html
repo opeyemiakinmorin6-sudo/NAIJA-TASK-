@@ -1894,22 +1894,22 @@ async function applyTaskUsernameGate(task){
  try{
   let query=db.from("social_accounts").select("id,username,normalized_identifier,profile_url,verification_details").eq("user_id",currentUser.id).eq("platform",platform).eq("reverify_required",false);
   if(isWebsite)query=query.eq("verification_status","verified").not("ownership_verified_at","is",null);
-  else query=query.in("verification_status",["pending","verified"]);
+  else query=query.eq("verification_status","verified").not("ownership_verified_at","is",null);
   const {data,error}=await query.order("updated_at",{ascending:false}).limit(20);
   if(error)throw error;if(selectedTask!==task)return;
   const savedAccount=(data||[])[0];
   if(!savedAccount){
-   showNotice(isWebsite?"WEBSITE VERIFICATION REQUIRED — Complete the website ownership check before starting this task.":"SAVE YOUR USERNAME FIRST — Add the exact "+platform.replaceAll("_"," ")+" username you will use for this task.","error");
-   const notice=$("sheetNotice"),link=document.createElement("a");link.href="social-accounts.html?platform="+encodeURIComponent(platform)+"&task_id="+encodeURIComponent(String(task?.id||""));link.textContent=isWebsite?"Open Website Verification →":"Save Your Username →";link.style.cssText="display:inline-flex;margin:9px 0 0;color:#991b1b;font-weight:900;text-decoration:underline";notice.appendChild(document.createElement("br"));notice.appendChild(link);
-   if(submitButton){submitButton.disabled=true;submitButton.textContent=isWebsite?"Verify website first":"Save username first";}return;
+   showNotice(isWebsite?"WEBSITE VERIFICATION REQUIRED — Complete the website ownership check before starting this task.":"ONE-TIME ACCOUNT VERIFICATION REQUIRED — Verify your "+platform.replaceAll("_"," ")+" account in My Social & Website Accounts. Once approved, it will be used automatically for matching tasks.","error");
+   const notice=$("sheetNotice"),link=document.createElement("a");link.href="social-accounts.html?platform="+encodeURIComponent(platform)+"&task_id="+encodeURIComponent(String(task?.id||""));link.textContent=isWebsite?"Open Website Verification →":"Verify Account Once →";link.style.cssText="display:inline-flex;margin:9px 0 0;color:#991b1b;font-weight:900;text-decoration:underline";notice.appendChild(document.createElement("br"));notice.appendChild(link);
+   if(submitButton){submitButton.disabled=true;submitButton.textContent=isWebsite?"Verify website first":"Verify account once";}return;
   }
   if(targetLink){targetLink.href=targetLink.dataset.originalHref||"";targetLink.removeAttribute("aria-disabled");targetLink.style.pointerEvents="";targetLink.style.opacity="";}
   const savedValue=String(isWebsite?(savedAccount.profile_url||""):(savedAccount.username||savedAccount.normalized_identifier||"")).trim().replace(isWebsite?/^$/:/^@+/,"");
   if(!savedValue)throw new Error(isWebsite?"Your saved website URL is missing.":"Your saved username is incomplete.");
-  $("proofText").value=isWebsite?savedValue:"@"+savedValue;$("proofText").readOnly=isWebsite;
-  if(isWebsite)$("proofText").setAttribute("aria-readonly","true");else $("proofText").removeAttribute("aria-readonly");
-  const usernameLabel=$("proofText").previousElementSibling;if(usernameLabel)usernameLabel.textContent=isWebsite?"Verified website / profile (filled automatically)":"Your registered social username";
-  const usernameHint=$("usernameMemoryHint");if(usernameHint)usernameHint.textContent=isWebsite?"Your website remains locked to the verified URL.":"You can edit this field, but it must match a username saved in My Social & Website Accounts. Upload a screenshot showing the completed task.";
+  $("proofText").value=isWebsite?savedValue:"@"+savedValue;$("proofText").readOnly=true;
+  $("proofText").setAttribute("aria-readonly","true");
+  const usernameLabel=$("proofText").previousElementSibling;if(usernameLabel)usernameLabel.textContent=isWebsite?"Verified website / profile (filled automatically)":"Verified social username (filled automatically)";
+  const usernameHint=$("usernameMemoryHint");if(usernameHint)usernameHint.textContent=isWebsite?"Your website remains locked to the verified URL.":"Your verified username is saved and filled automatically. You do not need to register it again. Upload your task screenshot.";
   const taskTarget=taskTargetKey(task),alreadySubmitted=currentSubmissionIds.has(taskId(task))||!!(taskTarget&&currentSubmissionTargets.has(taskTarget));
   if(submitButton){submitButton.disabled=alreadySubmitted;submitButton.textContent=alreadySubmitted?"Already submitted":"Submit proof";}
   hideNotice();void recordTaskStarted(task);
@@ -2021,13 +2021,10 @@ function openTask(task, verifiedSocialAccount=null){
   const usernameHint = $("usernameMemoryHint");
   const usernameVerificationBanner=$("usernameVerificationBanner");
   const requiredUsernamePlatform=isBusinessTask?null:getRequiredSocialAccountPlatform(task);
-  if(usernameVerificationBanner){
-    usernameVerificationBanner.classList.toggle("show",!!requiredUsernamePlatform);
-    if(requiredUsernamePlatform){
-      usernameVerificationBanner.querySelector("strong").textContent=requiredUsernamePlatform==="website"?"WEBSITE VERIFICATION REQUIRED":"SAVE USERNAME — "+requiredUsernamePlatform.replaceAll("_"," ").toUpperCase();
-      usernameVerificationBanner.querySelector("small").textContent=requiredUsernamePlatform==="website"?"Complete the website ownership check before submitting this task.":"Save the username you will use in My Social & Website Accounts. It must match the username submitted with your screenshot.";
-    }
-  }
+  // Username registration happens once in My Social & Website Accounts.
+  // Never show the legacy save banner on every task; the gate below only links
+  // to registration when no approved account exists for this platform.
+  if(usernameVerificationBanner) usernameVerificationBanner.classList.remove("show");
   if (isPrivateFeedback) {
     $("proofText").classList.remove("username-entry");
     $("proofText").rows=4;
@@ -2053,10 +2050,10 @@ function openTask(task, verifiedSocialAccount=null){
     $("proofText").classList.add("username-entry");
     $("proofText").rows=1;
     $("proofText").style.height="48px";$("proofText").style.minHeight="48px";$("proofText").style.resize="none";
-    if (usernameLabel) usernameLabel.textContent = "Enter your registered social username";
-    $("proofText").placeholder = "e.g. @yourhandle";
-    $("proofText").setAttribute("list","savedUsernameSuggestions");
-    if(usernameHint){usernameHint.style.display="block";usernameHint.textContent="Save your username once. It must match the username submitted with your screenshot.";}
+    if (usernameLabel) usernameLabel.textContent = "Your registered social username";
+    $("proofText").placeholder = "Filled automatically from your verified account";
+    $("proofText").removeAttribute("list");
+    if(usernameHint){usernameHint.style.display="block";usernameHint.textContent="Your verified username is filled automatically. You only need to upload proof of the task.";}
     void renderSavedUsernameSuggestions(task);
     const uploadLabel = document.querySelector('label[for="proofPhoto"]');
     if (uploadLabel) uploadLabel.querySelector("b").textContent = "UPLOAD SCREENSHOT";
