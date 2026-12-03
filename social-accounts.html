@@ -35,7 +35,7 @@
 <optgroup label="Apps & stores"><option value="google_play">Google Play</option><option value="apple_app_store">Apple App Store</option></optgroup>
 <optgroup label="Websites"><option value="website">Website</option></optgroup>
 </select>
-<div id="socialFields"><label id="identifierLabel" for="identifier">Username / handle</label><input id="identifier" maxlength="200" placeholder="Enter your username, without @"><div><label for="accountProof">Profile picture proof (new or changed username)</label><input id="accountProof" type="file" accept="image/jpeg,image/png,image/webp"><p class="muted">Upload one clear picture showing your profile and exact username. No repeated proof is needed for the same approved username.</p></div>
+<div id="socialFields"><label id="identifierLabel" for="identifier">Username / handle</label><input id="identifier" maxlength="200" placeholder="Enter your username, without @"><div><label for="accountProof">Profile picture proof (new or changed username)</label><input id="accountProof" type="file" accept="image/jpeg,image/png,image/webp" required><p class="muted">Upload one clear picture showing your profile and exact username. No repeated proof is needed for the same approved username.</p></div>
 </div>
 <div id="websiteFields" class="hidden">
 <label for="websiteUrl">Website URL</label><input id="websiteUrl" type="url" maxlength="500" placeholder="https://example.com">
@@ -139,6 +139,9 @@ async function addAccount(){
  const profileUrl=isWebsite?$("websiteUrl").value.trim():"";
  if(isWebsite&&!profileUrl){notice("Enter the website URL.","error");return;}
  if(!isWebsite&&(!username||username.length<2)){notice("Enter your social media username first.","error");$("identifier").focus();return;}
+ const proofFile=!isWebsite?$("accountProof")?.files?.[0]:null;
+ if(!isWebsite&&!proofFile){notice("Upload one clear profile picture showing the exact username before submitting.","error");$("accountProof").focus();return;}
+ if(!isWebsite&&(!["image/jpeg","image/png","image/webp"].includes(proofFile.type)||proofFile.size<=0||proofFile.size>5*1024*1024)){notice("Choose a JPG, PNG or WebP profile picture under 5 MB.","error");$("accountProof").focus();return;}
  btn.disabled=true;btn.textContent=isWebsite?"Creating…":"Saving…";
  try{
   if(isWebsite){
@@ -162,9 +165,8 @@ async function addAccount(){
    }
    notice("Website verification request created. Follow the steps shown below.","success");
   }else{
-   const proofFile=$("accountProof")?.files?.[0]||null;let proof_path=null;
+   let proof_path=null;
    if(proofFile){
-    if(!/^image\/(jpeg|png|webp)$/i.test(proofFile.type)||proofFile.size>5*1024*1024)throw new Error("Choose a JPG, PNG or WebP profile picture under 5 MB.");
     const s=await session();if(!s)return;
     const ext=proofFile.type==="image/png"?"png":proofFile.type==="image/webp"?"webp":"jpg";
     const suffix=crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2);
@@ -202,6 +204,6 @@ function addOpenSocialLink(platform,profileUrl,username){
  link.href=href;link.textContent=profileUrl?"Open this "+name+" profile to confirm it is yours →":"Search for "+(username||"your account")+" on "+name+" →";link.classList.remove("hidden");
 }
 $("platform").addEventListener("change",()=>{const link=$("challengeOpenWrap");if(link)link.classList.add("hidden");});
-platformChanged();void session();$("refreshBtn").addEventListener("click",async()=>{const btn=$("refreshBtn");btn.disabled=true;btn.textContent="Refreshing…";try{await loadAccounts();}finally{btn.disabled=false;btn.textContent="↻ Refresh now";}});
+platformChanged();void loadAccounts();$("refreshBtn").addEventListener("click",async()=>{const btn=$("refreshBtn");btn.disabled=true;btn.textContent="Refreshing…";try{await loadAccounts();}finally{btn.disabled=false;btn.textContent="↻ Refresh now";}});
 </script>  <script src="/assets/seasonal-campaign.js?v=20261129-platform-wide-xmas-v2" defer></script>
 </body></html>
