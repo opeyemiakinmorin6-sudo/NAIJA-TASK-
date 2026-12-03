@@ -39,13 +39,45 @@ async function inspectPublicProfile(platform:string,username:string,profileUrl:s
   const status=response.status;
   if(status===404||status===410)return {status:"unavailable",checked_at,http_status:status,reason:"The public profile returned a not-found response."};
   if(status===401||status===403||status===429||status>=500)return {status:"unknown",checked_at,http_status:status,reason:"The platform did not allow an automated public check."};
-  const html=(await response.text()).slice(0,1200000).toLowerCase();
+  const rawHtml=(await response.text()).slice(0,1200000);
+  const html=rawHtml.toLowerCase();
+  const wanted=String(username||"").replace(/^@+/,"").toLowerCase();
+  if(platform==="tiktok"){
+   const scriptBodies:string[]=[];
+   for(const id of ["__UNIVERSAL_DATA_FOR_REHYDRATION__","SIGI_STATE"]){
+    const marker='id="'+id+'"';
+    let pos=rawHtml.toLowerCase().indexOf(marker.toLowerCase());
+    if(pos<0){const singleMarker="id='"+id+"'";pos=rawHtml.toLowerCase().indexOf(singleMarker.toLowerCase());}
+    if(pos>=0){
+     const openEnd=rawHtml.indexOf(">",pos);
+     const close=rawHtml.toLowerCase().indexOf("</script>",openEnd);
+     if(openEnd>=0&&close>openEnd)scriptBodies.push(rawHtml.slice(openEnd+1,close));
+    }
+   }
+   for(const body of scriptBodies){
+    try{
+     const root=JSON.parse(body);
+     const stack:any[]=[root];
+     let visited=0;
+     while(stack.length&&visited<30000){
+      const node=stack.pop();visited++;
+      if(!node||typeof node!=="object")continue;
+      if(Array.isArray(node)){for(const value of node)if(value&&typeof value==="object")stack.push(value);continue;}
+      const unique=String(node.uniqueId||node.unique_id||"").replace(/^@+/,"").toLowerCase();
+      if(unique===wanted&&typeof node.privateAccount==="boolean"){
+       return {status:node.privateAccount?"private":"public",checked_at,http_status:status,reason:node.privateAccount?"TikTok's embedded profile data marks this exact username as private.":"TikTok's embedded profile data confirms this exact username and marks it public."};
+      }
+      for(const value of Object.values(node))if(value&&typeof value==="object")stack.push(value);
+     }
+    }catch{/* Ignore malformed or non-JSON embedded state. */}
+   }
+   return {status:"unknown",checked_at,http_status:status,reason:"TikTok did not expose machine-readable privacy data for this profile. No status change was made."};
+  }
   const privateSignals=["this account is private","account is private","private account","this profile is private","this user is private"];
   if(privateSignals.some(x=>html.includes(x)))return {status:"private",checked_at,http_status:status,reason:"The platform page explicitly identifies this account as private."};
   const unavailableSignals=["couldn't find this account","could not find this account","account not found","user not found","this page isn't available","page isn't available","account has been disabled","account was suspended","user has been suspended","profile is unavailable"];
   if(unavailableSignals.some(x=>html.includes(x)))return {status:"unavailable",checked_at,http_status:status,reason:"The platform page explicitly indicates that this profile is unavailable."};
-  const u=String(username||"").replace(/^@+/,"").toLowerCase();
-  const hasIdentity=!!u&&html.includes(u);
+  const hasIdentity=!!wanted&&html.includes(wanted);
   if(response.ok&&hasIdentity)return {status:"public",checked_at,http_status:status,reason:"The public profile page loaded and contained the submitted username."};
   return {status:"unknown",checked_at,http_status:status,reason:"The page loaded but did not provide enough evidence to confirm public account status."};
  }catch(e){
@@ -60,11 +92,39 @@ Deno.serve(async(req:Request)=>{
  try{
   const url=Deno.env.get("SUPABASE_URL")!,key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||Deno.env.get("SUPABASE_SECRET_KEY");
   if(!url||!key)return json({error:"Verification service is not configured."},500);
-  const auth=req.headers.get("Authorization")||"";if(!auth.startsWith("Bearer "))return json({error:"Sign in is required."},401);
   const admin=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+  const b=await req.json(),action=String(b.action||"");
+  if(action==="monitor_public_accounts"){
+   const supplied=req.headers.get("x-naijatask-monitor-token")||"";
+   if(!supplied||supplied.length<40)return json({error:"Unauthorized monitor request."},401);
+   const {data:tokenRow,error:tokenError}=await admin.from("social_monitor_tokens").select("token_hash,active").eq("id",1).maybeSingle();
+   if(tokenError||!tokenRow?.active||await sha256(supplied)!==tokenRow.token_hash)return json({error:"Unauthorized monitor request."},401);
+   const {data:accounts,error:accountsError}=await admin.from("social_accounts").select("id,user_id,platform,username,profile_url,normalized_identifier,verification_details").neq("platform","website").eq("verification_status","verified").eq("reverify_required",false).order("last_checked_at",{ascending:true,nullsFirst:true}).limit(5);
+   if(accountsError)throw accountsError;
+   const results:any[]=[];
+   for(const account of (accounts||[])){
+    const details=account.verification_details||{};
+    const checkedAt=details.public_profile_checked_at||null;
+    if(checkedAt&&Date.now()-new Date(checkedAt).getTime()<6*60*60*1000)continue;
+    const check=await inspectPublicProfile(account.platform,account.username,account.profile_url||profileUrlFor(account.platform,account.username));
+    const now=check.checked_at;
+    const bad=check.status==="private"||check.status==="unavailable";
+    const nextDetails={...details,public_profile_check:check,public_profile_checked_at:now,background_monitor_checked_at:now};
+    const patch={verification_details:nextDetails,last_checked_at:now,updated_at:now,...(bad?{verification_status:"revoked",reverify_required:true}:{})};
+    const {error:updateError}=await admin.from("social_accounts").update(patch).eq("id",account.id).eq("user_id",account.user_id);
+    if(updateError)throw updateError;
+    if(bad){
+     const {error:eventError}=await admin.from("social_account_events").insert({user_id:account.user_id,social_account_id:account.id,platform:account.platform,event_type:check.status==="private"?"account_became_private":"account_unavailable_detected",old_identifier:account.normalized_identifier||account.username,new_identifier:account.normalized_identifier||account.username,details:{source:"scheduled_background_public_profile_check",check}});
+     if(eventError)throw eventError;
+    }
+    results.push({account_id:account.id,platform:account.platform,status:check.status,revoked:bad,checked_at:now});
+   }
+   return json({ok:true,checked:results.length,results,checked_at:new Date().toISOString()});
+  }
+  const auth=req.headers.get("Authorization")||"";if(!auth.startsWith("Bearer "))return json({error:"Sign in is required."},401);
   const userClient=createClient(url,Deno.env.get("SUPABASE_ANON_KEY")||key,{global:{headers:{Authorization:auth}}});
   const {data:ud,error:ue}=await userClient.auth.getUser();if(ue||!ud.user)return json({error:"Your session has expired. Sign in again."},401);
-  const uid=ud.user.id,b=await req.json(),action=String(b.action||"");
+  const uid=ud.user.id;
   if(action==="register_username"){
    const platform=String(b.platform||"").toLowerCase();
    if(!socialPlatforms.has(platform))return json({error:"Choose a supported social or app platform."},400);
@@ -93,8 +153,8 @@ Deno.serve(async(req:Request)=>{
    if(!ocrResult.matched)return json({error:"The username reader could not find the exact submitted username in this picture. Upload a clear profile screenshot where the username is visible.",code:"USERNAME_IMAGE_MISMATCH",ocr_checked:true},422);
    if(existing&&existing.user_id===uid){
     const now=new Date().toISOString();
-    const details={...(existing.verification_details||{}),task_proof_registration:false,social_ownership_proof:true,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,ownership_confirmed:false,review_method:"profile_picture_username_match_auto",profile_picture_auto_approved:true,profile_picture_approved_at:now,ocr_username_match:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,public_profile_checked_at:initialProfileCheck.checked_at};
-    const {error}=await admin.from("social_accounts").update({verification_status:"verified",verification_method:"manual",verified_at:now,ownership_verified_at:null,last_checked_at:now,reverify_required:false,verification_details:details,updated_at:now}).eq("id",existing.id).eq("user_id",uid);
+    const details={...(existing.verification_details||{}),task_proof_registration:false,social_ownership_proof:true,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,ownership_confirmed:true,review_method:"profile_picture_username_match_auto",profile_picture_auto_approved:true,profile_picture_approved_at:now,ocr_username_match:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,public_profile_checked_at:initialProfileCheck.checked_at};
+    const {error}=await admin.from("social_accounts").update({verification_status:"verified",verification_method:"manual",verified_at:now,ownership_verified_at:now,last_checked_at:now,reverify_required:false,verification_details:details,updated_at:now}).eq("id",existing.id).eq("user_id",uid);
     if(error)throw error;
     await admin.from("social_account_events").insert({user_id:uid,social_account_id:existing.id,platform,event_type:"profile_picture_auto_approved",old_identifier:normalized,new_identifier:normalized,details:{proof_path:proofPath,ocr_username_match:true,approved_at:now}});
     return json({submitted:true,verified:true,approved:true,message:"Your profile picture shows the exact username. Your account is approved and ready for eligible tasks."});
@@ -107,7 +167,7 @@ Deno.serve(async(req:Request)=>{
     }
    }
    const profileUrl=publicProfileUrl;
-   const {data:account,error:createError}=await admin.from("social_accounts").insert({user_id:uid,platform,platform_user_id:normalized,username:entered,normalized_identifier:normalized,profile_url:profileUrl,website_domain:null,account_type:accountTypes[platform]||"other",verification_method:"manual",verification_status:"verified",verified_at:now,ownership_verified_at:null,last_checked_at:now,reverify_required:false,verification_details:{task_proof_registration:false,social_ownership_proof:true,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,ownership_confirmed:false,review_method:"profile_picture_username_match_auto",profile_picture_auto_approved:true,profile_picture_approved_at:now,ocr_username_match:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,public_profile_checked_at:initialProfileCheck.checked_at}}).select("id,platform,username,profile_url,verification_status,verification_method,reverify_required,created_at,updated_at,normalized_identifier,verification_details").single();
+   const {data:account,error:createError}=await admin.from("social_accounts").insert({user_id:uid,platform,platform_user_id:normalized,username:entered,normalized_identifier:normalized,profile_url:profileUrl,website_domain:null,account_type:accountTypes[platform]||"other",verification_method:"manual",verification_status:"verified",verified_at:now,ownership_verified_at:now,last_checked_at:now,reverify_required:false,verification_details:{task_proof_registration:false,social_ownership_proof:true,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,ownership_confirmed:true,review_method:"profile_picture_username_match_auto",profile_picture_auto_approved:true,profile_picture_approved_at:now,ocr_username_match:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,public_profile_checked_at:initialProfileCheck.checked_at}}).select("id,platform,username,profile_url,verification_status,verification_method,reverify_required,created_at,updated_at,normalized_identifier,verification_details").single();
    if(createError)throw createError;
    await admin.from("social_account_events").insert({user_id:uid,social_account_id:account.id,platform,event_type:"profile_picture_auto_approved",new_identifier:normalized,details:{proof_path:proofPath,ocr_username_match:true,approved_at:now}});
    return json({account,submitted:true,verified:true,approved:true,message:"Your profile picture shows the exact username. Your account is approved and ready for eligible tasks."});
