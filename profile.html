@@ -974,6 +974,7 @@ async function loadProfile(){
         state,
         country,
         role,
+        avatar_url,
         is_activated
       `)
       .eq("id", currentUser.id)
@@ -1040,8 +1041,20 @@ function renderProfile(){
   $("displayEmail").textContent =
     email || "No email";
 
-  $("avatar").textContent =
-    initials(fullName);
+  const avatar = $("avatar");
+  avatar.replaceChildren();
+  const photoUrl = String(profile.avatar_url || currentUser.user_metadata?.avatar_url || currentUser.user_metadata?.picture || "").trim();
+  if (photoUrl && /^https:\/\/(lh[0-9]+\.googleusercontent\.com|googleusercontent\.com|.*\.googleusercontent\.com)\//i.test(photoUrl)) {
+    const img = document.createElement("img");
+    img.src = photoUrl;
+    img.alt = fullName + " profile photo";
+    img.referrerPolicy = "no-referrer";
+    img.style.cssText = "width:100%;height:100%;object-fit:cover;border-radius:50%";
+    img.onerror = () => { avatar.textContent = initials(fullName); };
+    avatar.appendChild(img);
+  } else {
+    avatar.textContent = initials(fullName);
+  }
 
   $("fullName").value =
     profile.full_name || "";
