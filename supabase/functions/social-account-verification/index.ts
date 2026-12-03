@@ -200,28 +200,10 @@ Deno.serve(async(req:Request)=>{
    if(error)throw error;
    const {data:challenges,error:challengeError}=await admin.from("social_verification_challenges").select("id,platform,expected_username,challenge_token,verification_method,expires_at,consumed_at").eq("user_id",uid).is("consumed_at",null).order("created_at",{ascending:false});
    if(challengeError)throw challengeError;
-   const monitored:any[]=[];
-   let checkedCount=0;
-   for(const a of (accounts||[])){
-    const details=a.verification_details||{};
-    const last=details.public_profile_checked_at||null;
-    const stale=!last||(Date.now()-new Date(last).getTime()>6*60*60*1000);
-    if(a.platform!=="website"&&a.verification_status==="verified"&&!a.reverify_required&&stale&&checkedCount<5){
-     checkedCount++;
-     const check=await inspectPublicProfile(a.platform,a.username,a.profile_url||profileUrlFor(a.platform,a.username));
-     const nextDetails={...details,public_profile_check:check,public_profile_checked_at:check.checked_at};
-     const bad=check.status==="private"||check.status==="unavailable";
-     const patch={verification_details:nextDetails,last_checked_at:check.checked_at,updated_at:check.checked_at,...(bad?{verification_status:"revoked",reverify_required:true}:{})};
-     const {error:updateError}=await admin.from("social_accounts").update(patch).eq("id",a.id).eq("user_id",uid);
-     if(updateError)throw updateError;
-     if(bad)await admin.from("social_account_events").insert({user_id:uid,social_account_id:a.id,platform:a.platform,event_type:check.status==="private"?"account_became_private":"account_unavailable_detected",old_identifier:a.normalized_identifier||a.username,new_identifier:a.normalized_identifier||a.username,details:{source:"automatic_public_profile_check",check}});
-     a.verification_details=nextDetails;a.last_checked_at=check.checked_at;
-     if(bad){a.verification_status="revoked";a.reverify_required=true;}
-    }
-    monitored.push(a);
-   }
-   const mapped=monitored.map((a:any)=>{const c=(challenges||[]).find((x:any)=>x.platform===a.platform&&x.expected_username===a.normalized_identifier);return {...a,challenge_token:c?.challenge_token||null,challenge_id:c?.id||null,challenge_expires_at:c?.expires_at||null};});
-   return json({accounts:mapped,claims:[],monitoring:{checked:checkedCount,interval_hours:6,per_refresh_limit:5}});
+   // Account listing must never wait for external social-network requests.
+// The scheduled monitor handles public-profile checks independently.
+   const mapped=(accounts||[]).map((a:any)=>{const c=(challenges||[]).find((x:any)=>x.platform===a.platform&&x.expected_username===a.normalized_identifier);return {...a,challenge_token:c?.challenge_token||null,challenge_id:c?.id||null,challenge_expires_at:c?.expires_at||null};});
+   return json({accounts:mapped,claims:[],monitoring:{checked:0,interval_hours:6,per_refresh_limit:5}});
   }
   if(action==="create"){
    const platform=String(b.platform||"").toLowerCase();
