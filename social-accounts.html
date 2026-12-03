@@ -21,11 +21,11 @@
 </head>
 <body><main class="wrap">
 <div class="top"><button class="back" onclick="location.href='profile.html'">← Back</button><div class="brand">NAIJA TASK</div></div>
-<h1>My Social & Website Accounts</h1><p class="sub">Save the usernames you use for social tasks. When you complete a task, upload a screenshot showing the action. Posters or NAIJA TASK review each submission. Website ownership checks remain separate.</p>
+<h1>My Social & Website Accounts</h1><p class="sub">Verify each social account once with its username and one clear profile picture. A changed username requires a new submission. Website ownership checks remain separate.</p>
 <div id="notice" class="notice" role="status" aria-live="polite"></div><div id="claimHelp" class="card hidden" style="border:1px solid #e5c77b;background:#fffaf0"><strong>Account ownership conflict</strong><p class="muted">This handle is already linked to another NAIJA TASK login. For security, this account needs an ownership check. Contact support from the email address you use on NAIJA TASK so the team can help recover access. The account will remain unverified until ownership is confirmed.</p><a id="claimSupport" class="btn secondary" href="mailto:naijataskofficia@gmail.com">Request ownership review</a></div>
 <section class="card">
 <h2>Add an account</h2>
-<p class="muted">For social platforms, choose the platform and save your username. No bio code is needed. You will submit screenshot proof with each task. Website ownership is checked separately.</p>
+<p class="muted">For a new or changed social username, upload one clear profile picture showing the exact username. NAIJA TASK checks account history and duplicates before review.</p>
 <label for="platform">Platform / service</label>
 <select id="platform">
 <option value="" selected disabled>Select the platform for your task</option><optgroup label="Social networks"><option value="facebook">Facebook</option><option value="instagram">Instagram</option><option value="tiktok">TikTok</option><option value="x">X (Twitter)</option><option value="threads">Threads</option><option value="linkedin">LinkedIn</option><option value="snapchat">Snapchat</option><option value="quora">Quora</option></optgroup>
@@ -35,7 +35,7 @@
 <optgroup label="Apps & stores"><option value="google_play">Google Play</option><option value="apple_app_store">Apple App Store</option></optgroup>
 <optgroup label="Websites"><option value="website">Website</option></optgroup>
 </select>
-<div id="socialFields"><label id="identifierLabel" for="identifier">Username / handle</label><input id="identifier" maxlength="200" placeholder="Enter your username, without @">
+<div id="socialFields"><label id="identifierLabel" for="identifier">Username / handle</label><input id="identifier" maxlength="200" placeholder="Enter your username, without @"><div><label for="accountProof">Profile picture proof (new or changed username)</label><input id="accountProof" type="file" accept="image/jpeg,image/png,image/webp"><p class="muted">Upload one clear picture showing your profile and exact username. No repeated proof is needed for the same approved username.</p></div>
 </div>
 <div id="websiteFields" class="hidden">
 <label for="websiteUrl">Website URL</label><input id="websiteUrl" type="url" maxlength="500" placeholder="https://example.com">
@@ -56,7 +56,7 @@
 <p class="challenge-foot">Once NAIJA TASK confirms ownership, remove the code from your bio/about section.</p>
 </section>
 <section class="card"><div class="row" style="justify-content:space-between;align-items:center"><div><h2 style="margin:0">Your saved accounts</h2><p class="muted" style="margin:5px 0 0">Saved account status · refresh only when you request it</p></div><button class="btn secondary" id="refreshBtn">↻ Refresh now</button></div><div id="accounts"><p class="muted">Your saved accounts will appear here when you tap Refresh.</p></div></section>
-<section class="card" id="verificationInfo"><h3 id="verificationInfoTitle">How task proof works</h3><p class="muted" id="verificationInfoText">Save your social username once. For each task, upload a clear screenshot showing the completed action. Posters or NAIJA TASK review the submitted proof.</p><p class="muted">Need help? <a href="mailto:naijataskofficia@gmail.com">naijataskofficia@gmail.com</a></p></section>
+<section class="card" id="verificationInfo"><h3 id="verificationInfoTitle">How task proof works</h3><p class="muted" id="verificationInfoText">Submit your username and one profile picture showing it. Once approved, verification is remembered. Only a username or account change requires another submission. Task-action screenshots remain separate.</p><p class="muted">Need help? <a href="mailto:naijataskofficia@gmail.com">naijataskofficia@gmail.com</a></p></section>
 </main>
 <script>
 const SUPABASE_URL="https://jwakveeiynpakunwjzkj.supabase.co";
@@ -81,12 +81,12 @@ function platformChanged(){
  $("websiteFields").classList.toggle("hidden",!web);
  $("methodHint").textContent=web
   ?"Enter your secure website URL and Gmail address. Website ownership still needs its separate check."
-  :"Save the username you use on this platform. You do not need to add a code to your bio. Upload screenshot proof whenever you complete a matching task.";
+  :"Enter your exact username and upload one profile picture showing it. Verification is one-time; a changed username requires a new submission.";
  $("addBtn").textContent=web?"Create website verification request":"Save username";
- $("verificationInfoTitle").textContent=web?"Website verification":"Task screenshot proof";
+ $("verificationInfoTitle").textContent=web?"Website verification":"One-time social account verification";
  $("verificationInfoText").textContent=web
   ?"Website ownership is checked separately. Confirm the Gmail address and complete the website ownership steps shown."
-  :"Your username is saved to your NAIJA TASK account. For each matching task, submit a clear screenshot showing the completed action. The poster or NAIJA TASK reviews the proof.";
+   :"Submit one profile picture proof for each new or changed username. Once approved, your unchanged account remains verified.";
 }
 
 async function loadAccounts(){
@@ -96,11 +96,11 @@ async function loadAccounts(){
   if(!data.accounts?.length)root.innerHTML='<p class="muted">No accounts saved yet. Add the username you use for your tasks above.</p>';
   else root.innerHTML=data.accounts.map(a=>{
    const isWebsite=a.platform==="website";
-   const status=a.reverify_required?"Additional review required":(isWebsite&&a.verification_details?.gmail_verified&&a.verification_status==="pending"?"Gmail confirmed · website review pending":(!isWebsite&&a.verification_status==="pending"?"Saved for task proof":String(a.verification_status||"saved")));
+   const status=a.reverify_required?"Additional review required":(isWebsite&&a.verification_details?.gmail_verified&&a.verification_status==="pending"?"Gmail confirmed · website review pending":(!isWebsite&&a.verification_status==="pending"?"Awaiting one-time profile proof review":String(a.verification_status||"saved")));
    const label=status.replaceAll("_"," ").replace(/\b\w/g,x=>x.toUpperCase());
    const accountLabel=isWebsite?"Website":String(a.platform||"").replaceAll("_"," ");
    const resumable=isWebsite&&a.verification_status==="pending"&&!a.reverify_required&&!!a.challenge_token&&new Date(a.challenge_expires_at||0).getTime()>Date.now();
-   const detailLine=isWebsite?'<p class="muted">Website ownership check · Added: '+new Date(a.created_at).toLocaleDateString()+'</p>':'<p class="muted">Use this saved username for matching tasks. Screenshot proof is reviewed with each submission.</p>';
+   const detailLine=isWebsite?'<p class="muted">Website ownership check · Added: '+new Date(a.created_at).toLocaleDateString()+'</p>':'<p class="muted">Verified once. No repeat proof is needed unless this username changes.</p>';
    return '<div class="account"><div class="account-head"><strong>'+esc(accountLabel)+' · '+esc(a.username||a.website_domain||'')+'</strong><span class="status '+esc(a.verification_status)+(a.reverify_required?" revoked":"")+'">'+esc(label)+'</span></div>'+(a.profile_url?'<p class="muted">'+esc(a.profile_url)+'</p>':'')+detailLine+(resumable?'<button class="btn secondary" type="button" data-resume="'+esc(a.id)+'">Continue website verification</button>':"")+'</div>';
   }).join("");
   if(data.claims?.length)root.innerHTML+='<div class="account" style="border-color:#e4c979;background:#fffdf5"><strong>Account ownership requests</strong>'+data.claims.map(c=>'<div style="padding:12px 0;border-top:1px solid #eee2bd"><strong>'+esc(c.platform.replaceAll("_"," "))+' · '+esc(c.username)+'</strong><p class="muted">This username is already registered to another login. The ownership request remains pending.</p><button class="btn secondary" type="button" data-resume-claim="'+esc(c.id)+'">Continue ownership request</button></div>').join("")+'</div>';
@@ -162,9 +162,19 @@ async function addAccount(){
    }
    notice("Website verification request created. Follow the steps shown below.","success");
   }else{
-   const data=await call("register_username",{platform,identifier:username});
-   activeChallenge=null;$("challengeCard").classList.add("hidden");$("identifier").value="";
-   notice(data.message||"Username saved. Upload screenshot proof with each matching task.","success");
+   const proofFile=$("accountProof")?.files?.[0]||null;let proof_path=null;
+   if(proofFile){
+    if(!/^image\\/(jpeg|png|webp)$/i.test(proofFile.type)||proofFile.size>5*1024*1024)throw new Error("Choose a JPG, PNG or WebP profile picture under 5 MB.");
+    const s=await session();if(!s)return;
+    const ext=proofFile.type==="image/png"?"png":proofFile.type==="image/webp"?"webp":"jpg";
+    const suffix=crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2);
+    proof_path=s.user.id+"/social-account-verification/"+platform+"/"+suffix+"."+ext;
+    const {error:uploadError}=await sb.storage.from("task-proofs").upload(proof_path,proofFile,{cacheControl:"3600",upsert:false,contentType:proofFile.type});
+    if(uploadError)throw new Error("Could not upload your profile picture proof: "+uploadError.message);
+   }
+   const data=await call("register_username",{platform,identifier:username,proof_path});
+   activeChallenge=null;$("challengeCard").classList.add("hidden");$("identifier").value="";if($("accountProof"))$("accountProof").value="";
+   notice(data.message||"Your username and profile picture proof were submitted for one-time verification.","success");
   }
   await loadAccounts();
  }catch(e){
