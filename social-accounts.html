@@ -100,7 +100,7 @@ async function loadAccounts(){
    const label=status.replaceAll("_"," ").replace(/\b\w/g,x=>x.toUpperCase());
    const accountLabel=isWebsite?"Website":String(a.platform||"").replaceAll("_"," ");
    const resumable=isWebsite&&a.verification_status==="pending"&&!a.reverify_required&&!!a.challenge_token&&new Date(a.challenge_expires_at||0).getTime()>Date.now();
-   const detailLine=isWebsite?'<p class="muted">Website ownership check · Added: '+new Date(a.created_at).toLocaleDateString()+'</p>':'<p class="muted">Verification status is shown above. Only approved accounts can be used for tasks.</p>';
+   const detailLine=isWebsite?'<p class="muted">Website ownership check · Added: '+new Date(a.created_at).toLocaleDateString()+'</p>':'<p class="muted">Verification status is shown above. Only approved accounts can be used for tasks.</p>'+((a.verification_status==="pending"&&a.verification_details?.proof_path)?'<button class="btn secondary" type="button" data-recheck="'+esc(a.id)+'">Recheck saved picture</button>':"");
    return '<div class="account"><div class="account-head"><strong>'+esc(accountLabel)+' · '+esc(a.username||a.website_domain||'')+'</strong><span class="status '+esc(a.verification_status)+(a.reverify_required?" revoked":"")+'">'+esc(label)+'</span></div>'+(a.profile_url?'<p class="muted">'+esc(a.profile_url)+'</p>':'')+detailLine+(resumable?'<button class="btn secondary" type="button" data-resume="'+esc(a.id)+'">Continue website verification</button>':"")+'</div>';
   }).join("");
   if(data.claims?.length)root.innerHTML+='<div class="account" style="border-color:#e4c979;background:#fffdf5"><strong>Account ownership requests</strong>'+data.claims.map(c=>'<div style="padding:12px 0;border-top:1px solid #eee2bd"><strong>'+esc(c.platform.replaceAll("_"," "))+' · '+esc(c.username)+'</strong><p class="muted">This username is already registered to another login. The ownership request remains pending.</p><button class="btn secondary" type="button" data-resume-claim="'+esc(c.id)+'">Continue ownership request</button></div>').join("")+'</div>';
@@ -114,7 +114,12 @@ async function loadAccounts(){
    $("reviewBtn").classList.remove("hidden");$("reviewBtn").textContent="Request review";
    addOpenSocialLink(c.platform,c.profile_url||"",c.username||"");$("challengeCard").scrollIntoView({behavior:"smooth",block:"start"});
   }));
-  root.querySelectorAll("[data-resume]").forEach(button=>button.addEventListener("click",()=>{
+  root.querySelectorAll("[data-recheck]").forEach(button=>button.addEventListener("click",async()=>{
+    button.disabled=true;button.textContent="Checking picture…";
+    try{const r=await call("recheck_profile_proof",{account_id:button.dataset.recheck});notice(r.message||"Picture check completed.",r.username_match?"success":"error");await loadAccounts();}
+    catch(e){notice(e.message||"Could not recheck the saved picture.","error");button.disabled=false;button.textContent="Recheck saved picture";}
+   }));
+   root.querySelectorAll("[data-resume]").forEach(button=>button.addEventListener("click",()=>{
    const a=data.accounts.find(x=>x.id===button.dataset.resume);if(!a)return;
    activeChallenge={account:{id:a.id,platform:a.platform,username:a.username,profile_url:a.profile_url},challenge_id:a.challenge_id,challenge_token:a.challenge_token,method:a.verification_method};
    $("challengeCard").classList.remove("hidden");$("challengeTitle").textContent="Continue website verification";
