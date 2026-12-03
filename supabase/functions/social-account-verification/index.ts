@@ -141,11 +141,13 @@ Deno.serve(async(req:Request)=>{
    const {data:challenges,error:challengeError}=await admin.from("social_verification_challenges").select("id,platform,expected_username,challenge_token,verification_method,expires_at,consumed_at").eq("user_id",uid).is("consumed_at",null).order("created_at",{ascending:false});
    if(challengeError)throw challengeError;
    const monitored:any[]=[];
+   let checkedCount=0;
    for(const a of (accounts||[])){
     const details=a.verification_details||{};
     const last=details.public_profile_checked_at||null;
     const stale=!last||(Date.now()-new Date(last).getTime()>6*60*60*1000);
-    if(a.platform!=="website"&&a.verification_status==="verified"&&!a.reverify_required&&stale&&monitored.length<5){
+    if(a.platform!=="website"&&a.verification_status==="verified"&&!a.reverify_required&&stale&&checkedCount<5){
+     checkedCount++;
      const check=await inspectPublicProfile(a.platform,a.username,a.profile_url||profileUrlFor(a.platform,a.username));
      const nextDetails={...details,public_profile_check:check,public_profile_checked_at:check.checked_at};
      const bad=check.status==="private"||check.status==="unavailable";
@@ -159,7 +161,7 @@ Deno.serve(async(req:Request)=>{
     monitored.push(a);
    }
    const mapped=monitored.map((a:any)=>{const c=(challenges||[]).find((x:any)=>x.platform===a.platform&&x.expected_username===a.normalized_identifier);return {...a,challenge_token:c?.challenge_token||null,challenge_id:c?.id||null,challenge_expires_at:c?.expires_at||null};});
-   return json({accounts:mapped,claims:[],monitoring:{interval_hours:6,per_refresh_limit:5}});
+   return json({accounts:mapped,claims:[],monitoring:{checked:checkedCount,interval_hours:6,per_refresh_limit:5}});
   }
   if(action==="create"){
    const platform=String(b.platform||"").toLowerCase();
