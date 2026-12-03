@@ -1,0 +1,117 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS"};
+const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json"}});
+const socialPlatforms=new Set(["instagram","tiktok","youtube","facebook","x","telegram","whatsapp","threads","linkedin","spotify","audiomack","boomplay","apple_music","youtube_music","google_play","apple_app_store","snapchat","quora","google","other"]);
+const accountTypes:Record<string,string>={instagram:"social",tiktok:"social",youtube:"video",facebook:"social",x:"social",telegram:"messaging",whatsapp:"messaging",threads:"social",linkedin:"social",spotify:"music",audiomack:"music",boomplay:"music",apple_music:"music",youtube_music:"music",google_play:"app_store",apple_app_store:"app_store",snapchat:"social",quora:"social",google:"other",other:"other"};
+const clean=(v:string)=>v.trim().replace(/^@+/,"").toLowerCase().replace(/\s+/g,"");
+async function sha256(v:string){const d=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v));return [...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,"0")).join("");}
+function profileUrlFor(platform:string,username:string){const u=encodeURIComponent(username);const routes:Record<string,string>={instagram:"https://www.instagram.com/"+u+"/",tiktok:"https://www.tiktok.com/@"+u,x:"https://x.com/"+u,threads:"https://www.threads.net/@"+u,youtube:"https://www.youtube.com/@"+u,facebook:"https://www.facebook.com/"+u,linkedin:"https://www.linkedin.com/in/"+u+"/",snapchat:"https://www.snapchat.com/add/"+u,telegram:"https://t.me/"+u,quora:"https://www.quora.com/profile/"+u};return routes[platform]||null;}
+function domainOf(v:string){try{const u=new URL(v);if(u.protocol!=="https:"||u.username||u.password)return null;const d=u.hostname.toLowerCase().replace(/^www\./,"");if(!/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(d))return null;return d;}catch{return null;}}
+async function sendWebsiteOtp(to:string,code:string){const apiKey=Deno.env.get("RESEND_API_KEY"),from=Deno.env.get("NAIJATASK_FROM_EMAIL");if(!apiKey||!from)return false;const r=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json"},body:JSON.stringify({from,to:[to],subject:"Your NAIJA TASK Gmail verification code",text:"Your NAIJA TASK verification code is "+code+". It expires in 15 minutes.",html:"<div style=\"font-family:Arial,sans-serif;padding:24px\"><h2>NAIJA TASK</h2><p>Your Gmail verification code:</p><p style=\"font-size:30px;font-weight:bold;letter-spacing:8px\">"+code+"</p><p>This code expires in 15 minutes.</p></div>"})});return r.ok;}
+Deno.serve(async(req:Request)=>{
+ if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
+ if(req.method!=="POST")return json({error:"Method not allowed"},405);
+ try{
+  const url=Deno.env.get("SUPABASE_URL")!,key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||Deno.env.get("SUPABASE_SECRET_KEY");
+  if(!url||!key)return json({error:"Verification service is not configured."},500);
+  const auth=req.headers.get("Authorization")||"";if(!auth.startsWith("Bearer "))return json({error:"Sign in is required."},401);
+  const admin=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+  const userClient=createClient(url,Deno.env.get("SUPABASE_ANON_KEY")||key,{global:{headers:{Authorization:auth}}});
+  const {data:ud,error:ue}=await userClient.auth.getUser();if(ue||!ud.user)return json({error:"Your session has expired. Sign in again."},401);
+  const uid=ud.user.id,b=await req.json(),action=String(b.action||"");
+  if(action==="register_username"){
+   const platform=String(b.platform||"").toLowerCase();
+   if(!socialPlatforms.has(platform))return json({error:"Choose a supported social or app platform."},400);
+   const entered=String(b.identifier||"").trim().replace(/^@+/,"");
+   if(entered.length<2||entered.length>120||/\s/.test(entered))return json({error:"Enter a valid username or account handle without spaces."},400);
+   const normalized=entered.toLowerCase();
+   const {data:rows,error:rowsError}=await admin.from("social_accounts").select("id,user_id,platform,username,normalized_identifier,verification_status,reverify_required,verification_details").eq("platform",platform);
+   if(rowsError)throw rowsError;
+   const existing=(rows||[]).find((r:any)=>String(r.normalized_identifier||r.username||"").replace(/^@+/,"").toLowerCase()===normalized);
+   if(existing&&existing.user_id!==uid)return json({error:"This username is already linked to another NAIJA TASK account. It cannot be registered twice.",code:"ACCOUNT_CLAIM_REVIEW_REQUIRED"},409);
+   if(existing&&existing.user_id===uid&&existing.verification_status==="verified"&&!existing.reverify_required)return json({already_saved:true,verified:true,message:"This username is already verified. No new picture or repeat verification is needed unless the username changes."});
+   const proofPath=String(b.proof_path||"").trim(),prefix=uid+"/social-account-verification/"+platform+"/";
+   if(!proofPath)return json({error:"Upload one clear profile picture showing this username to verify a new or changed account.",code:"PROFILE_PROOF_REQUIRED"},400);
+   if(!proofPath.startsWith(prefix)||proofPath.length>500||proofPath.includes(".."))return json({error:"The profile picture proof path is invalid. Upload the picture again."},400);
+   const parts=proofPath.split("/"),fileName=parts.pop()||"",folder=parts.join("/");
+   const {data:files,error:storageError}=await admin.storage.from("task-proofs").list(folder,{search:fileName,limit:10});
+   if(storageError)throw storageError;
+   const proof=(files||[]).find((f:any)=>f.name===fileName),mime=String(proof?.metadata?.mimetype||"").toLowerCase(),size=Number(proof?.metadata?.size||0);
+   if(!proof||!mime.startsWith("image/")||size<=0||size>5*1024*1024)return json({error:"The uploaded profile picture could not be confirmed. Upload a JPG, PNG or WebP picture under 5 MB again."},400);
+   if(existing&&existing.user_id===uid){
+    if(existing.reverify_required||["revoked","rejected","needs_recheck"].includes(String(existing.verification_status||"").toLowerCase()))return json({error:"This username is in the account's verification history and needs an administrator security review before it can be reused.",code:"OWNERSHIP_REVIEW_REQUIRED"},409);
+    const details={...(existing.verification_details||{}),task_proof_registration:false,social_ownership_proof:true,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:new Date().toISOString(),ownership_confirmed:false,review_method:"profile_picture_admin_review"};
+    const {error}=await admin.from("social_accounts").update({verification_status:"pending",verification_method:"manual",verified_at:null,ownership_verified_at:null,reverify_required:false,verification_details:details,updated_at:new Date().toISOString()}).eq("id",existing.id).eq("user_id",uid);
+    if(error)throw error;
+    await admin.from("social_account_events").insert({user_id:uid,social_account_id:existing.id,platform,event_type:"profile_picture_proof_submitted",old_identifier:normalized,new_identifier:normalized,details:{proof_path:proofPath}});
+    return json({submitted:true,message:"Your profile picture proof has been submitted. This username cannot be used for tasks until the one-time review is approved."});
+   }
+   const oldRows=(rows||[]).filter((r:any)=>r.user_id===uid),now=new Date().toISOString();
+   for(const row of oldRows){
+    if(row.verification_status!=="revoked"||row.reverify_required!==true){
+     const {error}=await admin.from("social_accounts").update({verification_status:"revoked",reverify_required:true,updated_at:now}).eq("id",row.id).eq("user_id",uid);if(error)throw error;
+     await admin.from("social_account_events").insert({user_id:uid,social_account_id:row.id,platform,event_type:"account_changed",old_identifier:row.normalized_identifier||row.username,new_identifier:normalized,details:{reason:"Username changed; previous record retained and new username requires fresh one-time proof."}});
+    }
+   }
+   const profileUrl=profileUrlFor(platform,entered);
+   const {data:account,error:createError}=await admin.from("social_accounts").insert({user_id:uid,platform,platform_user_id:normalized,username:entered,normalized_identifier:normalized,profile_url:profileUrl,website_domain:null,account_type:accountTypes[platform]||"other",verification_method:"manual",verification_status:"pending",verified_at:null,ownership_verified_at:null,last_checked_at:null,reverify_required:false,verification_details:{task_proof_registration:false,social_ownership_proof:true,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,ownership_confirmed:false,review_method:"profile_picture_admin_review"}}).select("id,platform,username,profile_url,verification_status,verification_method,reverify_required,created_at,updated_at,normalized_identifier,verification_details").single();
+   if(createError)throw createError;
+   await admin.from("social_account_events").insert({user_id:uid,social_account_id:account.id,platform,event_type:"profile_picture_proof_submitted",new_identifier:normalized,details:{proof_path:proofPath}});
+   return json({account,submitted:true,message:"Your username and profile picture proof have been submitted for one-time review. You cannot use this account for tasks until it is approved."});
+  }
+  if(action==="list"){
+   const {data:accounts,error}=await admin.from("social_accounts").select("id,platform,username,profile_url,account_type,verification_method,verification_status,verified_at,ownership_verified_at,reverify_required,website_domain,verification_details,created_at,updated_at,normalized_identifier").eq("user_id",uid).order("created_at",{ascending:false});
+   if(error)throw error;
+   const {data:challenges,error:challengeError}=await admin.from("social_verification_challenges").select("id,platform,expected_username,challenge_token,verification_method,expires_at,consumed_at").eq("user_id",uid).is("consumed_at",null).order("created_at",{ascending:false});
+   if(challengeError)throw challengeError;
+   const mapped=(accounts||[]).map((a:any)=>{const c=(challenges||[]).find((x:any)=>x.platform===a.platform&&x.expected_username===a.normalized_identifier);return {...a,challenge_token:c?.challenge_token||null,challenge_id:c?.id||null,challenge_expires_at:c?.expires_at||null};});
+   return json({accounts:mapped,claims:[]});
+  }
+  if(action==="create"){
+   const platform=String(b.platform||"").toLowerCase();
+   if(platform!=="website")return json({error:"Social verification uses username and profile picture proof. Use the social account form."},410);
+   const profileUrl=String(b.profile_url||b.identifier||"").trim(),websiteEmail=String(b.website_email||"").trim().toLowerCase();
+   const domain=domainOf(profileUrl);
+   if(!domain)return json({error:"Enter a valid secure HTTPS website URL."},400);
+   if(!/^[a-z0-9._%+-]+@gmail\.com$/i.test(websiteEmail))return json({error:"Enter a valid Gmail address ending in @gmail.com."},400);
+   const apiKey=Deno.env.get("RESEND_API_KEY"),from=Deno.env.get("NAIJATASK_FROM_EMAIL");if(!apiKey||!from)return json({error:"Gmail verification email is not configured yet. Contact support."},503);
+   const identity=domain+new URL(profileUrl).pathname.toLowerCase().replace(/\/+$/,""),normalized="website:"+identity;
+   const {data:old,error:oldError}=await admin.from("social_accounts").select("id,verification_details").eq("user_id",uid).eq("platform","website");
+   if(oldError)throw oldError;
+   const oldGmail=(old||[]).find((x:any)=>x.verification_details?.website_email===websiteEmail&&x.verification_details?.gmail_verified===true);
+   const code=String(100000+(crypto.getRandomValues(new Uint32Array(1))[0]%900000)),hash=await sha256(code+uid+key),now=new Date().toISOString();
+   const {data:account,error:accountError}=await admin.from("social_accounts").insert({user_id:uid,platform:"website",platform_user_id:normalized,username:domain,normalized_identifier:normalized,profile_url:new URL(profileUrl).toString(),website_domain:domain,account_type:"website",verification_method:"email_otp",verification_status:"pending",verified_at:null,ownership_verified_at:null,last_checked_at:null,reverify_required:false,verification_details:{website_url:new URL(profileUrl).toString(),website_email:websiteEmail,gmail_verified:!!oldGmail?.verification_details?.gmail_verified,gmail_verified_at:oldGmail?.verification_details?.gmail_verified_at||null}}).select("id,platform,username,profile_url,verification_method,verification_status,verification_details").single();
+   if(accountError)throw accountError;
+   const {data:challenge,error:challengeError}=await admin.from("social_verification_challenges").insert({user_id:uid,platform:"website",expected_username:normalized,challenge_hash:hash,expires_at:new Date(Date.now()+15*60*1000).toISOString(),attempts:0,verification_method:"email_otp",expected_domain:domain,target_url:new URL(profileUrl).toString()}).select("id").single();
+   if(challengeError)throw challengeError;
+   const sent=await sendWebsiteOtp(websiteEmail,code);if(!sent)return json({error:"We could not send the Gmail verification email. Please try again later."},502);
+   return json({account,challenge_id:challenge.id,method:"email_otp",gmail_already_verified:!!oldGmail?.verification_details?.gmail_verified,challenge_token:null,message:"Website verification request created."});
+  }
+  if(action==="verify_email"){
+   const accountId=String(b.account_id||""),otp=String(b.otp||"").trim();
+   if(!/^\d{6}$/.test(otp))return json({error:"Enter the 6-digit Gmail verification code."},400);
+   const {data:account,error:accountError}=await admin.from("social_accounts").select("id,platform,normalized_identifier,verification_details,verification_status").eq("id",accountId).eq("user_id",uid).eq("platform","website").maybeSingle();
+   if(accountError)throw accountError;if(!account)return json({error:"Website verification request not found."},404);
+   const {data:challenges,error:challengeError}=await admin.from("social_verification_challenges").select("id,challenge_hash,expires_at,attempts").eq("user_id",uid).eq("platform","website").eq("expected_username",account.normalized_identifier).eq("verification_method","email_otp").is("consumed_at",null).order("created_at",{ascending:false}).limit(1);
+   if(challengeError)throw challengeError;const ch=challenges?.[0];
+   if(!ch||new Date(ch.expires_at).getTime()<Date.now())return json({error:"The Gmail code has expired. Start a new website verification request."},400);
+   if(await sha256(otp+uid+key)!==ch.challenge_hash){await admin.from("social_verification_challenges").update({attempts:(ch.attempts||0)+1}).eq("id",ch.id);return json({error:"The Gmail verification code is incorrect."},400);}
+   const now=new Date().toISOString();await admin.from("social_verification_challenges").update({verified_at:now,consumed_at:now}).eq("id",ch.id);
+   const details={...(account.verification_details||{}),gmail_verified:true,gmail_verified_at:now};
+   await admin.from("social_accounts").update({verification_details:details,last_checked_at:now,updated_at:now}).eq("id",account.id).eq("user_id",uid);
+   await admin.from("social_account_events").insert({user_id:uid,social_account_id:account.id,platform:"website",event_type:"gmail_verified",details:{verified_at:now}});
+   return json({verified:true,message:"Gmail address confirmed. Website ownership remains subject to the separate review."});
+  }
+  if(action==="request_review"){
+   const accountId=String(b.account_id||"");
+   const {data:a,error}=await admin.from("social_accounts").select("id,platform,username,verification_status,reverify_required,verification_details").eq("id",accountId).eq("user_id",uid).maybeSingle();
+   if(error)throw error;if(!a)return json({error:"Account not found."},404);
+   if(a.verification_status!=="pending"||a.reverify_required)return json({error:"This account is not awaiting review."},409);
+   await admin.from("social_account_events").insert({user_id:uid,social_account_id:a.id,platform:a.platform,event_type:"manual_review_requested",new_identifier:a.username,details:{requested_by:uid}});
+   return json({submitted:true,message:"Your website ownership review request has been submitted."});
+  }
+  if(action==="verify_bio"||action==="verify_dns")return json({error:"This verification method has been retired. Social accounts use username and one profile picture proof; website verification uses Gmail confirmation."},410);
+  return json({error:"Unsupported action."},400);
+ }catch(e){console.error("social-account-verification",e);return json({error:"We could not complete that request. Please try again or contact support."},500);}
+});
