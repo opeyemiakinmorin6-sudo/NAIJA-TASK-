@@ -120,7 +120,8 @@ async function loadAccounts(){
    $("reviewBtn").classList.remove("hidden");$("reviewBtn").textContent="Request review";
    addOpenSocialLink(c.platform,c.profile_url||"",c.username||"");$("challengeCard").scrollIntoView({behavior:"smooth",block:"start"});
   }));
-  root.querySelectorAll("[data-edit-platform]").forEach(button=>button.addEventListener("click",()=>{ $("addAccountCard").classList.remove("hidden"); $("platform").value=button.dataset.editPlatform; platformChanged(); $("addAccountCard").scrollIntoView({behavior:"smooth",block:"start"}); }));\n  root.querySelectorAll("[data-recheck]").forEach(button=>button.addEventListener("click",async()=>{
+  root.querySelectorAll("[data-edit-platform]").forEach(button=>button.addEventListener("click",()=>{ $("addAccountCard").classList.remove("hidden"); $("platform").value=button.dataset.editPlatform; platformChanged(); $("addAccountCard").scrollIntoView({behavior:"smooth",block:"start"}); }));
+  root.querySelectorAll("[data-recheck]").forEach(button=>button.addEventListener("click",async()=>{
     button.disabled=true;button.textContent="Checking picture…";
     try{const r=await call("recheck_profile_proof",{account_id:button.dataset.recheck});notice(r.message||"Picture check completed.",r.username_match?"success":"error");await loadAccounts();}
     catch(e){notice(e.message||"Could not recheck the saved picture.","error");button.disabled=false;button.textContent="Recheck saved picture";}
