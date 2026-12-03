@@ -8,6 +8,26 @@ const clean=(v:string)=>v.trim().replace(/^@+/,"").toLowerCase().replace(/\s+/g,
 async function sha256(v:string){const d=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v));return [...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,"0")).join("");}
 function profileUrlFor(platform:string,username:string){const u=encodeURIComponent(username);const routes:Record<string,string>={instagram:"https://www.instagram.com/"+u+"/",tiktok:"https://www.tiktok.com/@"+u,x:"https://x.com/"+u,threads:"https://www.threads.net/@"+u,youtube:"https://www.youtube.com/@"+u,facebook:"https://www.facebook.com/"+u,linkedin:"https://www.linkedin.com/in/"+u+"/",snapchat:"https://www.snapchat.com/add/"+u,telegram:"https://t.me/"+u,quora:"https://www.quora.com/profile/"+u};return routes[platform]||null;}
 function domainOf(v:string){try{const u=new URL(v);if(u.protocol!=="https:"||u.username||u.password)return null;const d=u.hostname.toLowerCase().replace(/^www\./,"");if(!/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(d))return null;return d;}catch{return null;}}
+async function readProfileProofUsername(admin:any,proofPath:string,mime:string,fileName:string,username:string){
+ const apiKey=Deno.env.get("OCR_SPACE_API_KEY");
+ if(!apiKey)throw new Error("OCR_SPACE_API_KEY is not configured.");
+ const {data:blob,error}=await admin.storage.from("task-proofs").download(proofPath);
+ if(error||!blob)throw new Error("The uploaded profile picture could not be read.");
+ const form=new FormData();
+ form.append("language","eng");
+ form.append("isOverlayRequired","false");
+ form.append("OCREngine","2");
+ form.append("file",new Blob([await blob.arrayBuffer()],{type:mime}),fileName);
+ const response=await fetch("https://api.ocr.space/parse/image",{method:"POST",headers:{"apikey":apiKey},body:form});
+ if(!response.ok)throw new Error("The username reader is temporarily unavailable. Please try again.");
+ const result:any=await response.json();
+ if(result.IsErroredOnProcessing||!Array.isArray(result.ParsedResults)||!result.ParsedResults.length)throw new Error("The username could not be read clearly. Upload a clearer profile picture.");
+ const extracted=result.ParsedResults.map((x:any)=>String(x.ParsedText||"")).join("\n");
+ const wanted=clean(username);
+ const tokens=extracted.toLowerCase().match(/@?[a-z0-9][a-z0-9._-]{0,119}/g)||[];
+ const matched=tokens.some((token:string)=>token.replace(/^@/,"")===wanted);
+ return {matched,extracted:extracted.slice(0,2000),provider:"ocr.space",checked_at:new Date().toISOString()};
+}
 async function sendWebsiteOtp(to:string,code:string){const apiKey=Deno.env.get("RESEND_API_KEY"),from=Deno.env.get("NAIJATASK_FROM_EMAIL");if(!apiKey||!from)return false;const r=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json"},body:JSON.stringify({from,to:[to],subject:"Your NAIJA TASK Gmail verification code",text:"Your NAIJA TASK verification code is "+code+". It expires in 15 minutes.",html:"<div style=\"font-family:Arial,sans-serif;padding:24px\"><h2>NAIJA TASK</h2><p>Your Gmail verification code:</p><p style=\"font-size:30px;font-weight:bold;letter-spacing:8px\">"+code+"</p><p>This code expires in 15 minutes.</p></div>"})});return r.ok;}
 Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
@@ -39,13 +59,17 @@ Deno.serve(async(req:Request)=>{
    if(storageError)throw storageError;
    const proof=(files||[]).find((f:any)=>f.name===fileName),mime=String(proof?.metadata?.mimetype||"").toLowerCase(),size=Number(proof?.metadata?.size||0);
    if(!proof||!mime.startsWith("image/")||size<=0||size>5*1024*1024)return json({error:"The uploaded profile picture could not be confirmed. Upload a JPG, PNG or WebP picture under 5 MB again."},400);
+   let ocrResult:any;
+   try{ocrResult=await readProfileProofUsername(admin,proofPath,mime,fileName,entered);}
+   catch(e){console.error("social proof OCR",e);return json({error:e instanceof Error?e.message:"The username could not be read. Upload a clearer profile picture."},422);}
+   if(!ocrResult.matched)return json({error:"The username reader could not find the exact submitted username in this picture. Upload a clear profile screenshot where the username is visible.",code:"USERNAME_IMAGE_MISMATCH",ocr_checked:true},422);
    if(existing&&existing.user_id===uid){
-    if(existing.reverify_required||["revoked","rejected","needs_recheck"].includes(String(existing.verification_status||"").toLowerCase()))return json({error:"This username is in the account's verification history and needs an administrator security review before it can be reused.",code:"OWNERSHIP_REVIEW_REQUIRED"},409);
-    const details={...(existing.verification_details||{}),task_proof_registration:false,social_ownership_proof:true,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:new Date().toISOString(),ownership_confirmed:false,review_method:"profile_picture_admin_review"};
-    const {error}=await admin.from("social_accounts").update({verification_status:"pending",verification_method:"manual",verified_at:null,ownership_verified_at:null,reverify_required:false,verification_details:details,updated_at:new Date().toISOString()}).eq("id",existing.id).eq("user_id",uid);
+    const now=new Date().toISOString();
+    const details={...(existing.verification_details||{}),task_proof_registration:false,social_ownership_proof:true,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,ownership_confirmed:false,review_method:"profile_picture_username_match_auto",profile_picture_auto_approved:true,profile_picture_approved_at:now,ocr_username_match:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider};
+    const {error}=await admin.from("social_accounts").update({verification_status:"verified",verification_method:"profile_picture",verified_at:now,ownership_verified_at:null,last_checked_at:now,reverify_required:false,verification_details:details,updated_at:now}).eq("id",existing.id).eq("user_id",uid);
     if(error)throw error;
-    await admin.from("social_account_events").insert({user_id:uid,social_account_id:existing.id,platform,event_type:"profile_picture_proof_submitted",old_identifier:normalized,new_identifier:normalized,details:{proof_path:proofPath}});
-    return json({submitted:true,message:"Your profile picture proof has been submitted. This username cannot be used for tasks until the one-time review is approved."});
+    await admin.from("social_account_events").insert({user_id:uid,social_account_id:existing.id,platform,event_type:"profile_picture_auto_approved",old_identifier:normalized,new_identifier:normalized,details:{proof_path:proofPath,ocr_username_match:true,approved_at:now}});
+    return json({submitted:true,verified:true,approved:true,message:"Your profile picture shows the exact username. Your account is approved and ready for eligible tasks."});
    }
    const oldRows=(rows||[]).filter((r:any)=>r.user_id===uid),now=new Date().toISOString();
    for(const row of oldRows){
@@ -55,10 +79,33 @@ Deno.serve(async(req:Request)=>{
     }
    }
    const profileUrl=profileUrlFor(platform,entered);
-   const {data:account,error:createError}=await admin.from("social_accounts").insert({user_id:uid,platform,platform_user_id:normalized,username:entered,normalized_identifier:normalized,profile_url:profileUrl,website_domain:null,account_type:accountTypes[platform]||"other",verification_method:"manual",verification_status:"pending",verified_at:null,ownership_verified_at:null,last_checked_at:null,reverify_required:false,verification_details:{task_proof_registration:false,social_ownership_proof:true,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,ownership_confirmed:false,review_method:"profile_picture_admin_review"}}).select("id,platform,username,profile_url,verification_status,verification_method,reverify_required,created_at,updated_at,normalized_identifier,verification_details").single();
+   const {data:account,error:createError}=await admin.from("social_accounts").insert({user_id:uid,platform,platform_user_id:normalized,username:entered,normalized_identifier:normalized,profile_url:profileUrl,website_domain:null,account_type:accountTypes[platform]||"other",verification_method:"profile_picture",verification_status:"verified",verified_at:now,ownership_verified_at:null,last_checked_at:now,reverify_required:false,verification_details:{task_proof_registration:false,social_ownership_proof:true,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,ownership_confirmed:false,review_method:"profile_picture_username_match_auto",profile_picture_auto_approved:true,profile_picture_approved_at:now,ocr_username_match:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider}}).select("id,platform,username,profile_url,verification_status,verification_method,reverify_required,created_at,updated_at,normalized_identifier,verification_details").single();
    if(createError)throw createError;
-   await admin.from("social_account_events").insert({user_id:uid,social_account_id:account.id,platform,event_type:"profile_picture_proof_submitted",new_identifier:normalized,details:{proof_path:proofPath}});
-   return json({account,submitted:true,message:"Your username and profile picture proof have been submitted for one-time review. You cannot use this account for tasks until it is approved."});
+   await admin.from("social_account_events").insert({user_id:uid,social_account_id:account.id,platform,event_type:"profile_picture_auto_approved",new_identifier:normalized,details:{proof_path:proofPath,ocr_username_match:true,approved_at:now}});
+   return json({account,submitted:true,verified:true,approved:true,message:"Your profile picture shows the exact username. Your account is approved and ready for eligible tasks."});
+  }
+  if(action==="recheck_profile_proof"){
+   const accountId=String(b.account_id||"");
+   const {data:a,error:aError}=await admin.from("social_accounts").select("id,user_id,platform,username,verification_status,reverify_required,verification_details").eq("id",accountId).eq("user_id",uid).maybeSingle();
+   if(aError)throw aError;
+   if(!a)return json({error:"Social account not found."},404);
+   if(a.platform==="website"||a.verification_status!=="pending"||a.reverify_required)return json({error:"Only a pending social account can have its saved picture rechecked."},409);
+   const details=a.verification_details||{};
+   const proofPath=String(details.proof_path||"");
+   const prefix=uid+"/social-account-verification/"+a.platform+"/";
+   if(!proofPath||!proofPath.startsWith(prefix)||proofPath.includes(".."))return json({error:"The saved profile picture is missing or invalid. Please contact support."},422);
+   const parts=proofPath.split("/"),fileName=parts.pop()||"",folder=parts.join("/");
+   const {data:files,error:fileError}=await admin.storage.from("task-proofs").list(folder,{search:fileName,limit:10});
+   if(fileError)throw fileError;
+   const file=(files||[]).find((f:any)=>f.name===fileName),mime=String(file?.metadata?.mimetype||"").toLowerCase(),size=Number(file?.metadata?.size||0);
+   if(!file||!mime.startsWith("image/")||size<=0||size>5*1024*1024)return json({error:"The saved picture cannot be read. Please upload a new clear JPG, PNG or WebP picture."},422);
+   const ocr=await readProfileProofUsername(admin,proofPath,mime,fileName,String(a.username||""));
+   const now=new Date().toISOString();
+   const next={...details,ocr_username_match:ocr.matched,ocr_checked_at:now,ocr_provider:ocr.provider,review_method:"profile_picture_admin_review"};
+   const {error:updateError}=await admin.from("social_accounts").update({verification_details:next,last_checked_at:now,updated_at:now}).eq("id",a.id).eq("user_id",uid);
+   if(updateError)throw updateError;
+   await admin.from("social_account_events").insert({user_id:uid,social_account_id:a.id,platform:a.platform,event_type:"profile_picture_ocr_rechecked",details:{ocr_username_match:ocr.matched,ocr_provider:ocr.provider,checked_at:now}});
+   return json({checked:true,username_match:ocr.matched,provider:ocr.provider,checked_at:now,message:ocr.matched?"The saved picture clearly contains the submitted username. The account remains pending its ownership review.":"The saved picture did not show a readable exact match for the submitted username. Upload a clearer picture."});
   }
   if(action==="list"){
    const {data:accounts,error}=await admin.from("social_accounts").select("id,platform,username,profile_url,account_type,verification_method,verification_status,verified_at,ownership_verified_at,reverify_required,website_domain,verification_details,created_at,updated_at,normalized_identifier").eq("user_id",uid).order("created_at",{ascending:false});
