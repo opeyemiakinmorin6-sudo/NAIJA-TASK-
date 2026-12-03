@@ -1,5 +1,20 @@
 (() => {
 "use strict";
+/* Dashboard-only shortcut: social verification stays visible in the main header. */
+const page=(location.pathname.split("/").pop()||"").toLowerCase();
+if(page==="dashboard.html"){
+  const actions=document.querySelector("header.topbar .top-actions");
+  if(actions&&!actions.querySelector(".nt-header-verify")){
+    const verify=document.createElement("a");
+    verify.className="nt-header-verify";
+    verify.href="social-accounts.html";
+    verify.textContent="🛡️ Verify";
+    verify.setAttribute("aria-label","Open social account verification");
+    verify.title="Register or update the social account used for tasks";
+    const menu=actions.querySelector('a[href="more.html"]');
+    if(menu)actions.insertBefore(verify,menu);else actions.appendChild(verify);
+  }
+}
 (async()=>{
   if(!window.supabase?.createClient)return;
   const db=window.supabase.createClient("https://jwakveeiynpakunwjzkj.supabase.co","sb_publishable_iT-y7ZOr_7g_SOx6ZPzR2A_ZjjnLZ6D");
