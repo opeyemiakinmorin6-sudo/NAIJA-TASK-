@@ -10,12 +10,12 @@
   document.documentElement.classList.remove('nt-season-pending');
 </script>
 <style>
-  html,body{min-height:100%;background:#f4f8f2}
-  /* Immediate festive fallback: no blank/white flash while campaign settings load. */
-  body.nt-tasker-dashboard{background:linear-gradient(145deg,#fff9ec 0%,#f1f7ed 52%,#fff3ed 100%)!important}
-  body.nt-tasker-dashboard .hero{background:linear-gradient(112deg,#073b24 0%,#08783c 58%,#941d32 100%)!important;border-bottom:3px solid #d6b45b}
-  body.nt-tasker-dashboard .stats,body.nt-tasker-dashboard .task,body.nt-tasker-dashboard .state{background:#fffefa;border-color:#dfc985}
-  body.nt-tasker-dashboard .nav{background:linear-gradient(100deg,#073b24,#075b35 65%,#8d1830);border-top:3px solid #d6b45b}
+  html,body{min-height:100%;background:#f7f8f5}
+  /* Immediate Christmas colours without hiding content or using decorative gradients. */
+  body.nt-tasker-dashboard{background:#f7f8f5!important}
+  body.nt-tasker-dashboard .hero{background:#075b35!important;border-bottom:4px solid #d6b45b}
+  body.nt-tasker-dashboard .stats,body.nt-tasker-dashboard .task,body.nt-tasker-dashboard .state{background:#fff!important;border-color:#dfc985}
+  body.nt-tasker-dashboard .nav{background:#073b24!important;border-top:3px solid #d6b45b}
   body.nt-tasker-dashboard .nav a{color:#f8edcf}
   body.nt-tasker-dashboard .nav a.active{color:#ffe8a6}
 </style>
@@ -1319,7 +1319,7 @@ main.container>.tools .sort,
 </style>
 
 </head>
-<body>
+<body class="nt-tasker-dashboard">
 
 <header class="hero"><div class="wrap">
   <div class="hero-row">
@@ -1446,7 +1446,7 @@ main.container>.tools .sort,
 const SUPABASE_URL = "https://jwakveeiynpakunwjzkj.supabase.co";
 const SUPABASE_KEY = "sb_publishable_iT-y7ZOr_7g_SOx6ZPzR2A_ZjjnLZ6D";
 const PROOF_BUCKET = "task-proofs";
-const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const db = window.supabase?.createClient ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 const $ = id => document.getElementById(id);
 
 let currentUser = null, allTasks = [], currentFilter = "all", selectedTask = null, isSubmitting = false;
@@ -1702,6 +1702,7 @@ async function loadTasks(){
   $("taskCount").textContent = "Loading tasks...";
   renderSkeleton();
   try{
+    if (!db) throw new Error("The task connection library did not load. Check your connection and tap Try again.");
     currentUser = await getSignedInUser();
     if (!currentUser) {
       window.location.replace("login.html?next=task.html");
