@@ -1760,10 +1760,17 @@ function isCustomCommentTask(task){
  const source=[task?.service_key,task?.task_service_key,task?.task_type,task?.title,task?.description,...(Array.isArray(task?.requirements)?task.requirements:[])].filter(Boolean).join(" ").toLowerCase();
  return /custom[\s_-]*comments?|custom_comment/.test(source);
 }
+function getCustomCommentLines(copyText){
+ return String(copyText||"").split(/\\r?\\n/).map(line=>line.trim().replace(/^\\s*\\d+\\s*[.)-]\\s*/, "")).filter(Boolean);
+}
 function renderCustomCommentBlock(copyText){
- const comment=String(copyText||"").trim();
- if(!comment)return "";
- return '<section class="field nt-perform-field nt-comment-post"><div class="lab">Comment to Post</div><div class="nt-perform-actionrow"><div class="nt-perform-comment" id="ntExactTaskComment">'+escapeHtml(comment)+'</div><button type="button" class="nt-perform-orange-small" id="copyTaskTextBtn">Copy</button></div><div class="help">Post this exact comment to complete the task.</div></section>';
+ const comments=getCustomCommentLines(copyText);
+ if(!comments.length)return "";
+ if(comments.length===1){
+  const comment=comments[0];
+  return '<section class="field nt-perform-field nt-comment-post"><div class="lab">Comment to Post</div><div class="nt-perform-actionrow"><div class="nt-perform-comment" id="ntExactTaskComment">'+escapeHtml(comment)+'</div><button type="button" class="nt-perform-orange-small" id="copyTaskTextBtn">Copy</button></div><div class="help">Post this exact comment to complete the task.</div></section>';
+ }
+ return '<section class="field nt-perform-field nt-comment-post"><div class="lab">Choose ONE comment to post</div>'+comments.map((comment,index)=>'<div class="nt-perform-actionrow" style="margin-bottom:8px"><div class="nt-perform-comment">'+escapeHtml(comment)+'</div><button type="button" class="nt-perform-orange-small" data-custom-comment-index="'+index+'">Copy</button></div>').join("")+'<div class="help">Post one suitable comment from this list, then return here and submit your screenshot.</div></section>';
 }
 function attachCommentHelper(){
  const button=$("ntGenerateComments"),source=$("ntCommentSource"),output=$("ntCommentIdeas"),count=$("ntCommentCount"),label=$("ntCommentCategory");
@@ -2051,8 +2058,16 @@ function openTask(task, verifiedSocialAccount=null){
   });
   const cb = $("copyTaskTextBtn");
   if (cb) cb.addEventListener("click", async () => {
-    try{ await navigator.clipboard.writeText(String(task.copy_text || "")); showNotice("Text copied.", "success"); }
+    try{ await navigator.clipboard.writeText(getCustomCommentLines(task.copy_text)[0] || String(task.copy_text || "")); showNotice("Comment copied.", "success"); }
     catch{ showNotice("Copy is not available here. Select the text and copy it by hand.", "info"); }
+  });
+  document.querySelectorAll("[data-custom-comment-index]").forEach(button=>{
+    const comment=getCustomCommentLines(task.copy_text)[Number(button.dataset.customCommentIndex)];
+    button.addEventListener("click",async()=>{
+      if(!comment)return;
+      try{await navigator.clipboard.writeText(comment);button.textContent="Copied";}
+      catch{button.textContent="Select and copy";}
+    });
   });
 }
 
