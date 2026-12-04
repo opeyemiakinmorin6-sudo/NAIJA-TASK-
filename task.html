@@ -10,14 +10,15 @@
   document.documentElement.classList.remove('nt-season-pending');
 </script>
 <style>
-  html,body{min-height:100%;background:#f7f8f5}
-  /* Immediate Christmas colours without hiding content or using decorative gradients. */
-  body.nt-tasker-dashboard{background:#f7f8f5!important}
-  body.nt-tasker-dashboard .hero{background:#075b35!important;border-bottom:4px solid #d6b45b}
-  body.nt-tasker-dashboard .stats,body.nt-tasker-dashboard .task,body.nt-tasker-dashboard .state{background:#fff!important;border-color:#dfc985}
-  body.nt-tasker-dashboard .nav{background:#073b24!important;border-top:3px solid #d6b45b}
-  body.nt-tasker-dashboard .nav a{color:#f8edcf}
-  body.nt-tasker-dashboard .nav a.active{color:#ffe8a6}
+  html,body{min-height:100%;background:#fff}
+  /* Task area stays clean white; Christmas colour is reserved for the header and navigation. */
+  html body.nt-tasker-dashboard,html body.nt-tasker-dashboard.nt-season-active{background:#fff!important;background-image:none!important}
+  html body.nt-tasker-dashboard .hero,html body.nt-tasker-dashboard.nt-season-active .hero{background:#075b35!important;border-bottom:4px solid #a51f36!important}
+  html body.nt-tasker-dashboard .stats,html body.nt-tasker-dashboard .task,html body.nt-tasker-dashboard .state{background:#fff!important;border-color:#dfc985!important;box-shadow:none!important}
+  html body.nt-tasker-dashboard .nav{background:#073b24!important;border-top:3px solid #d6b45b!important}
+  html body.nt-tasker-dashboard .nav a{color:#f8edcf!important}
+  html body.nt-tasker-dashboard .nav a.active{color:#ffe8a6!important}
+  html body.nt-tasker-dashboard.nt-season-active:before{display:none!important}
 </style>
 
 <title>Tasks | NAIJA TASK</title>
@@ -1740,7 +1741,7 @@ async function loadTasks(){
     openFromLink();
   }catch(e){
     console.error("Unexpected task loading error:", e);
-    renderLoadError("A connection problem occurred. Check your internet and try again.");
+    renderLoadError("Task loading stopped: " + (e?.message || "A connection problem occurred. Check your internet and try again."));
   }
 }
 
@@ -2524,7 +2525,17 @@ async function submitProof(){
 }
 $("submitProofBtn").addEventListener("click", submitProof);
 
-loadTasks();
+/* Hard stop for any unexpected page-side stall: never leave the task list spinning forever. */
+let ntTaskLoadFinished = false;
+const ntTaskLoadWatchdog = window.setTimeout(() => {
+  if (!ntTaskLoadFinished && $("taskCount")?.textContent === "Loading tasks...") {
+    renderLoadError("The task page did not finish rendering. Tap Try again to reload the task list.");
+  }
+}, 25000);
+loadTasks().finally(() => {
+  ntTaskLoadFinished = true;
+  window.clearTimeout(ntTaskLoadWatchdog);
+});
 </script>
 
 
