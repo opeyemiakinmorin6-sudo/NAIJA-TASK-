@@ -5,6 +5,40 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#087f36">
 <script>
+/* Surface early task-page JavaScript failures instead of leaving an endless loading state. */
+(function(){
+  function showTaskBootError(message){
+    const count=document.getElementById("taskCount");
+    const list=document.getElementById("taskList");
+    if(!count || !list || count.textContent.trim()!=="Loading tasks...") return;
+    count.textContent="Task page error";
+    list.innerHTML="";
+    const state=document.createElement("div");
+    state.className="state";
+    const heading=document.createElement("h3");
+    heading.textContent="The task page could not start";
+    const detail=document.createElement("p");
+    detail.textContent=message || "A page script failed before tasks could load. Refresh and try again.";
+    const retry=document.createElement("button");
+    retry.type="button";
+    retry.className="btn p";
+    retry.textContent="Try again";
+    retry.addEventListener("click",function(){window.location.reload();});
+    state.append(heading,detail,retry);
+    list.append(state);
+  }
+  window.addEventListener("error",function(event){
+    if(event.target && event.target!==window && event.target.tagName!=="SCRIPT") return;
+    console.error("NAIJA TASK page startup error:",event.message||event.target?.src||"Script loading error");
+    showTaskBootError(event.message||"A required page script failed to load.");
+  },true);
+  window.addEventListener("unhandledrejection",function(event){
+    console.error("NAIJA TASK unhandled page rejection:",event.reason);
+    showTaskBootError(event.reason?.message||"A page request failed before tasks could load.");
+  });
+})();
+</script>
+<script>
   /* Never hide the task screen while the seasonal settings request is pending.
      The campaign renderer applies the festive theme when it is ready. */
   document.documentElement.classList.remove('nt-season-pending');
