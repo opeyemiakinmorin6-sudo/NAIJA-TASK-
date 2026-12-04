@@ -1698,10 +1698,14 @@ async function attachSlotCounts(list){
   }catch(e){ console.warn("Slot count lookup failed:", e); }
 }
 
+let ntTaskLoadRun = 0;
 async function loadTasks(){
+  const runId = ++ntTaskLoadRun;
   hideNotice();
   $("taskCount").textContent = "Loading tasks...";
   renderSkeleton();
+  currentSubmissionIds = new Set();
+  currentSubmissionTargets = new Set();
   try{
     if (!db) throw new Error("The task connection library did not load. Check your connection and tap Try again.");
     currentUser = await getSignedInUser();
@@ -1732,14 +1736,21 @@ async function loadTasks(){
       }
       tasks = q.data || [];
     }
+    if (runId !== ntTaskLoadRun) return;
     allTasks = tasks.filter(usedRpc ? isTaskLive : isTaskAvailable);
-    await attachSlotCounts(allTasks);
-    allTasks = allTasks.filter(isTaskLive);
-    if (currentUser) await loadUserSubmissions(); else currentSubmissionIds = new Set();
+    // Show the available tasks as soon as the main task query succeeds. Slot counts
+    // and previous-submission details are supplementary and must not block the screen.
     buildFilters();
     renderTasks();
     openFromLink();
+
+    await Promise.allSettled([attachSlotCounts(allTasks), loadUserSubmissions()]);
+    if (runId !== ntTaskLoadRun) return;
+    allTasks = allTasks.filter(isTaskLive);
+    buildFilters();
+    renderTasks();
   }catch(e){
+    if (runId !== ntTaskLoadRun) return;
     console.error("Unexpected task loading error:", e);
     renderLoadError("Task loading stopped: " + (e?.message || "A connection problem occurred. Check your internet and try again."));
   }
