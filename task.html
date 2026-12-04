@@ -672,22 +672,6 @@ main.container>.count #taskCount{color:#314b3b!important;font-weight:850!importa
   max-width:100%!important;
   min-width:0!important;
 }
-#overlay .nt-perform-scroll::after{
-  content:"↓  SCROLL DOWN FOR MORE";
-  position:sticky;
-  bottom:0;
-  display:block;
-  width:100%;
-  padding:10px 8px 4px;
-  margin-top:4px;
-  background:linear-gradient(to bottom,rgba(255,255,255,0),#fff 45%);
-  color:#718078;
-  text-align:center;
-  font-size:10px;
-  font-weight:800;
-  letter-spacing:1px;
-  pointer-events:none;
-}
 #overlay .nt-perform-footer{
   position:sticky!important;
   bottom:0!important;
@@ -1210,19 +1194,6 @@ main.container>.count #taskCount{color:#314b3b!important;font-weight:850!importa
 #overlay .nt-perform-scroll::-webkit-scrollbar{width:7px!important}
 #overlay .nt-perform-scroll::-webkit-scrollbar-track{background:#edf4ee!important;border-radius:10px!important}
 #overlay .nt-perform-scroll::-webkit-scrollbar-thumb{background:#087f36!important;border:1px solid #edf4ee!important;border-radius:10px!important}
-#usernameVerificationBanner{
-  display:flex!important;align-items:center!important;gap:9px!important;
-  width:100%!important;box-sizing:border-box!important;
-  color:inherit!important;text-decoration:none!important;cursor:pointer!important;
-}
-#usernameVerificationBanner .nt-username-open{
-  flex:0 0 auto!important;margin-left:auto!important;padding:7px 10px!important;
-  border-radius:8px!important;background:#087f36!important;color:#fff!important;
-  font-size:12px!important;font-weight:850!important;white-space:nowrap!important;
-}
-#usernameVerificationBanner:focus-visible{
-  outline:3px solid rgba(8,127,54,.25)!important;outline-offset:3px!important;
-}
 #overlay .nt-proof-field.nt-username-attention{
   border-radius:12px!important;
   scroll-margin-block:18px!important;
@@ -1789,10 +1760,17 @@ function isCustomCommentTask(task){
  const source=[task?.service_key,task?.task_service_key,task?.task_type,task?.title,task?.description,...(Array.isArray(task?.requirements)?task.requirements:[])].filter(Boolean).join(" ").toLowerCase();
  return /custom[\s_-]*comments?|custom_comment/.test(source);
 }
+function getCustomCommentLines(copyText){
+ return String(copyText||"").split(/\r?\n/).map(line=>line.trim().replace(/^\s*\d+\s*[.)-]\s*/, "")).filter(Boolean);
+}
 function renderCustomCommentBlock(copyText){
- const comment=String(copyText||"").trim();
- if(!comment)return "";
- return '<section class="field nt-perform-field nt-comment-post"><div class="lab">Comment to Post</div><div class="nt-perform-actionrow"><div class="nt-perform-comment" id="ntExactTaskComment">'+escapeHtml(comment)+'</div><button type="button" class="nt-perform-orange-small" id="copyTaskTextBtn">Copy</button></div><div class="help">Post this exact comment to complete the task.</div></section>';
+ const comments=getCustomCommentLines(copyText);
+ if(!comments.length)return "";
+ if(comments.length===1){
+  const comment=comments[0];
+  return '<section class="field nt-perform-field nt-comment-post"><div class="lab">Comment to Post</div><div class="nt-perform-actionrow"><div class="nt-perform-comment" id="ntExactTaskComment">'+escapeHtml(comment)+'</div><button type="button" class="nt-perform-orange-small" id="copyTaskTextBtn">Copy</button></div><div class="help">Post this exact comment to complete the task.</div></section>';
+ }
+ return '<section class="field nt-perform-field nt-comment-post"><div class="lab">Choose ONE comment to post</div>'+comments.map((comment,index)=>'<div class="nt-perform-actionrow" style="margin-bottom:8px"><div class="nt-perform-comment">'+escapeHtml(comment)+'</div><button type="button" class="nt-perform-orange-small" data-custom-comment-index="'+index+'">Copy</button></div>').join("")+'<div class="help">Post one suitable comment from this list, then return here and submit your screenshot.</div></section>';
 }
 function attachCommentHelper(){
  const button=$("ntGenerateComments"),source=$("ntCommentSource"),output=$("ntCommentIdeas"),count=$("ntCommentCount"),label=$("ntCommentCategory");
@@ -1894,7 +1872,7 @@ async function applyTaskUsernameGate(task){
  try{
   let query=db.from("social_accounts").select("id,username,normalized_identifier,profile_url,verification_details").eq("user_id",currentUser.id).eq("platform",platform).eq("reverify_required",false);
   if(isWebsite)query=query.eq("verification_status","verified").not("ownership_verified_at","is",null);
-  else query=query.eq("verification_status","verified").not("ownership_verified_at","is",null);
+  else query=query.eq("verification_status","verified");
   const {data,error}=await query.order("updated_at",{ascending:false}).limit(20);
   if(error)throw error;if(selectedTask!==task)return;
   const savedAccount=(data||[])[0];
@@ -1959,7 +1937,7 @@ function openTask(task, verifiedSocialAccount=null){
     signup:"Open the task link and complete the requested registration, then return here and upload a screenshot."
   };
   const taskInstructions=customComment
-    ? "1. Copy the exact comment below.\\n2. Open the task link.\\n3. Post the copied comment, then return here and submit your screenshot."
+    ? "1. Copy the exact comment below.\n2. Open the task link.\n3. Post the copied comment, then return here and submit your screenshot."
     : String(task.description||"").trim() || defaultInstructions[actionKey] || "Read the task details, complete the requested action, then return here and upload clear proof.";
   const summaryType=String(task.task_type||"").startsWith("business_") ? "Business service" : (NAMES[cat]||"General task");
   const summaryHtml=`
@@ -2080,8 +2058,16 @@ function openTask(task, verifiedSocialAccount=null){
   });
   const cb = $("copyTaskTextBtn");
   if (cb) cb.addEventListener("click", async () => {
-    try{ await navigator.clipboard.writeText(String(task.copy_text || "")); showNotice("Text copied.", "success"); }
+    try{ await navigator.clipboard.writeText(getCustomCommentLines(task.copy_text)[0] || String(task.copy_text || "")); showNotice("Comment copied.", "success"); }
     catch{ showNotice("Copy is not available here. Select the text and copy it by hand.", "info"); }
+  });
+  document.querySelectorAll("[data-custom-comment-index]").forEach(button=>{
+    const comment=getCustomCommentLines(task.copy_text)[Number(button.dataset.customCommentIndex)];
+    button.addEventListener("click",async()=>{
+      if(!comment)return;
+      try{await navigator.clipboard.writeText(comment);button.textContent="Copied";}
+      catch{button.textContent="Select and copy";}
+    });
   });
 }
 
@@ -2163,12 +2149,7 @@ $("proofPhoto").addEventListener("change", () => {
   pv.src = URL.createObjectURL(file);
   pv.classList.add("show");
   $("proofDrop").classList.add("has-preview");
-  showNotice("Screenshot added. Check your saved username below.", "success");
-  const usernameSection=$("usernameVerificationBanner")?.closest(".nt-proof-field");
-  if(usernameSection){
-    usernameSection.classList.add("nt-username-attention");
-    usernameSection.scrollIntoView({behavior:"auto",block:"center"});
-  }
+  showNotice("Screenshot added. Your verified username is already filled in.", "success");
 });
 
 async function uploadProofImage(file, userId, task){
