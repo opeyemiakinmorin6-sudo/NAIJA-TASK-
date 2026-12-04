@@ -14,6 +14,8 @@
   const isAuthPage = /^(login|signup|poster-login|poster-signup|forgot-password|reset-password|auth-callback)\.html$/i.test(page);
   const hideCampaignBanner = isAuthPage || /^poster-payment\.html$/i.test(page);
   const fallbackCampaignEnd = new Date('2027-01-03T00:00:00+01:00').getTime();
+  /* Apply the Tasker page's festive base theme immediately; do not wait for Supabase. */
+  if (isTaskerAreaPage && document.body) document.body.classList.add('nt-tasker-dashboard');
   const fallbackCampaign = {
     campaign_key: 'christmas-new-year-2026-27',
     name: 'Christmas & New Year 2026/27',
@@ -83,11 +85,19 @@
     if (!response.ok) throw new Error('Seasonal campaign settings are unavailable.');
     const rows = await response.json();
     const campaign = Array.isArray(rows) ? rows[0] : null;
-    if (!campaign) return;
+    const now = Date.now();
+    /* A missing/invalid database campaign must not silently remove Christmas.
+       Use the built-in 2026/27 campaign while its published fallback dates are active. */
+    if (!campaign) {
+      if (now < fallbackCampaignEnd) render(fallbackCampaign, fallbackCampaignEnd);
+      return;
+    }
     const start = Date.parse(campaign.starts_at);
     const end = Date.parse(campaign.ends_at);
-    const now = Date.now();
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || now < start || now >= end) return;
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || now < start || now >= end) {
+      if (now < fallbackCampaignEnd) render(fallbackCampaign, fallbackCampaignEnd);
+      return;
+    }
     render(campaign, end);
   }
 
