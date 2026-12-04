@@ -2271,30 +2271,40 @@ async function submitProof(){
   const proofText = $("proofText").value.trim();
   const proofFile = $("proofPhoto").files?.[0];
 
+  // Use the already-verified account saved in the user's profile as the
+  // identity proof. The task response/comment remains separate and untouched.
+  let verifiedSubmissionUsername = null;
   const requiredPlatform = getRequiredSocialAccountPlatform(selectedTask);
   if (requiredPlatform) {
-    const isWebsiteTask=requiredPlatform==="website";
-    let accountQuery=db.from("social_accounts").select("id,username,normalized_identifier,profile_url,verification_details").eq("user_id",currentUser.id).eq("platform",requiredPlatform).eq("reverify_required",false);
-    if(isWebsiteTask)accountQuery=accountQuery.eq("verification_status","verified").not("ownership_verified_at","is",null);
-    else accountQuery=accountQuery.eq("verification_status","verified");
-    const {data:registeredAccounts,error:accountError}=await accountQuery.limit(20);
-    if(accountError){showNotice("We could not check your saved username. Please try again.","error");return;}
-    const eligibleAccounts=registeredAccounts||[];
-    if(!eligibleAccounts.length){
-      showNotice(isWebsiteTask?"WEBSITE NOT VERIFIED — Complete the website ownership check before submitting this task.":"SOCIAL ACCOUNT NOT VERIFIED — Submit your username and one profile picture proof for "+requiredPlatform.replaceAll("_"," ")+" then wait for approval before submitting this task.","error");
-      const notice=$("sheetNotice"),link=document.createElement("a");link.href="social-accounts.html";link.textContent=isWebsiteTask?"Open Website Verification →":"Save Your Username →";link.style.cssText="display:inline-flex;margin:8px 0 0;color:#991b1b;font-weight:900;text-decoration:underline";notice.appendChild(document.createElement("br"));notice.appendChild(link);return;
+    const isWebsiteTask = requiredPlatform === "website";
+    let accountQuery = db.from("social_accounts")
+      .select("id,username,normalized_identifier,profile_url,verification_details")
+      .eq("user_id", currentUser.id)
+      .eq("platform", requiredPlatform)
+      .eq("reverify_required", false)
+      .eq("verification_status", "verified");
+    if (isWebsiteTask) accountQuery = accountQuery.not("ownership_verified_at", "is", null);
+    const { data: registeredAccounts, error: accountError } = await accountQuery.limit(20);
+    if (accountError) { showNotice("We could not check your saved username. Please try again.", "error"); return; }
+    const eligibleAccount = (registeredAccounts || []).find(account =>
+      isWebsiteTask ? Boolean(account.profile_url) : Boolean(account.normalized_identifier || account.username)
+    );
+    if (!eligibleAccount) {
+      showNotice(isWebsiteTask
+        ? "WEBSITE NOT VERIFIED — Complete website ownership verification before submitting this task."
+        : "SOCIAL ACCOUNT NOT VERIFIED — Save and verify your account once in your NAIJA TASK profile before submitting this task.", "error");
+      const notice = $("sheetNotice");
+      const link = document.createElement("a");
+      link.href = "social-accounts.html";
+      link.textContent = isWebsiteTask ? "Open Website Verification →" : "Open Saved Social Accounts →";
+      link.style.cssText = "display:inline-flex;margin:8px 0 0;color:#991b1b;font-weight:900;text-decoration:underline";
+      notice.appendChild(document.createElement("br"));
+      notice.appendChild(link);
+      return;
     }
-    const submittedHandle=proofText.toLowerCase().trim().replace(/\/+$/,"").replace(/^@+/,"");
-    const matchingAccount=eligibleAccounts.some(account=>{
-      if(isWebsiteTask){const savedUrl=String(account.profile_url||"").toLowerCase().trim().replace(/\/+$/,"");return submittedHandle&&submittedHandle===savedUrl;}
-      const saved=String(account.normalized_identifier||account.username||"").toLowerCase().replace(/^@+/,"").trim();
-      const username=String(account.username||"").toLowerCase().replace(/^@+/,"").trim();
-      return submittedHandle&&(submittedHandle===saved||submittedHandle===username);
-    });
-    if(!matchingAccount){
-      showNotice(isWebsiteTask?"WEBSITE DOES NOT MATCH — Submit the exact verified website/profile URL.":"USERNAME DOES NOT MATCH — Enter the exact username saved for "+requiredPlatform.replaceAll("_"," ")+".","error");
-      const notice=$("sheetNotice"),link=document.createElement("a");link.href="social-accounts.html";link.textContent=isWebsiteTask?"Review website verification →":"Review saved username →";link.style.cssText="display:inline-flex;margin:8px 0 0;color:#991b1b;font-weight:900;text-decoration:underline";notice.appendChild(document.createElement("br"));notice.appendChild(link);return;
-    }
+    verifiedSubmissionUsername = isWebsiteTask
+      ? String(eligibleAccount.profile_url).trim().replace(/\\/+$/, "").toLowerCase()
+      : String(eligibleAccount.normalized_identifier || eligibleAccount.username).trim().replace(/^@+/, "").toLowerCase();
   }
   if (proofIsRequired(selectedTask) && !proofText && !proofFile){
     showNotice("Add your written proof or upload a screenshot.", "error"); return;
@@ -2325,7 +2335,7 @@ async function submitProof(){
     const { data: submittedRow, error } = await db.from("task_submissions").insert({
       user_id: currentUser.id,
       task_id: selectedTask.id,
-      proof: JSON.stringify({ text: proofText || null, photo_url: null, photo_path: uploaded?.path || null, bucket: uploaded?.bucket || PROOF_BUCKET, submitted_from: "task.html" })
+      proof: JSON.stringify({ text: proofText || null, username: verifiedSubmissionUsername, photo_url: null, photo_path: uploaded?.path || null, bucket: uploaded?.bucket || PROOF_BUCKET, submitted_from: "task.html" })
     }).select("id,task_id,status").single();
 
     if (error){
