@@ -5,13 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#087f36">
 <script>
-  /* Prevent the unthemed page from flashing before the saved campaign theme is resolved. */
-  document.documentElement.classList.add('nt-season-pending');
-  window.setTimeout(function(){document.documentElement.classList.remove('nt-season-pending');},4500);
+  /* Never hide the task screen while the seasonal settings request is pending.
+     The campaign renderer applies the festive theme when it is ready. */
+  document.documentElement.classList.remove('nt-season-pending');
 </script>
 <style>
-  html.nt-season-pending{background:#f4f8f2!important}
-  html.nt-season-pending body{visibility:hidden!important}
+  html,body{min-height:100%;background:#f4f8f2}
+  /* Immediate festive fallback: no blank/white flash while campaign settings load. */
+  body.nt-tasker-dashboard{background:linear-gradient(145deg,#fff9ec 0%,#f1f7ed 52%,#fff3ed 100%)!important}
+  body.nt-tasker-dashboard .hero{background:linear-gradient(112deg,#073b24 0%,#08783c 58%,#941d32 100%)!important;border-bottom:3px solid #d6b45b}
+  body.nt-tasker-dashboard .stats,body.nt-tasker-dashboard .task,body.nt-tasker-dashboard .state{background:#fffefa;border-color:#dfc985}
+  body.nt-tasker-dashboard .nav{background:linear-gradient(100deg,#073b24,#075b35 65%,#8d1830);border-top:3px solid #d6b45b}
+  body.nt-tasker-dashboard .nav a{color:#f8edcf}
+  body.nt-tasker-dashboard .nav a.active{color:#ffe8a6}
 </style>
 
 <title>Tasks | NAIJA TASK</title>
@@ -1661,8 +1667,16 @@ function renderLoadError(message){
   $("retryLoadBtn").addEventListener("click", loadTasks);
 }
 
+function withTaskTimeout(promise, label, ms = 12000){
+  let timer;
+  return Promise.race([
+    Promise.resolve(promise),
+    new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label+" timed out. Check your connection and try Refresh.")),ms);})
+  ]).finally(()=>clearTimeout(timer));
+}
+
 async function getSignedInUser(){
-  const { data, error } = await db.auth.getUser();
+  const { data, error } = await withTaskTimeout(db.auth.getUser(),"Sign-in check");
   if (error){ console.warn("Could not check signed-in user:", error.message); return null; }
   return data?.user ?? null;
 }
@@ -1671,7 +1685,7 @@ async function attachSlotCounts(list){
   try{
     const ids = list.map(t => t.id).filter(v => v !== null && v !== undefined).slice(0, 300);
     if (!ids.length) return;
-    const { data, error } = await db.rpc("get_task_slot_counts", { p_task_ids: ids });
+    const { data, error } = await withTaskTimeout(db.rpc("get_task_slot_counts", { p_task_ids: ids }),"Task slot lookup",9000);
     if (error){ console.warn("Slot counts unavailable:", error.message); return; }
     const m = new Map((data || []).map(r => [String(r.task_id), r]));
     list.forEach(t => {
@@ -1693,18 +1707,22 @@ async function loadTasks(){
       window.location.replace("login.html?next=task.html");
       return;
     }
-    const {data:roleProfile,error:roleError}=await db.from("profiles").select("role").eq("id",currentUser.id).maybeSingle();
+    const {data:roleProfile,error:roleError}=await withTaskTimeout(db.from("profiles").select("role").eq("id",currentUser.id).maybeSingle(),"Account role lookup");
     if(roleError||!roleProfile)throw roleError||new Error("Your account role could not be verified.");
     const accountRole=String(roleProfile.role||"user").toLowerCase();
     if(accountRole==="task_poster"||accountRole==="poster"){window.location.replace("poster-dashboard.html");return;}
     if(accountRole==="admin"){window.location.replace("admin.html");return;}
     if(!["tasker","user"].includes(accountRole)){await db.auth.signOut();window.location.replace("login.html");return;}
     let tasks = null, rpcError = null, usedRpc = false;
-    const rpc = await db.rpc("get_available_tasks_for_tasker");
+    let rpc;
+    try { rpc = await withTaskTimeout(db.rpc("get_available_tasks_for_tasker"),"Available task list",12000); }
+    catch(timeoutError){ rpc = {data:null,error:timeoutError}; }
     if (!rpc.error && Array.isArray(rpc.data)){ tasks = rpc.data; usedRpc = true; } else rpcError = rpc.error;
 
     if (!tasks){
-      const q = await db.rpc("get_tasker_tasks");
+      let q;
+      try { q = await withTaskTimeout(db.rpc("get_tasker_tasks"),"Backup task list",12000); }
+      catch(timeoutError){ q = {data:null,error:timeoutError}; }
       if (q.error){
         console.error("Task loading error:", q.error, "RPC error:", rpcError);
         renderLoadError("Refresh and try again. If this continues, the task database permissions or the protected Tasker task-list RPC needs repair.");
@@ -1748,12 +1766,12 @@ async function loadUserSubmissions(){
   currentSubmissionTargets = new Set();
   if (!currentUser) return;
   try{
-    const { data, error } = await db.from("task_submissions").select("task_id").eq("user_id", currentUser.id).limit(1000);
+    const { data, error } = await withTaskTimeout(db.from("task_submissions").select("task_id").eq("user_id", currentUser.id).limit(1000),"Previous submission lookup",10000);
     if (error){ console.warn("Could not load previous submissions:", error.message); return; }
     (data || []).forEach(r => { if (r.task_id !== null && r.task_id !== undefined) currentSubmissionIds.add(String(r.task_id)); });
     const ids = [...currentSubmissionIds];
     if (ids.length){
-      const { data: submittedTasks, error: taskError } = await db.rpc("get_tasker_task_titles", { p_task_ids: ids });
+      const { data: submittedTasks, error: taskError } = await withTaskTimeout(db.rpc("get_tasker_task_titles", { p_task_ids: ids }),"Submitted task details",10000);
       if (taskError) throw taskError;
       (submittedTasks || []).forEach(t => {
         const key = taskTargetKey(t);
