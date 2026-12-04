@@ -1210,7 +1210,7 @@ main.container>.count #taskCount{color:#314b3b!important;font-weight:850!importa
 #overlay .nt-perform-scroll::-webkit-scrollbar{width:7px!important}
 #overlay .nt-perform-scroll::-webkit-scrollbar-track{background:#edf4ee!important;border-radius:10px!important}
 #overlay .nt-perform-scroll::-webkit-scrollbar-thumb{background:#087f36!important;border:1px solid #edf4ee!important;border-radius:10px!important}
-#usernameVerificationBanner{
+#usernameVerificationBanner.show{
   display:flex!important;align-items:center!important;gap:9px!important;
   width:100%!important;box-sizing:border-box!important;
   color:inherit!important;text-decoration:none!important;cursor:pointer!important;
@@ -1894,7 +1894,7 @@ async function applyTaskUsernameGate(task){
  try{
   let query=db.from("social_accounts").select("id,username,normalized_identifier,profile_url,verification_details").eq("user_id",currentUser.id).eq("platform",platform).eq("reverify_required",false);
   if(isWebsite)query=query.eq("verification_status","verified").not("ownership_verified_at","is",null);
-  else query=query.eq("verification_status","verified").not("ownership_verified_at","is",null);
+  else query=query.eq("verification_status","verified");
   const {data,error}=await query.order("updated_at",{ascending:false}).limit(20);
   if(error)throw error;if(selectedTask!==task)return;
   const savedAccount=(data||[])[0];
