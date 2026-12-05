@@ -65,14 +65,14 @@ input:focus,select:focus{outline:3px solid #b8e62e55;border-color:#148644}
 <optgroup label="Apps & stores"><option value="google_play">Google Play</option><option value="apple_app_store">Apple App Store</option></optgroup>
 <optgroup label="Websites"><option value="website">Website</option></optgroup>
 </select>
-<div id="socialFields"><label id="identifierLabel" for="identifier">Username / handle</label><input id="identifier" maxlength="200" placeholder="Enter your username, without @"><div><label for="accountProof">Profile picture proof (new or changed username)</label><input id="accountProof" type="file" accept="image/jpeg,image/png,image/webp" required><p class="muted">Upload one clear picture showing your profile and exact username. No repeated proof is needed for the same approved username.</p></div>
+<div id="socialFields">
+<label id="identifierLabel" for="identifier">Username / handle</label><input id="identifier" maxlength="200" placeholder="Enter your username, without @" autocomplete="off">
+<div id="profileLinkWrap" class="hidden"><label for="profileLink">Profile link</label><input id="profileLink" type="url" maxlength="500" placeholder="Paste your full profile link, starting with https://"></div>
+<div id="gmailWrap" class="hidden"><label for="gmailAddress">Gmail address</label><input id="gmailAddress" type="email" maxlength="254" placeholder="yourname@gmail.com" autocomplete="email"></div>
+<label for="accountProof" id="proofLabel">Profile picture proof</label><input id="accountProof" type="file" accept="image/jpeg,image/png,image/webp" required><p class="muted" id="proofHelp">Upload one clear picture showing the exact username.</p>
 </div>
-<div id="websiteFields" class="hidden">
-<label for="websiteUrl">Website URL</label><input id="websiteUrl" type="url" maxlength="500" placeholder="https://example.com">
-<label for="websiteMethod">Verification method</label><select id="websiteMethod"><option value="email_otp">Gmail</option></select>
-<label for="websiteEmail">Gmail address</label><input id="websiteEmail" type="email" maxlength="254" placeholder="yourname@gmail.com" autocomplete="email">
-<p class="muted">Verification method: Gmail. We will send a one-time code to this Gmail address. The code confirms your email address once. Your verified Gmail is reused for future website URLs; each new website still receives its own ownership review.</p></div>
-<p class="muted" id="methodHint">Choose a social platform, enter your username and upload a profile picture showing it. Matching usernames are approved automatically.</p>
+<div id="websiteFields" class="hidden"><label for="websiteUrl">Website URL</label><input id="websiteUrl" type="url" maxlength="500" placeholder="https://example.com"></div>
+<p class="muted" id="methodHint">Choose a platform, enter the requested account detail and upload a clear screenshot or profile picture.</p>
 <button class="btn primary full" id="addBtn">Submit for verification</button>
 </section>
 <section class="card hidden" id="challengeCard">
@@ -102,21 +102,20 @@ async function call(action,payload={}){const s=await session();if(!s)return null
 function profileCodeLocation(platform){const locations={tiktok:"TikTok: add the code to your public bio. TikTok Lite is supported too; the check reads the public profile, not the app.",instagram:"Instagram: add the code to your public bio.",facebook:"Facebook: add the code to your public Intro or About section.",youtube:"YouTube: add the code to your channel description (not a video comment).",x:"X: add the code to your public bio.",threads:"Threads: add the code to your public bio.",linkedin:"LinkedIn: add the code to your About section.",snapchat:"Snapchat: add the code to the public profile description, if visible.",telegram:"Telegram: add the code to your public bio.",whatsapp:"WhatsApp: add the code to your About section if it is visible to the public."};return locations[platform]||"Add the code to a public profile bio/about/description field that NAIJA TASK can view. If the platform has no public field, follow the instructions shown for your account.";}
 function platformChanged(){
  const platform=$("platform").value;
- activeChallenge=null;
- $("challengeCard").classList.add("hidden");
- $("challengeResult").className="challenge-result";
- $("challengeResult").textContent="";
- const web=platform==="website";
- $("socialFields").classList.toggle("hidden",web);
- $("websiteFields").classList.toggle("hidden",!web);
- $("methodHint").textContent=web
-  ?"Enter your secure website URL and Gmail address. Website ownership still needs its separate check."
-  :"Enter your exact username and upload one profile picture showing it. A matching username is approved automatically; a changed username requires a new submission.";
- $("addBtn").textContent=web?"Create website verification request":"Submit for verification";
- $("verificationInfoTitle").textContent=web?"Website verification":"One-time social account verification";
- $("verificationInfoText").textContent=web
-  ?"Website ownership is checked separately. Confirm the Gmail address and complete the website ownership steps shown."
-   :"One clear profile picture is checked automatically for each new or changed username. Matching proof is approved immediately; unchanged usernames stay verified.";
+ activeChallenge=null;$("challengeCard").classList.add("hidden");
+ $("challengeResult").className="challenge-result";$("challengeResult").textContent="";
+ const gmailPlatforms=new Set(["apple_music","apple_app_store","google_play","website"]);
+ const linkPlatforms=new Set(["audiomack","boomplay","facebook","linkedin","quora","spotify","telegram"]);
+ const isWebsite=platform==="website",needsGmail=gmailPlatforms.has(platform),needsLink=linkPlatforms.has(platform);
+ $("socialFields").classList.remove("hidden");$("websiteFields").classList.toggle("hidden",!isWebsite);
+ $("identifier").classList.toggle("hidden",needsGmail||needsLink);$("identifierLabel").classList.toggle("hidden",needsGmail||needsLink);
+ $("gmailWrap").classList.toggle("hidden",!needsGmail);$("profileLinkWrap").classList.toggle("hidden",!needsLink);
+ $("proofLabel").textContent=needsGmail?"Screenshot proof showing the Gmail address":needsLink?"Profile screenshot showing the account":"Profile picture proof showing the username";
+ $("proofHelp").textContent=needsGmail?"Upload a clear screenshot that visibly shows the same Gmail address you entered. No OTP or email code is sent.":needsLink?"Upload a clear screenshot of the profile that matches the profile link.":"Upload one clear picture showing the exact username.";
+ $("methodHint").textContent=needsGmail?"Enter your Gmail address naturally and upload a screenshot showing that same address. No OTP, code or email link is required.":needsLink?"Paste the full profile link and upload a screenshot showing the matching profile.":isWebsite?"Enter your website URL and Gmail address, then upload a screenshot showing the Gmail address.":"Enter your exact username without @ and upload one clear profile picture showing it.";
+ $("addBtn").textContent="Submit for verification";
+ $("verificationInfoTitle").textContent=needsGmail?"Gmail and screenshot verification":needsLink?"Profile link and screenshot verification":"One-time account verification";
+ $("verificationInfoText").textContent=needsGmail?"Your Gmail address and screenshot are submitted for admin review. Entering an address alone does not prove ownership.":needsLink?"Your profile link and screenshot are submitted together for admin review.":"One clear profile picture is checked for each new or changed username. Unchanged approved usernames stay verified.";
 }
 
 async function loadAccounts(){
@@ -177,54 +176,34 @@ function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&l
 async function addAccount(){
  const btn=$("addBtn"),platform=$("platform").value;
  if(!platform){notice("Choose the platform you use for this task.","error");return;}
- const isWebsite=platform==="website",username=$("identifier").value.trim().replace(/^@+/,"");
- const profileUrl=isWebsite?$("websiteUrl").value.trim():"";
- if(isWebsite&&!profileUrl){notice("Enter the website URL.","error");return;}
- if(!isWebsite&&(!username||username.length<2)){notice("Enter your social media username first.","error");$("identifier").focus();return;}
- const proofFile=!isWebsite?$("accountProof")?.files?.[0]:null;
- if(!isWebsite&&!proofFile){notice("Upload one clear profile picture showing the exact username before submitting.","error");$("accountProof").focus();return;}
- if(!isWebsite&&(!["image/jpeg","image/png","image/webp"].includes(proofFile.type)||proofFile.size<=0||proofFile.size>5*1024*1024)){notice("Choose a JPG, PNG or WebP profile picture under 5 MB.","error");$("accountProof").focus();return;}
- btn.disabled=true;btn.textContent=isWebsite?"Creating…":"Checking picture…";
+ const gmailPlatforms=new Set(["apple_music","apple_app_store","google_play","website"]);
+ const linkPlatforms=new Set(["audiomack","boomplay","facebook","linkedin","quora","spotify","telegram"]);
+ const isWebsite=platform==="website",needsGmail=gmailPlatforms.has(platform),needsLink=linkPlatforms.has(platform);
+ const gmail=needsGmail?$("gmailAddress").value.trim().toLowerCase():"";
+ const websiteUrl=isWebsite?$("websiteUrl").value.trim():"";
+ const profileUrl=needsLink?$("profileLink").value.trim():isWebsite?websiteUrl:"";
+ let identifier=needsGmail?gmail:$("identifier").value.trim().replace(/^@+/,"");
+ if(needsGmail&&!/^[^\s@]+@gmail\.com$/i.test(gmail)){notice("Enter a valid Gmail address ending in @gmail.com.","error");$("gmailAddress").focus();return;}
+ if(isWebsite){try{const u=new URL(websiteUrl);if(u.protocol!=="https:")throw new Error();}catch{notice("Enter a valid website URL beginning with https://.","error");$("websiteUrl").focus();return;}}
+ if(needsLink){try{const u=new URL(profileUrl);if(u.protocol!=="https:")throw new Error();const parts=u.pathname.split("/").filter(Boolean);identifier=(parts.pop()||"").replace(/^@+/,"");if(!identifier||identifier.length<2)throw new Error();}catch{notice("Paste a valid secure profile link that includes the profile username.","error");$("profileLink").focus();return;}}
+ if(!needsGmail&&!needsLink&&(!identifier||identifier.length<2)){notice("Enter the account username first.","error");$("identifier").focus();return;}
+ const proofFile=$("accountProof")?.files?.[0];
+ if(!proofFile){notice("Upload the required screenshot or profile picture before submitting.","error");$("accountProof").focus();return;}
+ if(!["image/jpeg","image/png","image/webp"].includes(proofFile.type)||proofFile.size<=0||proofFile.size>5*1024*1024){notice("Choose a JPG, PNG or WebP picture under 5 MB.","error");$("accountProof").focus();return;}
+ btn.disabled=true;btn.textContent="Uploading proof…";
  try{
-  if(isWebsite){
-   const gmail=$("websiteEmail").value.trim();
-   if(!/^[^\s@]+@gmail\.com$/i.test(gmail)){notice("Enter a valid Gmail address ending in @gmail.com.","error");return;}
-   const data=await call("create",{platform,identifier:profileUrl,profile_url:profileUrl,website_email:gmail,verification_method:$("websiteMethod").value});
-   activeChallenge=data;$("challengeCard").classList.remove("hidden");$("challengeToken").textContent=data.method==="email_otp"?"":data.challenge_token;
-   addOpenSocialLink(platform,profileUrl,profileUrl);$("challengeTitle").textContent="Website verification";
-   if(data.method==="email_otp"&&data.gmail_already_verified){
-    $("challengeHelp").textContent="Your Gmail address has already been confirmed. This website is awaiting its separate ownership review.";
-    $("challengeTarget").textContent="Website: "+profileUrl;
-    $("emailOtpFields").classList.add("hidden");$("verifyEmailBtn").classList.add("hidden");$("verifyBtn").classList.add("hidden");$("reviewBtn").classList.add("hidden");$("copyBtn").classList.add("hidden");
-   }else if(data.method==="email_otp"){
-    $("challengeHelp").textContent="We sent a 6-digit code to "+gmail+". Enter it below to confirm this Gmail address.";
-    $("challengeTarget").textContent="Website: "+profileUrl;
-    $("emailOtpFields").classList.remove("hidden");$("verifyEmailBtn").classList.remove("hidden");$("verifyBtn").classList.add("hidden");$("reviewBtn").classList.add("hidden");$("copyBtn").classList.add("hidden");
-   }else{
-    $("challengeHelp").textContent="Your website details have been submitted for the separate ownership check.";
-    $("challengeTarget").textContent="Website: "+profileUrl;
-    $("reviewBtn").classList.remove("hidden");$("verifyBtn").classList.add("hidden");$("copyBtn").classList.add("hidden");
-   }
-   notice("Website verification request created. Follow the steps shown below.","success");
-  }else{
-   let proof_path=null;
-   if(proofFile){
-    const s=await session();if(!s)return;
-    const ext=proofFile.type==="image/png"?"png":proofFile.type==="image/webp"?"webp":"jpg";
-    const suffix=crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2);
-    proof_path=s.user.id+"/social-account-verification/"+platform+"/"+suffix+"."+ext;
-    const {error:uploadError}=await sb.storage.from("task-proofs").upload(proof_path,proofFile,{cacheControl:"3600",upsert:false,contentType:proofFile.type});
-    if(uploadError)throw new Error("Could not upload your profile picture proof: "+uploadError.message);
-   }
-   const data=await call("register_username",{platform,identifier:username,proof_path});
-   activeChallenge=null;$("challengeCard").classList.add("hidden");$("identifier").value="";if($("accountProof"))$("accountProof").value="";
-   notice(data.message||"Your profile picture matched the username. Your account is approved and ready for eligible tasks.","success");
-  }
-  await loadAccounts();
- }catch(e){
-  notice(e.message,"error");
-  if(e.code==="ACCOUNT_CLAIM_REVIEW_REQUIRED")showClaimHelp(platform,isWebsite?profileUrl:username);else if(e.code==="OWNERSHIP_REVIEW_REQUIRED")notice("This username needs an additional security review before it can be used. Contact support if you believe this is an error.","error");
- }finally{btn.disabled=false;btn.textContent=isWebsite?"Create website verification request":"Submit & verify account";}
+  const s=await session();if(!s)return;
+  const ext=proofFile.type==="image/png"?"png":proofFile.type==="image/webp"?"webp":"jpg";
+  const suffix=crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2);
+  const proof_path=s.user.id+"/social-account-verification/"+platform+"/"+suffix+"."+ext;
+  const {error:uploadError}=await sb.storage.from("task-proofs").upload(proof_path,proofFile,{cacheControl:"3600",upsert:false,contentType:proofFile.type});
+  if(uploadError)throw new Error("Could not upload your screenshot proof: "+uploadError.message);
+  const proof_type=needsGmail?"gmail":needsLink?"profile_link":isWebsite?"website":"username";
+  const data=await call("register_username",{platform,identifier,proof_path,proof_type,profile_url:profileUrl||null,website_email:isWebsite?gmail:null});
+  $("challengeCard").classList.add("hidden");$("identifier").value="";$("profileLink").value="";$("gmailAddress").value="";$("websiteUrl").value="";$("accountProof").value="";
+  notice(data.message||"Your account proof has been submitted.","success");await loadAccounts();
+ }catch(e){notice(e.message,"error");if(e.code==="ACCOUNT_CLAIM_REVIEW_REQUIRED")showClaimHelp(platform,identifier);else if(e.code==="OWNERSHIP_REVIEW_REQUIRED")notice("This account needs an additional security review before it can be used.","error");}
+ finally{btn.disabled=false;btn.textContent="Submit for verification";}
 }
 function challengeResult(message,type="info",support=false){const box=$("challengeResult");box.className="challenge-result show "+type;box.textContent=message;if(support){const account=activeChallenge&&activeChallenge.account||{};const platform=String(account.platform||"social account");const username=String(account.username||"the account");const body="Hello NAIJA TASK Support,\n\nI need help with a pending account ownership recovery.\nPlatform: "+platform+"\nUsername: "+username+"\n\nPlease review the pending claim. I understand it must remain unverified until ownership is independently confirmed.";const link=document.createElement("a");link.href="mailto:naijataskofficia@gmail.com?subject="+encodeURIComponent("NAIJA TASK account ownership recovery")+"&body="+encodeURIComponent(body);link.textContent="Contact ownership support";box.appendChild(document.createElement("br"));box.appendChild(link);}}
 async function verifyDns(){const btn=$("verifyBtn");if(!activeChallenge||!activeChallenge.account?.id){challengeResult("Your verification request is not loaded. Refresh this page and continue the account check.","error");return;}const oldText=btn.textContent;btn.disabled=true;btn.textContent="Checking…";const platform=activeChallenge.account.platform||$("platform").value;challengeResult("Checking your account details. Your account remains unverified unless ownership is confirmed.","info");try{const action=activeChallenge.method==="dns_txt"?"verify_dns":"verify_bio";const r=await call(action,{account_id:activeChallenge.account.id,challenge_token:activeChallenge.challenge_token});if(!r){challengeResult("We could not read the verification response. Please sign in again and retry.","error",!!activeChallenge.claim_existing);return;}if(r.verified){challengeResult(r.message||"Ownership confirmed successfully.","success");notice(r.message||"Account ownership confirmed.","success");activeChallenge=null;await loadAccounts();}else{const msg=r.error||"Your account could not be confirmed yet. Your verification request remains pending.";const manual=!!activeChallenge.claim_existing||!!r.manual_review_available;challengeResult(msg+" Check that the exact code is visible in the public profile for "+(activeChallenge.account.username||"this account")+". "+profileCodeLocation(platform)+(manual?" Continue with the verification request below.":""),"error",manual);if(manual)$("reviewBtn").classList.remove("hidden");}}catch(e){challengeResult(e.message||"The ownership check could not be completed. Your account remains pending.","error",!!activeChallenge?.claim_existing);notice(e.message||"The ownership check could not be completed.","error");}finally{btn.disabled=false;btn.textContent=oldText;}}
