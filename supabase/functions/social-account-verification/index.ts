@@ -18,7 +18,12 @@ async function readProfileProofUsername(admin:any,proofPath:string,mime:string,f
  form.append("isOverlayRequired","false");
  form.append("OCREngine","2");
  form.append("file",new Blob([await blob.arrayBuffer()],{type:mime}),fileName);
- const response=await fetch("https://api.ocr.space/parse/image",{method:"POST",headers:{"apikey":apiKey},body:form});
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),8000);
+ let response:Response;
+ try{response=await fetch("https://api.ocr.space/parse/image",{method:"POST",headers:{"apikey":apiKey},body:form,signal:controller.signal});}
+ catch(e){if(e instanceof Error&&e.name==="AbortError")throw new Error("The proof reader took too long. Please try again.");throw new Error("The username reader is temporarily unavailable. Please try again.");}
+ finally{clearTimeout(timeout);}
  if(!response.ok)throw new Error("The username reader is temporarily unavailable. Please try again.");
  const result:any=await response.json();
  if(result.IsErroredOnProcessing||!Array.isArray(result.ParsedResults)||!result.ParsedResults.length)throw new Error("The username could not be read clearly. Upload a clearer profile picture.");
@@ -34,7 +39,7 @@ async function inspectPublicProfile(platform:string,username:string,profileUrl:s
  if(!profileUrl)return {status:"not_supported",checked_at:new Date().toISOString(),reason:"No public profile URL is available for this platform."};
  const checked_at=new Date().toISOString();
  const controller=new AbortController();
- const timeout=setTimeout(()=>controller.abort(),9000);
+ const timeout=setTimeout(()=>controller.abort(),4000);
  try{
   const response=await fetch(profileUrl,{method:"GET",redirect:"follow",signal:controller.signal,headers:{"User-Agent":"Mozilla/5.0 (compatible; NAIJATASKAccountCheck/1.0)","Accept":"text/html,application/xhtml+xml"}});
   const status=response.status;
