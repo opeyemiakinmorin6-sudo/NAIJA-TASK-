@@ -6850,7 +6850,13 @@ function openTaskModal(taskId = null) {
 
   const savedRequirements = Array.isArray(currentTask?.requirements) ? currentTask.requirements : [];
   const savedPlatform = String(currentTask?.task_platform || savedRequirements.find(v => /^Platform: /.test(String(v)))?.replace(/^Platform: /, "") || "");
-  const savedService = String(currentTask?.task_service_key || "");
+  const savedAction = String(savedRequirements.find(v => /^Task action: /.test(String(v))) || "").replace(/^Task action: /, "").trim();
+  const savedService = String(
+    currentTask?.service_key ||
+    currentTask?.task_service_key ||
+    NT_SOCIAL_PRICE_ITEMS.find(([key, label]) => label.trim().toLowerCase() === savedAction.toLowerCase())?.[0] ||
+    ""
+  );
   syncAdminTaskPlatformFields(savedPlatform, savedService);
   const taskTypeControl = $("taskType");
   if (taskTypeControl && !taskTypeControl.dataset.ntPlatformBound) {
@@ -7098,6 +7104,7 @@ async function saveTask() {
       max_completions: slots,
       max_completions_per_user: 1,
       task_type: taskType,
+      service_key: taskType === "social" ? selectedServiceKey : null,
       task_link: taskLink || null,
       copy_text: copyText || null,
       requirements,
@@ -7117,7 +7124,12 @@ async function saveTask() {
       result = await supabaseClient
         .from("tasks")
         .update(payload)
-        .eq("id", id);
+        .eq("id", id)
+        .select("id")
+        .maybeSingle();
+      if (!result.error && !result.data) {
+        throw new Error("No task was updated. The task may have changed or your Admin permission was not applied.");
+      }
 
     } else {
 
