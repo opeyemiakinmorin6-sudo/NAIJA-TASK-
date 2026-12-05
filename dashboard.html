@@ -1924,12 +1924,13 @@ function renderMembershipOffers(){
 
 /* New-account consistency: retry the first authenticated profile read while the
    new session/RLS context settles, instead of showing a false missing-profile state. */
-async function readOwnProfileWithRetry(columns, attempts = 8){
+async function readOwnProfileWithRetry(columns, attempts = 3){
   let lastError = null;
   for(let attempt = 0; attempt < attempts; attempt++){
     try{
       const result = await withTimeout(
-        supabaseClient.from("profiles").select(columns).eq("id", currentUser.id).maybeSingle()
+        supabaseClient.from("profiles").select(columns).eq("id", currentUser.id).maybeSingle(),
+        7000
       );
       if(result.data && !result.error) return result;
       if(result.error){
@@ -1939,7 +1940,7 @@ async function readOwnProfileWithRetry(columns, attempts = 8){
     }catch(error){
       lastError = error;
     }
-    if(attempt < attempts - 1) await new Promise(resolve => setTimeout(resolve, 250 + attempt * 250));
+    if(attempt < attempts - 1) await new Promise(resolve => setTimeout(resolve, 350 + attempt * 350));
   }
   return {data:null,error:lastError};
 }
@@ -2446,13 +2447,15 @@ async function startDashboard(){
   hideMembershipOffers();
   setText("userName", "Member");
   setText("walletBalance", "₦—");
+  setText("accountStatus", "Loading your account…");
 
   try {
-    const { data, error } = await withTimeout(supabaseClient.auth.getSession());
+    const { data, error } = await withTimeout(supabaseClient.auth.getSession(), 7000);
     if (error) throw error;
     if (!data?.session?.user){ window.location.replace("login.html"); return; }
 
     currentUser = data.session.user;
+    setText("accountStatus", "Verifying account…");
     startNotificationUpdates();
     const roleResult = await readOwnProfileWithRetry("role");
     const roleProfile = roleResult.data;
