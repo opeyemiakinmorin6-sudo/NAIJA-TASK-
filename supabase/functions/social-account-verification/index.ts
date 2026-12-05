@@ -2,8 +2,8 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS"};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json"}});
-const socialPlatforms=new Set(["instagram","tiktok","youtube","facebook","x","telegram","whatsapp","threads","linkedin","spotify","audiomack","boomplay","apple_music","youtube_music","google_play","apple_app_store","snapchat","quora","pinterest","twitch","google","other"]);
-const accountTypes:Record<string,string>={instagram:"social",tiktok:"social",youtube:"video",facebook:"social",x:"social",telegram:"messaging",whatsapp:"messaging",threads:"social",linkedin:"social",spotify:"music",audiomack:"music",boomplay:"music",apple_music:"music",youtube_music:"music",google_play:"app_store",apple_app_store:"app_store",snapchat:"social",quora:"social",pinterest:"social",twitch:"video",google:"other",other:"other"};
+const socialPlatforms=new Set(["website","instagram","tiktok","youtube","facebook","x","telegram","whatsapp","threads","linkedin","spotify","audiomack","boomplay","apple_music","youtube_music","google_play","apple_app_store","snapchat","quora","pinterest","twitch","google","other"]);
+const accountTypes:Record<string,string>={website:"website",instagram:"social",tiktok:"social",youtube:"video",facebook:"social",x:"social",telegram:"messaging",whatsapp:"messaging",threads:"social",linkedin:"social",spotify:"music",audiomack:"music",boomplay:"music",apple_music:"music",youtube_music:"music",google_play:"app_store",apple_app_store:"app_store",snapchat:"social",quora:"social",pinterest:"social",twitch:"video",google:"other",other:"other"};
 const clean=(v:string)=>v.trim().replace(/^@+/,"").toLowerCase().replace(/\s+/g,"");
 async function sha256(v:string){const d=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v));return [...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,"0")).join("");}
 function profileUrlFor(platform:string,username:string){const u=encodeURIComponent(username);const routes:Record<string,string>={instagram:"https://www.instagram.com/"+u+"/",tiktok:"https://www.tiktok.com/@"+u,x:"https://x.com/"+u,threads:"https://www.threads.net/@"+u,youtube:"https://www.youtube.com/@"+u,facebook:"https://www.facebook.com/"+u,linkedin:"https://www.linkedin.com/in/"+u+"/",snapchat:"https://www.snapchat.com/add/"+u,telegram:"https://t.me/"+u,quora:"https://www.quora.com/profile/"+u,pinterest:"https://www.pinterest.com/"+u+"/",twitch:"https://www.twitch.tv/"+u};return routes[platform]||null;}
@@ -24,8 +24,9 @@ async function readProfileProofUsername(admin:any,proofPath:string,mime:string,f
  if(result.IsErroredOnProcessing||!Array.isArray(result.ParsedResults)||!result.ParsedResults.length)throw new Error("The username could not be read clearly. Upload a clearer profile picture.");
  const extracted=result.ParsedResults.map((x:any)=>String(x.ParsedText||"")).join("\n");
  const wanted=clean(username);
+ const normalizedText=extracted.toLowerCase().replace(/\s+/g,"");
  const tokens=extracted.toLowerCase().match(/@?[a-z0-9][a-z0-9._-]{0,119}/g)||[];
- const matched=tokens.some((token:string)=>token.replace(/^@/,"")===wanted);
+ const matched=wanted.includes("@")?normalizedText.includes(wanted):tokens.some((token:string)=>token.replace(/^@/,"")===wanted);
  return {matched,extracted:extracted.slice(0,2000),provider:"ocr.space",checked_at:new Date().toISOString()};
 }
 
@@ -129,10 +130,19 @@ Deno.serve(async(req:Request)=>{
    const platform=String(b.platform||"").toLowerCase();
    if(!socialPlatforms.has(platform))return json({error:"Choose a supported social or app platform."},400);
    const entered=String(b.identifier||"").trim().replace(/^@+/,"");
-   if(entered.length<2||entered.length>120||/\s/.test(entered))return json({error:"Enter a valid username or account handle without spaces."},400);
-   const normalized=entered.toLowerCase();
-   const publicProfileUrl=profileUrlFor(platform,entered);
-   const initialProfileCheck=await inspectPublicProfile(platform,entered,publicProfileUrl);
+   const proofType=String(b.proof_type||"username");
+   const websiteUrl=String(b.profile_url||"").trim();
+   const gmail=String(b.website_email||(proofType==="gmail"?entered:"")).trim().toLowerCase();
+   const isGmailProof=proofType==="gmail"||proofType==="website"||platform==="website"||platform==="apple_music"||platform==="apple_app_store"||platform==="google_play";
+   if(isGmailProof&&!/^[a-z0-9._%+-]+@gmail\.com$/i.test(gmail))return json({error:"Enter a valid Gmail address ending in @gmail.com."},400);
+   if(!isGmailProof&&(entered.length<2||entered.length>120||/\s/.test(entered)))return json({error:"Enter a valid username or account handle without spaces."},400);
+   const domain=platform==="website"?domainOf(websiteUrl):null;
+   if(platform==="website"&&!domain)return json({error:"Enter a valid secure HTTPS website URL."},400);
+   if((proofType==="profile_link"||platform==="website")){try{const u=new URL(websiteUrl);if(u.protocol!=="https:"||u.username||u.password)throw new Error();}catch{return json({error:"Enter a valid secure HTTPS profile or website link."},400);}}
+   const normalized=platform==="website"?"website:"+domain:entered.toLowerCase();
+   const username=platform==="website"?domain:entered;
+   const publicProfileUrl=platform==="website"?websiteUrl:(websiteUrl||profileUrlFor(platform,entered));
+   const initialProfileCheck=isGmailProof?{status:"not_applicable",checked_at:new Date().toISOString(),reason:"Gmail screenshot submitted for manual review."}:await inspectPublicProfile(platform,entered,publicProfileUrl);
    if(initialProfileCheck.status==="private"||initialProfileCheck.status==="unavailable")return json({error:initialProfileCheck.status==="private"?"This account is private. Change it to public before registering it on NAIJA TASK.":"This profile is unavailable or deleted. Check the username and try again.",code:initialProfileCheck.status==="private"?"ACCOUNT_PRIVATE":"ACCOUNT_UNAVAILABLE",profile_check:initialProfileCheck},422);
    const {data:rows,error:rowsError}=await admin.from("social_accounts").select("id,user_id,platform,username,normalized_identifier,verification_status,reverify_required,verification_details").eq("platform",platform);
    if(rowsError)throw rowsError;
@@ -148,16 +158,17 @@ Deno.serve(async(req:Request)=>{
    const proof=(files||[]).find((f:any)=>f.name===fileName),mime=String(proof?.metadata?.mimetype||"").toLowerCase(),size=Number(proof?.metadata?.size||0);
    if(!proof||!mime.startsWith("image/")||size<=0||size>5*1024*1024)return json({error:"The uploaded profile picture could not be confirmed. Upload a JPG, PNG or WebP picture under 5 MB again."},400);
    let ocrResult:any;
-   try{ocrResult=await readProfileProofUsername(admin,proofPath,mime,fileName,entered);}
+   try{ocrResult=await readProfileProofUsername(admin,proofPath,mime,fileName,isGmailProof?gmail:entered);}
    catch(e){console.error("social proof OCR",e);return json({error:e instanceof Error?e.message:"The username could not be read. Upload a clearer profile picture."},422);}
-   if(!ocrResult.matched)return json({error:"The username reader could not find the exact submitted username in this picture. Upload a clear profile screenshot where the username is visible.",code:"USERNAME_IMAGE_MISMATCH",ocr_checked:true},422);
+   if(!ocrResult.matched)return json({error:isGmailProof?"The screenshot reader could not find the exact Gmail address you entered. Upload a clearer screenshot showing that address.":"The username reader could not find the exact submitted username in this picture. Upload a clear profile screenshot where the username is visible.",code:"USERNAME_IMAGE_MISMATCH",ocr_checked:true},422);
+   const manualReview=isGmailProof||proofType==="profile_link";
    if(existing&&existing.user_id===uid){
     const now=new Date().toISOString();
-    const details={...(existing.verification_details||{}),task_proof_registration:false,social_ownership_proof:true,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,ownership_confirmed:true,review_method:"profile_picture_username_match_auto",profile_picture_auto_approved:true,profile_picture_approved_at:now,ocr_username_match:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,public_profile_checked_at:initialProfileCheck.checked_at};
-    const {error}=await admin.from("social_accounts").update({verification_status:"verified",verification_method:"manual",verified_at:now,ownership_verified_at:now,last_checked_at:now,reverify_required:false,verification_details:details,updated_at:now}).eq("id",existing.id).eq("user_id",uid);
+    const details={...(existing.verification_details||{}),task_proof_registration:false,social_ownership_proof:true,proof_type:proofType,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,submitted_gmail:isGmailProof?gmail:null,website_url:platform==="website"?websiteUrl:null,submitted_profile_url:websiteUrl||null,ownership_confirmed:!manualReview,review_method:manualReview?"screenshot_manual_review":"profile_picture_username_match_auto",profile_picture_auto_approved:!manualReview,profile_picture_approved_at:manualReview?null:now,ocr_username_match:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,public_profile_checked_at:initialProfileCheck.checked_at};
+    const {error}=await admin.from("social_accounts").update({username,profile_url:publicProfileUrl||null,website_domain:domain,verification_status:manualReview?"pending":"verified",verification_method:"manual",verified_at:manualReview?null:now,ownership_verified_at:manualReview?null:now,last_checked_at:now,reverify_required:false,verification_details:details,updated_at:now}).eq("id",existing.id).eq("user_id",uid);
     if(error)throw error;
-    await admin.from("social_account_events").insert({user_id:uid,social_account_id:existing.id,platform,event_type:"profile_picture_auto_approved",old_identifier:normalized,new_identifier:normalized,details:{proof_path:proofPath,ocr_username_match:true,approved_at:now}});
-    return json({submitted:true,verified:true,approved:true,message:"Your profile picture shows the exact username. Your account is approved and ready for eligible tasks."});
+    await admin.from("social_account_events").insert({user_id:uid,social_account_id:existing.id,platform,event_type:manualReview?"screenshot_submitted_for_review":"profile_picture_auto_approved",old_identifier:normalized,new_identifier:normalized,details:{proof_path:proofPath,ocr_username_match:true,approved_at:manualReview?null:now,proof_type:proofType}});
+    return json({submitted:true,verified:!manualReview,approved:!manualReview,pending:manualReview,message:manualReview?"Your screenshot matched the Gmail address or profile link. It has been submitted for admin review; it is not approved yet.":"Your profile picture shows the exact username. Your account is approved and ready for eligible tasks."});
    }
    const oldRows=(rows||[]).filter((r:any)=>r.user_id===uid),now=new Date().toISOString();
    for(const row of oldRows){
@@ -166,11 +177,12 @@ Deno.serve(async(req:Request)=>{
      await admin.from("social_account_events").insert({user_id:uid,social_account_id:row.id,platform,event_type:"account_changed",old_identifier:row.normalized_identifier||row.username,new_identifier:normalized,details:{reason:"Username changed; previous record retained and new username requires fresh one-time proof."}});
     }
    }
-   const profileUrl=publicProfileUrl;
-   const {data:account,error:createError}=await admin.from("social_accounts").insert({user_id:uid,platform,platform_user_id:normalized,username:entered,normalized_identifier:normalized,profile_url:profileUrl,website_domain:null,account_type:accountTypes[platform]||"other",verification_method:"manual",verification_status:"verified",verified_at:now,ownership_verified_at:now,last_checked_at:now,reverify_required:false,verification_details:{task_proof_registration:false,social_ownership_proof:true,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,ownership_confirmed:true,review_method:"profile_picture_username_match_auto",profile_picture_auto_approved:true,profile_picture_approved_at:now,ocr_username_match:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,public_profile_checked_at:initialProfileCheck.checked_at}}).select("id,platform,username,profile_url,verification_status,verification_method,reverify_required,created_at,updated_at,normalized_identifier,verification_details").single();
+   const profileUrl=publicProfileUrl,now=new Date().toISOString();
+   const details={task_proof_registration:false,social_ownership_proof:true,proof_type:proofType,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,submitted_gmail:isGmailProof?gmail:null,website_url:platform==="website"?websiteUrl:null,submitted_profile_url:websiteUrl||null,ownership_confirmed:!manualReview,review_method:manualReview?"screenshot_manual_review":"profile_picture_username_match_auto",profile_picture_auto_approved:!manualReview,profile_picture_approved_at:manualReview?null:now,ocr_username_match:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,public_profile_checked_at:initialProfileCheck.checked_at};
+   const {data:account,error:createError}=await admin.from("social_accounts").insert({user_id:uid,platform,platform_user_id:normalized,username,normalized_identifier:normalized,profile_url:profileUrl||null,website_domain:domain,account_type:accountTypes[platform]||"other",verification_method:"manual",verification_status:manualReview?"pending":"verified",verified_at:manualReview?null:now,ownership_verified_at:manualReview?null:now,last_checked_at:now,reverify_required:false,verification_details:details}).select("id,platform,username,profile_url,verification_status,verification_method,reverify_required,created_at,updated_at,normalized_identifier,verification_details").single();
    if(createError)throw createError;
    await admin.from("social_account_events").insert({user_id:uid,social_account_id:account.id,platform,event_type:"profile_picture_auto_approved",new_identifier:normalized,details:{proof_path:proofPath,ocr_username_match:true,approved_at:now}});
-   return json({account,submitted:true,verified:true,approved:true,message:"Your profile picture shows the exact username. Your account is approved and ready for eligible tasks."});
+   return json({account,submitted:true,verified:!manualReview,approved:!manualReview,pending:manualReview,message:manualReview?"Your screenshot matched the Gmail address or profile link. It has been submitted for admin review; it is not approved yet.":"Your profile picture shows the exact username. Your account is approved and ready for eligible tasks."});
   }
   if(action==="recheck_profile_proof"){
    const accountId=String(b.account_id||"");
