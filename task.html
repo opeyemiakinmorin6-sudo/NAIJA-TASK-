@@ -1942,32 +1942,16 @@ function attachCommentHelper(){
 }
 
 async function renderSavedUsernameSuggestions(task){
-  const list=$("savedUsernameSuggestions");
-  if(!list)return;
-  list.innerHTML="";
-  if(!currentUser||!task||String(task.task_kind||"").startsWith("business_")||String(task.task_type||"").startsWith("business_"))return;
-  const platformKey=getTaskPlatformKey(task);
-  try{
-    const {data,error}=await db.from("social_accounts")
-      .select("username,normalized_identifier")
-      .eq("user_id",currentUser.id)
-      .eq("platform",platformKey)
-      .in("verification_status",["pending","verified"])
-      .eq("reverify_required",false)
-      .order("updated_at",{ascending:false})
-      .limit(20);
-    if(error)throw error;
-    const seen=new Set();
-    const options=[];
-    for(const row of data||[]){
-      const value=String(row.username||row.normalized_identifier||"").trim();
-      const key=value.toLowerCase().replace(/^@+/,"");
-      if(value&&!seen.has(key)){seen.add(key);options.push(value);}
-    }
-    list.innerHTML=options.map(value=>'<option value="'+escapeHtml(value)+'"></option>').join("");
-  }catch(error){
-    console.warn("Verified username suggestions could not be loaded:",error?.message||error);
-  }
+ const select=$("verifiedUsernameSelect");if(!select||!currentUser||!task)return {approved:[],pending:[]};
+ const platformKey=getRequiredSocialAccountPlatform(task);if(!platformKey)return {approved:[],pending:[]};
+ const {data,error}=await db.from("social_accounts").select("id,username,normalized_identifier,profile_url,verification_status,reverify_required,ownership_verified_at").eq("user_id",currentUser.id).eq("platform",platformKey).in("verification_status",["pending","verified"]).eq("reverify_required",false).order("created_at",{ascending:true}).limit(50);
+ if(error)throw error;
+ const approved=[],pending=[],seen=new Set(),isWebsite=platformKey==="website";
+ for(const row of data||[]){if(isWebsite&&!row.ownership_verified_at)continue;const raw=String(isWebsite?(row.profile_url||""):(row.normalized_identifier||row.username||"")).trim();const value=isWebsite?raw.replace(/\/+$/,""):raw.replace(/^@+/,"");const key=value.toLowerCase().replace(/^@+/,"");if(!value||seen.has(key))continue;seen.add(key);const item={value,label:isWebsite?value:String(row.username||row.normalized_identifier||"").replace(/^@+/,"@")};if(row.verification_status==="verified")approved.push(item);else pending.push(item);}
+ select.innerHTML='<option value="">Select Username</option>';
+ for(const item of approved){const o=document.createElement("option");o.value=item.value;o.textContent=item.label;select.appendChild(o);}
+ for(const item of pending){const o=document.createElement("option");o.value="";o.disabled=true;o.textContent=item.label+" · Pending approval";select.appendChild(o);}
+ select.disabled=approved.length===0;return {approved,pending};
 }
 async function recordTaskStarted(task){
   if(!currentUser||!task?.id)return;
@@ -2014,55 +1998,18 @@ function resetProofForm(){
 }
 
 async function applyTaskUsernameGate(task){
- const platform=getRequiredSocialAccountPlatform(task);
- if(!platform){void recordTaskStarted(task);return;}
- const isWebsite=platform==="website",submitButton=$("submitProofBtn");
- const targetLink=document.querySelector("#selectedTaskDetails .linkrow a.btn.p");
- if(!currentUser?.id){
-  if(submitButton){submitButton.disabled=true;submitButton.textContent="Sign in required";}
-  showNotice("Please sign in again to load your saved account.","error");return;
- }
- if(submitButton){submitButton.disabled=true;submitButton.textContent="Preparing task…";}
- // Do not display a recurring username-check banner while the profile lookup runs.
- hideNotice();
+ const platform=getRequiredSocialAccountPlatform(task);if(!platform){void recordTaskStarted(task);return;}
+ const isWebsite=platform==="website",submitButton=$("submitProofBtn"),select=$("verifiedUsernameSelect"),targetLink=document.querySelector("#selectedTaskDetails .linkrow a.btn.p");
+ if(!currentUser?.id){if(submitButton){submitButton.disabled=true;submitButton.textContent="Sign in required";}showNotice("Please sign in again to load your saved account.","error");return;}
+ if(submitButton){submitButton.disabled=true;submitButton.textContent="Preparing task…";}hideNotice();
  try{
-  let query=db.from("social_accounts").select("id,username,normalized_identifier,profile_url")
-    .eq("user_id",currentUser.id).eq("platform",platform)
-    .eq("verification_status","verified").eq("reverify_required",false);
-  if(isWebsite)query=query.not("ownership_verified_at","is",null);
-  const lookup = query.limit(1);
-  const timeout = new Promise((_,reject)=>setTimeout(()=>reject(new Error("ACCOUNT_LOOKUP_TIMEOUT")),10000));
-  const {data,error}=await Promise.race([lookup,timeout]);
-  if(error)throw error;
-  if(selectedTask!==task)return;
-  const savedAccount=(data||[])[0];
-  if(!savedAccount){
-   showNotice(isWebsite?"WEBSITE VERIFICATION REQUIRED — Complete website ownership verification before starting this task.":"ACCOUNT VERIFICATION REQUIRED — Verify this social account once in My Social & Website Accounts. Approved accounts are used automatically.","error");
-   const notice=$("sheetNotice"),link=document.createElement("a");link.href="social-accounts.html?platform="+encodeURIComponent(platform)+"&task_id="+encodeURIComponent(String(task?.id||""));link.textContent=isWebsite?"Open Website Verification →":"Open Saved Social Accounts →";link.style.cssText="display:inline-flex;margin:9px 0 0;color:#991b1b;font-weight:900;text-decoration:underline";notice.appendChild(document.createElement("br"));notice.appendChild(link);
-   if(submitButton){submitButton.disabled=true;submitButton.textContent=isWebsite?"Verify website first":"Verify account first";}return;
-  }
+  const accounts=await renderSavedUsernameSuggestions(task);if(selectedTask!==task)return;
+  if(!accounts.approved.length){showNotice(accounts.pending.length?"Your username has been submitted and is awaiting approval. You can use it here as soon as it is approved.":(isWebsite?"Website verification is required before this task can be submitted.":"No username has been registered for this platform yet. Add your first username in Social Verification."),"error");const n=$("sheetNotice"),link=document.createElement("a");link.href="social-accounts.html?platform="+encodeURIComponent(platform)+"&task_id="+encodeURIComponent(String(task?.id||""));link.textContent=isWebsite?"Open Website Verification →":"Open Social Verification →";link.style.cssText="display:inline-flex;margin:9px 0 0;color:#991b1b;font-weight:900;text-decoration:underline";n.appendChild(document.createElement("br"));n.appendChild(link);if(select){select.style.display="block";select.value="";}if(submitButton){submitButton.disabled=true;submitButton.textContent=accounts.pending.length?"Awaiting approval":"Verify account first";}return;}
   if(targetLink){targetLink.href=targetLink.dataset.originalHref||targetLink.getAttribute("href")||"";targetLink.removeAttribute("aria-disabled");targetLink.style.pointerEvents="";targetLink.style.opacity="";}
-  const savedValue=String(isWebsite?(savedAccount.profile_url||""):(savedAccount.normalized_identifier||savedAccount.username||"")).trim().replace(isWebsite?/^$/:/^@+/,"");
-  if(!savedValue)throw new Error("SAVED_ACCOUNT_INCOMPLETE");
-  $("proofText").value=savedValue;
-  $("proofText").readOnly=true;$("proofText").setAttribute("aria-readonly","true");
-  const usernameLabel=document.querySelector('label[for="proofText"]');
-  if(usernameLabel)usernameLabel.textContent=isWebsite?"Verified website / profile (filled automatically)":"Verified social username (filled automatically)";
-  const usernameHint=$("usernameMemoryHint");
-  if(usernameHint)usernameHint.textContent=isWebsite?"Your verified website is filled automatically.":"Your verified username is already saved and filled automatically. Only upload your task screenshot.";
-  const taskTarget=taskTargetKey(task),alreadySubmitted=currentSubmissionIds.has(taskId(task))||!!(taskTarget&&currentSubmissionTargets.has(taskTarget));
-  if(submitButton){submitButton.disabled=alreadySubmitted;submitButton.textContent=alreadySubmitted?"Already submitted":"Submit proof";}
-  hideNotice();void recordTaskStarted(task);
- }catch(error){
-  if(selectedTask!==task)return;
-  const timedOut=error?.message==="ACCOUNT_LOOKUP_TIMEOUT";
-  showNotice(timedOut?"Your saved account is taking too long to load. Check your connection and tap Retry once.":(isWebsite?"We couldn't load your verified website. Please retry.":"We couldn't load your verified social account. Please retry."),"error");
-  const notice=$("sheetNotice"),retry=document.createElement("button");retry.type="button";retry.textContent="Retry account load";retry.style.cssText="display:inline-flex;margin:9px 0 0;padding:9px 12px;border:0;border-radius:8px;background:#087f36;color:#fff;font-weight:800";
-  retry.addEventListener("click",()=>{retry.disabled=true;void applyTaskUsernameGate(task);});
-  notice.appendChild(document.createElement("br"));notice.appendChild(retry);
-  if(submitButton){submitButton.disabled=true;submitButton.textContent="Retry account load";}
-  console.warn("Task account lookup failed:",error?.message||error);
- }
+  select.style.display="block";const preferred=accounts.approved.find(x=>x.value.toLowerCase().replace(/^@+/,"")===String(verifiedSocialUsername||"").toLowerCase().replace(/^@+/,""))||accounts.approved[0];select.value=preferred.value;$("proofText").value=preferred.value;verifiedSocialUsername=preferred.value;select.onchange=()=>{$("proofText").value=select.value;verifiedSocialUsername=select.value;};
+  const label=document.querySelector('label[for="proofText"]');if(label)label.textContent=isWebsite?"Your verified website":"Your Social Media Username";const hint=$("usernameMemoryHint");if(hint)hint.textContent=accounts.approved.length>1?"Choose the verified account you used for this task. Add additional usernames in Social Verification.":"Your verified username is selected automatically. You can add another username in Social Verification.";
+  const target=taskTargetKey(task),done=currentSubmissionIds.has(taskId(task))||!!(target&&currentSubmissionTargets.has(target));if(submitButton){submitButton.disabled=done;submitButton.textContent=done?"Already submitted":"Submit proof";}hideNotice();void recordTaskStarted(task);
+ }catch(error){if(selectedTask!==task)return;showNotice("We couldn't load your saved usernames. Please retry.","error");const n=$("sheetNotice"),retry=document.createElement("button");retry.type="button";retry.textContent="Retry account load";retry.style.cssText="display:inline-flex;margin:9px 0 0;padding:9px 12px;border:0;border-radius:8px;background:#087f36;color:#fff;font-weight:800";retry.addEventListener("click",()=>{retry.disabled=true;void applyTaskUsernameGate(task);});n.appendChild(document.createElement("br"));n.appendChild(retry);if(submitButton){submitButton.disabled=true;submitButton.textContent="Retry account load";}console.warn("Task account lookup failed:",error?.message||error);}
 }
 function openTask(task, verifiedSocialAccount=null){
   selectedTask = task;
