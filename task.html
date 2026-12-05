@@ -2002,6 +2002,7 @@ function resetProofForm(){
   verifiedSocialUsername = null;
   $("proofText").readOnly = false;
   $("proofText").value = "";
+  const usernameSelect=$("verifiedUsernameSelect");if(usernameSelect)usernameSelect.value="";
   $("proofPhoto").value = "";
   const pv=$("proofPreview");
   if(pv.src&&pv.src.startsWith("blob:"))URL.revokeObjectURL(pv.src);
@@ -2189,13 +2190,14 @@ function openTask(task, verifiedSocialAccount=null){
     if (uploadLabel) uploadLabel.querySelector("b").textContent = "UPLOAD SCREENSHOT / PHOTO";
   } else {
     $("proofText").classList.add("username-entry");
+    $("proofText").style.display="none";
     $("proofText").rows=1;
     $("proofText").style.height="48px";$("proofText").style.minHeight="48px";$("proofText").style.resize="none";
-    if (usernameLabel) usernameLabel.textContent = "Your registered social username";
-    $("proofText").placeholder = "Filled automatically from your verified account";
-    $("proofText").removeAttribute("list");
-    if(usernameHint){usernameHint.style.display="block";usernameHint.textContent="Your verified username is filled automatically. You only need to upload proof of the task.";}
-    void renderSavedUsernameSuggestions(task);
+    const usernameSelect=$("verifiedUsernameSelect");
+    if(usernameSelect){usernameSelect.style.display="block";usernameSelect.value="";usernameSelect.disabled=true;}
+    if (usernameLabel) usernameLabel.textContent = "Your Social Media Username";
+    $("proofText").placeholder = "Select your verified username";
+    if(usernameHint){usernameHint.style.display="block";usernameHint.textContent="Your verified usernames appear here. Add another username in Social Verification.";}
     const uploadLabel = document.querySelector('label[for="proofPhoto"]');
     if (uploadLabel) uploadLabel.querySelector("b").textContent = "UPLOAD SCREENSHOT";
   }
@@ -2427,13 +2429,15 @@ async function submitProof(){
     if (isWebsiteTask) accountQuery = accountQuery.not("ownership_verified_at", "is", null);
     const { data: registeredAccounts, error: accountError } = await accountQuery.limit(20);
     if (accountError) { showNotice("We could not check your saved username. Please try again.", "error"); return; }
-    const eligibleAccount = (registeredAccounts || []).find(account =>
-      isWebsiteTask ? Boolean(account.profile_url) : Boolean(account.normalized_identifier || account.username)
-    );
+    const selectedUsername=String(proofText||"").trim().replace(/^@+/,"").toLowerCase();
+    const eligibleAccount = (registeredAccounts || []).find(account => {
+      const accountValue=String(isWebsiteTask?(account.profile_url||""):(account.normalized_identifier||account.username||"")).trim().replace(isWebsiteTask?/\/+$/:/^@+/g,isWebsiteTask?"":"").toLowerCase();
+      return (isWebsiteTask?Boolean(account.profile_url):Boolean(accountValue)) && accountValue===selectedUsername;
+    });
     if (!eligibleAccount) {
       showNotice(isWebsiteTask
-        ? "WEBSITE NOT VERIFIED — Complete website ownership verification before submitting this task."
-        : "SOCIAL ACCOUNT NOT VERIFIED — Save and verify your account once in your NAIJA TASK profile before submitting this task.", "error");
+        ? "Select your approved website account before submitting this task."
+        : "Select an approved username from the dropdown. Pending usernames cannot be used until approved.", "error");
       const notice = $("sheetNotice");
       const link = document.createElement("a");
       link.href = "social-accounts.html";
