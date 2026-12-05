@@ -134,7 +134,7 @@ async function loadAccounts(){
    const approved=!!a&&state==="verified"&&!a.reverify_required;
    const pending=!!a&&state==="pending"&&!a.reverify_required;
    const label=!a?"Not added":approved?"Approved":a.reverify_required?"Needs attention":pending?(key==="website"&&a.verification_details?.gmail_verified?"Gmail confirmed · review pending":"In review"):state.replaceAll("_"," ");
-   const handle=a?(key==="website"?(a.website_domain||a.username):String(a.username||"").trim().replace(/^@+/,"")):"";
+   const handle=a?(key==="website"?(a.website_domain||a.username):(["audiomack","boomplay","facebook","linkedin","quora","spotify","telegram"].includes(key)?(a.profile_url||a.username):String(a.username||"").trim().replace(/^@+/,""))):"";
    const detail=a&&(a.reverify_required||["rejected","revoked","failed"].includes(state))?(a.verification_details?.rejection_reason||a.verification_details?.reason||a.verification_details?.message||"This profile needs attention. Check the username and submit a fresh profile screenshot."):"";
    const logo=slug==="globe"?'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="#0b8f3c" stroke-width="1.8"/><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18" fill="none" stroke="#0b8f3c" stroke-width="1.5"/></svg>':'<img loading="lazy" src="https://cdn.simpleicons.org/'+slug+'/'+color+'" alt="" onerror="this.style.display=\'none\';this.parentElement.querySelector(\'b\').hidden=false">';return '<div class="profile-row"><div class="profile-main"><span class="platform-logo">'+logo+'<b hidden>'+esc(name.slice(0,1))+'</b></span><div class="profile-name">'+esc(name)+'</div>'+(handle?'<div class="profile-handle">'+esc(handle)+'</div>':'<div class="profile-handle">Not connected yet</div>')+'<div class="profile-state">'+esc(label)+'</div>'+(detail?'<div class="profile-error">'+esc(detail)+'</div>':"")+'</div><button class="btn '+(a?"secondary":"primary")+' profile-action" type="button" data-edit-platform="'+key+'">'+(a?"Manage":"Connect")+'</button></div>';
   }).join("")+'</div>').join("");
@@ -198,7 +198,7 @@ async function addAccount(){
   const proof_path=s.user.id+"/social-account-verification/"+platform+"/"+suffix+"."+ext;
   const {error:uploadError}=await sb.storage.from("task-proofs").upload(proof_path,proofFile,{cacheControl:"3600",upsert:false,contentType:proofFile.type});
   if(uploadError)throw new Error("Could not upload your screenshot proof: "+uploadError.message);
-  const proof_type=needsGmail?"gmail":needsLink?"profile_link":isWebsite?"website":"username";
+  const proof_type=isWebsite?"website":needsGmail?"gmail":needsLink?"profile_link":"username";
   const data=await call("register_username",{platform,identifier,proof_path,proof_type,profile_url:profileUrl||null,website_email:isWebsite?gmail:null});
   $("challengeCard").classList.add("hidden");$("identifier").value="";$("profileLink").value="";$("gmailAddress").value="";$("websiteUrl").value="";$("accountProof").value="";
   notice(data.message||"Your account proof has been submitted.","success");await loadAccounts();
