@@ -6494,6 +6494,7 @@ function renderTasks(tasks) {
 
   body.innerHTML = tasks.map(task => {
     const active = boolValue(task.active);
+    const deleted = String(task.status || "").toUpperCase() === "DELETED";
     const taskId = String(task.id ?? "");
     const safeId = escapeHTML(taskId);
     const reviewStatus = String(
@@ -6533,8 +6534,8 @@ function renderTasks(tasks) {
               <button type="button" class="small-btn danger-btn" onclick="rejectTask('${safeId}')">Reject</button>
             ` : ""}
             <button type="button" class="small-btn" onclick="openTaskModal('${safeId}')">Edit</button>
-            <button type="button" class="small-btn" onclick="toggleTask('${safeId}')">${active ? "Disable" : "Enable"}</button>
-            <button type="button" class="small-btn danger-btn" onclick="deleteTask('${safeId}')">Delete / remove</button>
+            ${deleted ? '<span class="badge gray">Removed</span>' : '<button type="button" class="small-btn" onclick="toggleTask(\''+safeId+'\')">'+(active ? "Disable" : "Enable")+'</button>'}
+            ${deleted ? "" : '<button type="button" class="small-btn danger-btn" onclick="deleteTask(\''+safeId+'\')">Delete / remove</button>'}
           </div>
         </td>
       </tr>`;
