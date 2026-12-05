@@ -1213,6 +1213,23 @@ async function loadJobs(user){
   }
 
   const list = jobs || [];
+  // Use the same authoritative completion counter as the Tasker task list.
+  const slotIds = list.map(job => Number(job.id)).filter(id => Number.isSafeInteger(id) && id > 0).slice(0, 300);
+  if (slotIds.length) {
+    try {
+      const { data: slotRows, error: slotError } = await supabaseClient.rpc("get_task_slot_counts", { p_task_ids: slotIds });
+      if (slotError) throw slotError;
+      const slotMap = new Map((slotRows || []).map(row => [String(row.task_id), row]));
+      list.forEach(job => {
+        const row = slotMap.get(String(job.id));
+        if (!row) return;
+        job.completed_count = Number(row.completed) || 0;
+        job.slot_limit = row.slot_limit == null ? Number(job.slots || 0) : Number(row.slot_limit);
+      });
+    } catch (slotError) {
+      console.warn("Poster slot counts could not be refreshed:", slotError.message || slotError);
+    }
+  }
   let verifiedPaymentIds = new Set();
   const {data:posterPayments,error:posterPaymentsError}=await supabaseClient
     .from("poster_payments")
@@ -1297,7 +1314,7 @@ async function loadJobs(user){
         return '<div class="job"><div class="job-top"><div class="job-title">' +
           escapeHtml(job.title || "Untitled Job") + '</div><div class="status ' +
           statusClass + '">' + escapeHtml(displayLabel) + '</div></div><div class="job-info">' +
-          '<span class="info">Task: ' + escapeHtml(socialTaskTypeLabel(job.task_type)) + '</span>' + '<span class="info">Slots: ' + Number(job.slots || 0).toLocaleString() + '</span>' +
+          '<span class="info">Task: ' + escapeHtml(socialTaskTypeLabel(job.task_type)) + '</span>' + '<span class="info">Slots left: ' + Math.max((Number(job.slot_limit ?? job.slots) || 0) - (Number(job.completed_count) || 0), 0).toLocaleString() + ' of ' + Number(job.slot_limit ?? job.slots ?? 0).toLocaleString() + ' · completed: ' + (Number(job.completed_count) || 0).toLocaleString() + '</span>' +
           '<span class="info">Posted: ' + escapeHtml(date) + '</span>' +
           '</div></div>';
       }).join("") + '</div>';
