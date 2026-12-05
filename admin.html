@@ -6484,6 +6484,14 @@ function renderTasks(tasks) {
   const body = $("tasksBody");
   if (!body) return;
 
+  // Removed tasks stay in the database for financial/audit history,
+  // but must not remain visible in the active Admin task list.
+  if (Array.isArray(tasks)) {
+    tasks = tasks.filter(task =>
+      String(task?.moderation_status || "").trim().toUpperCase() !== "DELETED"
+    );
+  }
+
   if (!Array.isArray(tasks) || tasks.length === 0) {
     body.innerHTML = `
       <tr>
