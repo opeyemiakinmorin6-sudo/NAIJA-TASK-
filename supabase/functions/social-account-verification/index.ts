@@ -142,7 +142,7 @@ Deno.serve(async(req:Request)=>{
    const normalized=platform==="website"?"website:"+domain:entered.toLowerCase();
    const username=platform==="website"?domain:entered;
    const publicProfileUrl=platform==="website"?websiteUrl:(websiteUrl||profileUrlFor(platform,entered));
-   const initialProfileCheck=isGmailProof?{status:"not_applicable",checked_at:new Date().toISOString(),reason:"Gmail screenshot submitted for manual review."}:await inspectPublicProfile(platform,entered,publicProfileUrl);
+   const initialProfileCheck=isGmailProof?{status:"not_applicable",checked_at:new Date().toISOString(),reason:"Gmail proof is checked by OCR against the entered Gmail address."}:await inspectPublicProfile(platform,entered,publicProfileUrl);
    if(initialProfileCheck.status==="private"||initialProfileCheck.status==="unavailable")return json({error:initialProfileCheck.status==="private"?"This account is private. Change it to public before registering it on NAIJA TASK.":"This profile is unavailable or deleted. Check the username and try again.",code:initialProfileCheck.status==="private"?"ACCOUNT_PRIVATE":"ACCOUNT_UNAVAILABLE",profile_check:initialProfileCheck},422);
    const {data:rows,error:rowsError}=await admin.from("social_accounts").select("id,user_id,platform,username,normalized_identifier,verification_status,reverify_required,verification_details").eq("platform",platform);
    if(rowsError)throw rowsError;
@@ -157,8 +157,8 @@ Deno.serve(async(req:Request)=>{
    if(storageError)throw storageError;
    const proof=(files||[]).find((f:any)=>f.name===fileName),mime=String(proof?.metadata?.mimetype||"").toLowerCase(),size=Number(proof?.metadata?.size||0);
    if(!proof||!mime.startsWith("image/")||size<=0||size>5*1024*1024)return json({error:"The uploaded profile picture could not be confirmed. Upload a JPG, PNG or WebP picture under 5 MB again."},400);
-   const manualReview=isGmailProof||proofType==="profile_link";
-   let ocrResult:any={matched:false,extracted:"",provider:manualReview?"manual_review":"ocr.space",checked_at:new Date().toISOString()};
+   const manualReview=false;
+   let ocrResult:any={matched:false,extracted:"",provider:"ocr.space",checked_at:new Date().toISOString()};
    if(!manualReview){
     try{ocrResult=await readProfileProofUsername(admin,proofPath,mime,fileName,entered);}
     catch(e){console.error("social proof OCR",e);return json({error:e instanceof Error?e.message:"The username could not be read. Upload a clearer profile picture."},422);}
@@ -166,11 +166,11 @@ Deno.serve(async(req:Request)=>{
    }
    if(existing&&existing.user_id===uid){
     const now=new Date().toISOString();
-    const details={...(existing.verification_details||{}),task_proof_registration:false,social_ownership_proof:true,proof_type:proofType,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,submitted_gmail:isGmailProof?gmail:null,website_url:platform==="website"?websiteUrl:null,submitted_profile_url:websiteUrl||null,ownership_confirmed:!manualReview,review_method:manualReview?"screenshot_manual_review":"profile_picture_username_match_auto",profile_picture_auto_approved:!manualReview,profile_picture_approved_at:manualReview?null:now,ocr_username_match:manualReview?null:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,public_profile_checked_at:initialProfileCheck.checked_at};
+    const details={...(existing.verification_details||{}),task_proof_registration:false,social_ownership_proof:true,proof_type:proofType,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,submitted_gmail:isGmailProof?gmail:null,website_url:platform==="website"?websiteUrl:null,submitted_profile_url:websiteUrl||null,ownership_confirmed:!manualReview,review_method:"ocr_exact_match_auto",profile_picture_auto_approved:!manualReview,profile_picture_approved_at:manualReview?null:now,ocr_username_match:manualReview?null:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,public_profile_checked_at:initialProfileCheck.checked_at};
     const {error}=await admin.from("social_accounts").update({username,profile_url:publicProfileUrl||null,website_domain:domain,verification_status:manualReview?"pending":"verified",verification_method:"manual",verified_at:manualReview?null:now,ownership_verified_at:manualReview?null:now,last_checked_at:now,reverify_required:false,verification_details:details,updated_at:now}).eq("id",existing.id).eq("user_id",uid);
     if(error)throw error;
     await admin.from("social_account_events").insert({user_id:uid,social_account_id:existing.id,platform,event_type:manualReview?"screenshot_submitted_for_review":"profile_picture_auto_approved",old_identifier:normalized,new_identifier:normalized,details:{proof_path:proofPath,ocr_username_match:true,approved_at:manualReview?null:now,proof_type:proofType}});
-    return json({submitted:true,verified:!manualReview,approved:!manualReview,pending:manualReview,message:manualReview?"Your screenshot matched the Gmail address or profile link. It has been submitted for admin review; it is not approved yet.":"Your profile picture shows the exact username. Your account is approved and ready for eligible tasks."});
+    return json({submitted:true,verified:!manualReview,approved:!manualReview,pending:manualReview,message:manualReview?"Your screenshot passed the automatic OCR match. Your account is verified and ready for eligible tasks.":"Your profile picture shows the exact username. Your account is approved and ready for eligible tasks."});
    }
    const oldRows=(rows||[]).filter((r:any)=>r.user_id===uid),now=new Date().toISOString();
    for(const row of oldRows){
@@ -180,11 +180,11 @@ Deno.serve(async(req:Request)=>{
     }
    }
    const profileUrl=publicProfileUrl;
-   const details={task_proof_registration:false,social_ownership_proof:true,proof_type:proofType,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,submitted_gmail:isGmailProof?gmail:null,website_url:platform==="website"?websiteUrl:null,submitted_profile_url:websiteUrl||null,ownership_confirmed:!manualReview,review_method:manualReview?"screenshot_manual_review":"profile_picture_username_match_auto",profile_picture_auto_approved:!manualReview,profile_picture_approved_at:manualReview?null:now,ocr_username_match:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,public_profile_checked_at:initialProfileCheck.checked_at};
+   const details={task_proof_registration:false,social_ownership_proof:true,proof_type:proofType,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,submitted_gmail:isGmailProof?gmail:null,website_url:platform==="website"?websiteUrl:null,submitted_profile_url:websiteUrl||null,ownership_confirmed:!manualReview,review_method:"ocr_exact_match_auto",profile_picture_auto_approved:!manualReview,profile_picture_approved_at:manualReview?null:now,ocr_username_match:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,public_profile_checked_at:initialProfileCheck.checked_at};
    const {data:account,error:createError}=await admin.from("social_accounts").insert({user_id:uid,platform,platform_user_id:normalized,username,normalized_identifier:normalized,profile_url:profileUrl||null,website_domain:domain,account_type:accountTypes[platform]||"other",verification_method:"manual",verification_status:manualReview?"pending":"verified",verified_at:manualReview?null:now,ownership_verified_at:manualReview?null:now,last_checked_at:now,reverify_required:false,verification_details:details}).select("id,platform,username,profile_url,verification_status,verification_method,reverify_required,created_at,updated_at,normalized_identifier,verification_details").single();
    if(createError)throw createError;
    await admin.from("social_account_events").insert({user_id:uid,social_account_id:account.id,platform,event_type:"profile_picture_auto_approved",new_identifier:normalized,details:{proof_path:proofPath,ocr_username_match:true,approved_at:now}});
-   return json({account,submitted:true,verified:!manualReview,approved:!manualReview,pending:manualReview,message:manualReview?"Your screenshot matched the Gmail address or profile link. It has been submitted for admin review; it is not approved yet.":"Your profile picture shows the exact username. Your account is approved and ready for eligible tasks."});
+   return json({account,submitted:true,verified:!manualReview,approved:!manualReview,pending:manualReview,message:manualReview?"Your screenshot passed the automatic OCR match. Your account is verified and ready for eligible tasks.":"Your profile picture shows the exact username. Your account is approved and ready for eligible tasks."});
   }
   if(action==="recheck_profile_proof"){
    const accountId=String(b.account_id||"");
