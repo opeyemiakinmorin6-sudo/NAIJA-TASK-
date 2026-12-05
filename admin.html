@@ -6398,7 +6398,7 @@ function closeAllModals() {
 
 let taskDoneMap = {};
 function slotCell(task) {
-  const total = numberValue(task.slots);
+  const total = numberValue(task.slot_limit ?? task.slots);
   const done = taskDoneMap[String(task.id)] || 0;
   const left = Math.max(total - done, 0);
   return `<b>${left}</b> left <span style="color:#708176;font-size:11px">of ${total}</span>`;
@@ -6426,14 +6426,38 @@ async function loadTasks() {
 
     allTasks = safeArray(data);
 
+    // Prefer the database completion count so Admin and Poster see the same slots-left figure.
+    const slotIds = allTasks.map(task => Number(task.id)).filter(id => Number.isSafeInteger(id) && id > 0).slice(0, 300);
+    if (slotIds.length) {
+      try {
+        const { data: slotRows, error: slotError } = await supabaseClient.rpc("get_task_slot_counts", { p_task_ids: slotIds });
+        if (slotError) throw slotError;
+        const slotMap = new Map((slotRows || []).map(row => [String(row.task_id), row]));
+        taskDoneMap = {};
+        allTasks.forEach(task => {
+          const row = slotMap.get(String(task.id));
+          if (row) {
+            taskDoneMap[String(task.id)] = Number(row.completed) || 0;
+            task.slot_limit = row.slot_limit == null ? Number(task.slots || 0) : Number(row.slot_limit);
+          }
+        });
+      } catch (slotError) {
+        console.warn("Authoritative Admin slot counts unavailable; using approved submissions as fallback:", slotError.message || slotError);
+      }
+    }
+
     try {
       const subs = await fetchAllRows(
         () => supabaseClient.from("task_submissions").select("task_id, status")
           .in("status", ["APPROVED", "approved", "COMPLETED", "SUCCESS"]),
         { label: "Approved submissions", maxRows: 50000 }
       );
-      taskDoneMap = {};
-      safeArray(subs).forEach(r => { const k = String(r.task_id); taskDoneMap[k] = (taskDoneMap[k] || 0) + 1; });
+      const fallbackCounts = {};
+      safeArray(subs).forEach(r => { const k = String(r.task_id); fallbackCounts[k] = (fallbackCounts[k] || 0) + 1; });
+      allTasks.forEach(task => {
+        const key = String(task.id);
+        if (taskDoneMap[key] === undefined) taskDoneMap[key] = fallbackCounts[key] || 0;
+      });
     } catch (e) { console.warn("Could not count approved submissions:", e); taskDoneMap = {}; }
 
     renderTasks(allTasks);
