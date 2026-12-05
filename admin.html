@@ -6575,12 +6575,13 @@ async function approveTask(taskId) {
     setLoading(true, adminCreated ? "Publishing admin-created task..." : "Running final server-side safety and funding checks...");
     if (!/^\\d+$/.test(String(taskId))) throw new Error("Invalid task ID.");
     if (adminCreated) {
-      const { error } = await supabaseClient.from("tasks").update({
+      const { data: updatedRows, error } = await supabaseClient.from("tasks").update({
         active: true,
         status: "LIVE",
         moderation_status: "APPROVED"
-      }).eq("id", Number(taskId));
+      }).eq("id", Number(taskId)).select("id");
       if (error) throw error;
+      if (!updatedRows || updatedRows.length === 0) throw new Error("No task was updated. Check administrator permissions or database policies.");
       try { await writeAudit("admin_task_published", taskId, { title: task.title || "Untitled task" }); }
       catch (auditError) { console.warn("Task published but audit logging failed:", auditError); }
     } else {
@@ -6624,7 +6625,7 @@ async function rejectTask(taskId) {
     setLoading(true, "Rejecting task...");
     const { data, error } = await supabaseClient
       .from("tasks")
-      .update({ active: false, status: "REJECTED", moderation_status: "REJECTED" })
+      .update({ active: false, status: "CANCELLED", moderation_status: "REJECTED" })
       .eq("id", taskId)
       .select("id");
     if (error) throw error;
