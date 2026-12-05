@@ -177,13 +177,10 @@ Deno.serve(async(req:Request)=>{
     await admin.from("social_account_events").insert({user_id:uid,social_account_id:existing.id,platform,event_type:"proof_ocr_auto_approved",old_identifier:normalized,new_identifier:normalized,details:{proof_path:proofPath,ocr_username_match:true,approved_at:manualReview?null:now,proof_type:proofType}});
     return json({submitted:true,verified:!manualReview,approved:!manualReview,pending:manualReview,message:manualReview?"Your screenshot passed the automatic OCR match. Your account is verified and ready for eligible tasks.":"Your submitted proof passed the automatic OCR match. Your account is verified and ready for eligible tasks."});
    }
-   const oldRows=(rows||[]).filter((r:any)=>r.user_id===uid),now=new Date().toISOString();
-   for(const row of oldRows){
-    if(row.verification_status!=="revoked"||row.reverify_required!==true){
-     const {error}=await admin.from("social_accounts").update({verification_status:"revoked",reverify_required:true,updated_at:now}).eq("id",row.id).eq("user_id",uid);if(error)throw error;
-     await admin.from("social_account_events").insert({user_id:uid,social_account_id:row.id,platform,event_type:"account_changed",old_identifier:row.normalized_identifier||row.username,new_identifier:normalized,details:{reason:"Username changed; previous record retained and new username requires fresh one-time proof."}});
-    }
-   }
+   // Keep existing verified usernames intact. A member may own multiple
+   // distinct accounts on the same platform; the unique platform/account key
+   // prevents another member from registering the same social identity.
+   const now=new Date().toISOString();
    const profileUrl=publicProfileUrl;
    const details={task_proof_registration:false,social_ownership_proof:true,proof_type:proofType,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,submitted_gmail:isGmailProof?gmail:null,website_url:platform==="website"?websiteUrl:null,submitted_profile_url:websiteUrl||null,ownership_confirmed:!manualReview,review_method:"ocr_exact_match_auto",profile_picture_auto_approved:!manualReview,profile_picture_approved_at:manualReview?null:now,ocr_username_match:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,public_profile_checked_at:initialProfileCheck.checked_at};
    const {data:account,error:createError}=await admin.from("social_accounts").insert({user_id:uid,platform,platform_user_id:normalized,username,normalized_identifier:normalized,profile_url:profileUrl||null,website_domain:domain,account_type:accountTypes[platform]||"other",verification_method:"manual",verification_status:manualReview?"pending":"verified",verified_at:manualReview?null:now,ownership_verified_at:manualReview?null:now,last_checked_at:now,reverify_required:false,verification_details:details}).select("id,platform,username,profile_url,verification_status,verification_method,reverify_required,created_at,updated_at,normalized_identifier,verification_details").single();
