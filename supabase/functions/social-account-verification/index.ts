@@ -157,14 +157,16 @@ Deno.serve(async(req:Request)=>{
    if(storageError)throw storageError;
    const proof=(files||[]).find((f:any)=>f.name===fileName),mime=String(proof?.metadata?.mimetype||"").toLowerCase(),size=Number(proof?.metadata?.size||0);
    if(!proof||!mime.startsWith("image/")||size<=0||size>5*1024*1024)return json({error:"The uploaded profile picture could not be confirmed. Upload a JPG, PNG or WebP picture under 5 MB again."},400);
-   let ocrResult:any;
-   try{ocrResult=await readProfileProofUsername(admin,proofPath,mime,fileName,isGmailProof?gmail:entered);}
-   catch(e){console.error("social proof OCR",e);return json({error:e instanceof Error?e.message:"The username could not be read. Upload a clearer profile picture."},422);}
-   if(!ocrResult.matched)return json({error:isGmailProof?"The screenshot reader could not find the exact Gmail address you entered. Upload a clearer screenshot showing that address.":"The username reader could not find the exact submitted username in this picture. Upload a clear profile screenshot where the username is visible.",code:"USERNAME_IMAGE_MISMATCH",ocr_checked:true},422);
    const manualReview=isGmailProof||proofType==="profile_link";
+   let ocrResult:any={matched:false,extracted:"",provider:manualReview?"manual_review":"ocr.space",checked_at:new Date().toISOString()};
+   if(!manualReview){
+    try{ocrResult=await readProfileProofUsername(admin,proofPath,mime,fileName,entered);}
+    catch(e){console.error("social proof OCR",e);return json({error:e instanceof Error?e.message:"The username could not be read. Upload a clearer profile picture."},422);}
+    if(!ocrResult.matched)return json({error:"The username reader could not find the exact submitted username in this picture. Upload a clear profile screenshot where the username is visible.",code:"USERNAME_IMAGE_MISMATCH",ocr_checked:true},422);
+   }
    if(existing&&existing.user_id===uid){
     const now=new Date().toISOString();
-    const details={...(existing.verification_details||{}),task_proof_registration:false,social_ownership_proof:true,proof_type:proofType,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,submitted_gmail:isGmailProof?gmail:null,website_url:platform==="website"?websiteUrl:null,submitted_profile_url:websiteUrl||null,ownership_confirmed:!manualReview,review_method:manualReview?"screenshot_manual_review":"profile_picture_username_match_auto",profile_picture_auto_approved:!manualReview,profile_picture_approved_at:manualReview?null:now,ocr_username_match:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,public_profile_checked_at:initialProfileCheck.checked_at};
+    const details={...(existing.verification_details||{}),task_proof_registration:false,social_ownership_proof:true,proof_type:proofType,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,submitted_gmail:isGmailProof?gmail:null,website_url:platform==="website"?websiteUrl:null,submitted_profile_url:websiteUrl||null,ownership_confirmed:!manualReview,review_method:manualReview?"screenshot_manual_review":"profile_picture_username_match_auto",profile_picture_auto_approved:!manualReview,profile_picture_approved_at:manualReview?null:now,ocr_username_match:manualReview?null:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,public_profile_checked_at:initialProfileCheck.checked_at};
     const {error}=await admin.from("social_accounts").update({username,profile_url:publicProfileUrl||null,website_domain:domain,verification_status:manualReview?"pending":"verified",verification_method:"manual",verified_at:manualReview?null:now,ownership_verified_at:manualReview?null:now,last_checked_at:now,reverify_required:false,verification_details:details,updated_at:now}).eq("id",existing.id).eq("user_id",uid);
     if(error)throw error;
     await admin.from("social_account_events").insert({user_id:uid,social_account_id:existing.id,platform,event_type:manualReview?"screenshot_submitted_for_review":"profile_picture_auto_approved",old_identifier:normalized,new_identifier:normalized,details:{proof_path:proofPath,ocr_username_match:true,approved_at:manualReview?null:now,proof_type:proofType}});
