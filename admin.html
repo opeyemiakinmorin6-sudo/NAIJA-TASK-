@@ -6534,7 +6534,7 @@ function renderTasks(tasks) {
             ` : ""}
             <button type="button" class="small-btn" onclick="openTaskModal('${safeId}')">Edit</button>
             <button type="button" class="small-btn" onclick="toggleTask('${safeId}')">${active ? "Disable" : "Enable"}</button>
-            <button type="button" class="small-btn danger-btn" onclick="deleteTask('${safeId}')">Delete permanently</button>
+            <button type="button" class="small-btn danger-btn" onclick="deleteTask('${safeId}')">Delete / remove</button>
           </div>
         </td>
       </tr>`;
@@ -6556,13 +6556,11 @@ async function approveTask(taskId) {
   const adminCreated = isAdminCreatedTask(task);
   const riskScore = Number(task.risk_score || 0);
   const riskReasons = Array.isArray(task.risk_reasons) ? task.risk_reasons.join("\n• ") : "";
-  if (!adminCreated && riskScore >= 35) {
-    toast("Automatic screening has held this poster-funded task. Review its risk flags and edit it before attempting approval.", "danger");
-    return;
-  }
+  // Administrators may review and approve flagged paid tasks. The database RPC
+  // remains authoritative: it verifies full payment and blocks critical unsafe content.
   const confirmText = adminCreated
     ? "Publish this admin-created task?\\n\\n" + (task.title || "Untitled task") + "\\n\\nAdmin-created tasks do not require poster funding or poster-task moderation."
-    : "Approve and publish this poster-funded task?\\n\\n" + (task.title || "Untitled task") + "\\n\\nAutomatic risk: " + riskScore + "/100\\n" + (riskReasons ? "Flags: " + riskReasons : "No automatic content flags.");
+    : "Admin review: approve and publish this paid poster task?\\n\\n" + (task.title || "Untitled task") + "\\n\\nRisk score: " + riskScore + "/100\\n" + (riskReasons ? "Flags: " + riskReasons : "No automatic content flags.") + "\\n\\nThe server will still verify full payment and block critical unsafe instructions.";
   if (!await uiConfirm(confirmText)) return;
   try {
     setLoading(true, adminCreated ? "Publishing admin-created task..." : "Running final server-side safety and funding checks...");
@@ -6642,21 +6640,23 @@ async function deleteTask(taskId) {
   const task = allTasks.find(row => String(row.id) === String(taskId));
   if (!task) { toast("Task not found. Refresh the task list and try again.", "warning"); return; }
   const title = task.title || "Untitled task";
-  if (!await uiConfirm(`PERMANENT DELETE\n\nDelete task "${title}" (ID: ${taskId})?\n\nThis cannot be undone. If the database protects this task because of linked records, deletion will fail and show the database error; linked history is not silently erased.`)) return;
+  if (!await uiConfirm(`ADMIN TASK REMOVAL\n\nRemove "${title}" (ID: ${taskId}) from the live task list?\n\nThis works even when the task has approved payments or completions. The task will be marked DELETED and disabled; payment, escrow, submission, completion and wallet history will be preserved for accounting and dispute records.`)) return;
   try {
-    setLoading(true, "Deleting task...");
-    const { data, error } = await supabaseClient.from("tasks").delete().eq("id", taskId).select("id");
+    setLoading(true, "Removing task and preserving financial history...");
+    const { data, error } = await supabaseClient.rpc("admin_remove_task", { p_task_id: Number(taskId) });
     if (error) throw error;
-    if (!data || data.length === 0) throw new Error("No task was deleted. Check administrator permissions or whether the task still exists.");
-    allTasks = allTasks.filter(row => String(row.id) !== String(taskId));
+    if (!data || data.success !== true) throw new Error(data?.message || "The database did not confirm task removal.");
+    allTasks = allTasks.map(row => String(row.id) === String(taskId)
+      ? { ...row, active: false, status: "DELETED", moderation_status: "DELETED" }
+      : row);
     renderTasks(allTasks);
-    try { await writeAudit("task_permanently_deleted", taskId, { title, note: "Task row deleted; linked history retained." }); }
-    catch (auditError) { console.error("Task deleted, but audit logging failed:", auditError); toast("Task deleted, but audit logging failed.", "warning"); return; }
-    toast("Task permanently deleted.", "success");
+    try { await writeAudit("admin_task_removed", taskId, { title, financial_history_preserved: true }); }
+    catch (auditError) { console.warn("Task removed, but supplemental audit logging failed:", auditError); }
+    toast("Task removed from the live task list. Financial history preserved.", "success");
     await loadOverview();
   } catch (error) {
     reportError("deleteTask", error);
-    toast(errorMessage(error, "Unable to delete task. Database protections may preserve related history."), "danger");
+    toast(errorMessage(error, "Unable to remove task."), "danger");
   } finally { setLoading(false); }
 }
 
