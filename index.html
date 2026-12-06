@@ -114,6 +114,10 @@ body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 #nt-home-bottom-ad [hidden]{display:none!important}
 #nt-home-bottom-ad .nt-home-ad-head{position:absolute;left:12px;top:-1px;height:20px;display:flex;align-items:flex-start}
 #nt-home-bottom-ad .nt-home-ad-action{width:30px;height:20px;display:grid;place-items:center;padding:0;border:1px solid #dedee3;border-top:0;border-radius:0 0 5px 5px;background:#fff;color:#222;font-size:19px;font-weight:700;line-height:15px;cursor:pointer}
+#nt-home-bottom-ad .nt-home-ad-hide{position:absolute;right:12px;top:-1px;width:30px;height:20px;display:grid;place-items:center;padding:0;border:1px solid #dedee3;border-top:0;border-radius:0 0 5px 5px;background:#fff;color:#222;font-size:21px;font-weight:700;line-height:15px;cursor:pointer}
+#nt-home-bottom-ad.nt-home-ad-hidden{width:34px;min-height:36px;max-height:36px;overflow:hidden;padding:0;border:0;background:transparent;box-shadow:none}
+#nt-home-bottom-ad.nt-home-ad-hidden .nt-home-ad-head,#nt-home-bottom-ad.nt-home-ad-hidden #nt-home-ad-content,#nt-home-bottom-ad.nt-home-ad-hidden .nt-home-board-info{display:none!important}
+#nt-home-bottom-ad.nt-home-ad-hidden .nt-home-ad-hide{position:relative;top:auto;right:auto;width:34px;height:36px;border:1px solid #dedee3;border-bottom:0;border-radius:6px 6px 0 0;background:#fff;box-shadow:0 -2px 8px rgba(0,0,0,.10);font-size:24px}
 #nt-home-bottom-ad .nt-home-ad-content{width:100%;padding:4px 22px 0 0}
 #nt-home-bottom-ad .nt-home-board-collapsed{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:62px}
 #nt-home-bottom-ad .nt-home-board-copy{min-width:0}
@@ -1143,6 +1147,7 @@ if ('serviceWorker' in navigator) {
       <button class="nt-home-ad-action" id="nt-home-ad-minimize" type="button" aria-label="Expand board" aria-expanded="false" title="Expand">⌄</button>
     </div>
   </div>
+  <button class="nt-home-ad-hide" id="nt-home-ad-hide" type="button" aria-label="Hide Monetag promotion" title="Hide promotion">›</button>
   <div id="nt-home-ad-content" class="nt-home-ad-content">
     <div class="nt-home-board-collapsed" id="nt-home-board-collapsed">
       <div class="nt-home-board-copy">
@@ -1175,9 +1180,17 @@ if ('serviceWorker' in navigator) {
 <script id="nt-home-bottom-ad-controls">
 (function(){
   const toggle=document.getElementById('nt-home-ad-minimize');
+  const hide=document.getElementById('nt-home-ad-hide');
+  const board=document.getElementById('nt-home-bottom-ad');
   const collapsed=document.getElementById('nt-home-board-collapsed');
   const expanded=document.getElementById('nt-home-board-expanded');
-  if(!toggle||!collapsed||!expanded)return;
+  if(!toggle||!hide||!board||!collapsed||!expanded)return;
+  hide.addEventListener('click',function(){
+    const isHidden=board.classList.toggle('nt-home-ad-hidden');
+    hide.textContent=isHidden?'‹':'›';
+    hide.setAttribute('aria-label',isHidden?'Show Monetag promotion':'Hide Monetag promotion');
+    hide.title=isHidden?'Show promotion':'Hide promotion';
+  });
   function setExpanded(value){
     collapsed.hidden=value;
     expanded.hidden=!value;
