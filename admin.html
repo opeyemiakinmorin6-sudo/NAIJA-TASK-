@@ -12094,6 +12094,30 @@ async function updateMarketplaceDispute(disputeId, status) {
 }
 
 
+async function recordMarketplacePayoutPaid(payoutId) {
+  if (!payoutId) return;
+  const reference = prompt("After you have sent the seller's bank transfer, enter the real bank transfer reference. Do not enter a made-up reference.");
+  if (!reference || !reference.trim()) return;
+  if (!confirm("Confirm that you have actually transferred the seller payout and that the reference is correct?")) return;
+  try {
+    setLoading(true, "Recording marketplace seller payout…");
+    const { data, error } = await supabaseClient.rpc("admin_mark_marketplace_payout_paid", {
+      p_payout_id: payoutId,
+      p_provider_reference: reference.trim()
+    });
+    if (error) throw error;
+    if (!data || data.success !== true) throw new Error(data?.message || "The payout record was not updated.");
+    toast(data.already_paid ? "This payout was already recorded." : "Seller bank payout recorded successfully.", "success");
+    await loadMarketplaceSafety();
+  } catch (error) {
+    reportError("recordMarketplacePayoutPaid", error);
+    toast("Marketplace payout was not recorded: " + errorMessage(error, "unknown error"), "danger");
+  } finally {
+    setLoading(false);
+  }
+}
+
+
 async function loadMarketplaceSafety() {
   const targets = {
     reports: $("marketplaceReportsBody"),
@@ -12110,7 +12134,7 @@ async function loadMarketplaceSafety() {
       withTimeout(supabaseClient.from("marketplace_disputes").select("id,order_id,opened_by,reason,details,status,priority,created_at").order("created_at",{ascending:false}).limit(100),15000,"Marketplace disputes"),
       withTimeout(supabaseClient.from("marketplace_risk_events").select("id,signal,subject_user_id,severity,review_status,created_at").order("created_at",{ascending:false}).limit(100),15000,"Marketplace risk events"),
       withTimeout(supabaseClient.from("marketplace_refunds").select("id,order_id,amount,status,provider_reference,requested_at").order("requested_at",{ascending:false}).limit(100),15000,"Marketplace refunds"),
-      withTimeout(supabaseClient.from("marketplace_payouts").select("id,order_id,amount,status,provider_reference,created_at").order("created_at",{ascending:false}).limit(100),15000,"Marketplace payouts"),
+      withTimeout(supabaseClient.from("marketplace_payouts").select("id,order_id,seller_id,amount,status,provider_reference,created_at").order("created_at",{ascending:false}).limit(100),15000,"Marketplace payouts"),
       withTimeout(supabaseClient.from("marketplace_product_moderation").select("product_id,status,risk_score,risk_level,report_count,updated_at").order("updated_at",{ascending:false}).limit(100),15000,"Marketplace moderation")
     ]);
     for (const result of [reports,disputes,risks,refunds,payouts,moderation]) if (result.error) throw result.error;
@@ -12139,13 +12163,35 @@ async function loadMarketplaceSafety() {
     targets.risks.innerHTML = rows(risks).length ? rows(risks).map(x =>
       '<tr><td>'+escapeHTML(x.signal)+'</td><td class="mono">'+escapeHTML(x.subject_user_id||"—")+'</td><td>'+badge(x.severity)+'</td><td>'+badge(x.review_status)+'</td><td>'+formatDate(x.created_at)+'</td></tr>'
     ).join("") : '<tr><td colspan="5" class="empty-row">No risk alerts.</td></tr>';
+    let sellerBankAccounts = [];
+    try {
+      const { data: bankRows, error: bankError } = await supabaseClient.from("bank_accounts")
+        .select("user_id,bank_name,account_name,account_number,is_default")
+        .order("is_default", { ascending: false }).limit(500);
+      if (bankError) throw bankError;
+      sellerBankAccounts = safeArray(bankRows);
+    } catch (bankError) {
+      console.warn("Marketplace seller bank details are not available in this admin view:", bankError);
+    }
+    const sellerBankMap = new Map();
+    sellerBankAccounts.forEach(account => {
+      const key = String(account.user_id || "");
+      if (key && (!sellerBankMap.has(key) || account.is_default)) sellerBankMap.set(key, account);
+    });
     const moneyRows = [
       ...rows(refunds).map(x=>({type:"Refund",id:x.order_id,amount:x.amount,status:x.status,ref:x.provider_reference})),
-      ...rows(payouts).map(x=>({type:"Payout",id:x.order_id,amount:x.amount,status:x.status,ref:x.provider_reference}))
+      ...rows(payouts).map(x=>({type:"Payout",id:x.order_id,payoutId:x.id,sellerId:x.seller_id,amount:x.amount,status:x.status,ref:x.provider_reference}))
     ];
-    targets.money.innerHTML = moneyRows.length ? moneyRows.map(x =>
-      '<tr><td>'+x.type+'</td><td class="mono">'+escapeHTML(x.id)+'</td><td>'+money(x.amount)+'</td><td>'+badge(x.status)+'</td><td class="mono">'+escapeHTML(x.ref||"—")+'</td></tr>'
-    ).join("") : '<tr><td colspan="5" class="empty-row">No refund or payout transactions.</td></tr>';
+    targets.money.innerHTML = moneyRows.length ? moneyRows.map(x => {
+      const bank = x.type === "Payout" ? sellerBankMap.get(String(x.sellerId || "")) : null;
+      const bankInfo = bank
+        ? '<br><small>'+escapeHTML(bank.bank_name)+' · '+escapeHTML(bank.account_name)+' · '+escapeHTML(bank.account_number)+'</small>'
+        : (x.type === "Payout" ? '<br><small>Seller bank account not found</small>' : '');
+      const action = x.type === "Payout" && ["eligible","processing"].includes(String(x.status).toLowerCase())
+        ? '<br><button class="btn btn-sm btn-success" style="margin-top:6px" onclick="recordMarketplacePayoutPaid(\''+escapeHTML(x.payoutId)+'\')">Record bank transfer</button>'
+        : '';
+      return '<tr><td>'+x.type+'</td><td class="mono">'+escapeHTML(x.id)+(x.sellerId?'<br><small>Seller: '+escapeHTML(x.sellerId)+'</small>':'')+bankInfo+'</td><td>'+money(x.amount)+'</td><td>'+badge(x.status)+action+'</td><td class="mono">'+escapeHTML(x.ref||"—")+'</td></tr>';
+    }).join("") : '<tr><td colspan="5" class="empty-row">No refund or payout transactions.</td></tr>';
     targets.moderation.innerHTML = rows(moderation).length ? rows(moderation).map(x =>
       '<tr><td class="mono">'+escapeHTML(x.product_id)+'</td><td>'+badge(x.risk_level)+'</td><td>'+escapeHTML(x.risk_score)+'</td><td>'+escapeHTML(x.report_count)+'</td><td>'+badge(x.status)+'</td></tr>'
     ).join("") : '<tr><td colspan="5" class="empty-row">No moderation flags.</td></tr>';
