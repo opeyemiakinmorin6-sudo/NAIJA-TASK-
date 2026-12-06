@@ -320,6 +320,70 @@ async function initiateMembership(user: {
 /* =========================================================
 POSTER TASK PAYMENT
 ========================================================= */
+async function reconcilePendingPosterPayment(payment: any, userId: string, userClient: ReturnType<typeof createClient>) {
+    const txRef = String(payment?.tx_ref || "").trim();
+    if (!txRef || !payment?.id || String(payment?.payment_method || "").toLowerCase() !== "flutterwave") {
+        return { status: "unresolved" as const };
+    }
+    const ageMs = Date.now() - new Date(payment.created_at).getTime();
+    let providerResponse: Response;
+    let providerResult: any = null;
+    try {
+        providerResponse = await fetch(
+            "https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=" + encodeURIComponent(txRef),
+            { method: "GET", headers: { Authorization: "Bearer " + FLW_SECRET_KEY, "Content-Type": "application/json" } }
+        );
+        try { providerResult = await providerResponse.json(); } catch { /* leave payment locked */ }
+    } catch {
+        return { status: "unresolved" as const };
+    }
+
+    const transaction = providerResult?.data;
+    if (providerResponse.ok && providerResult?.status === "success" && transaction &&
+        String(transaction.tx_ref || "") === txRef) {
+        const providerStatus = String(transaction.status || "").toLowerCase();
+        if (providerStatus === "successful") {
+            const amountMatches = Math.round(Number(transaction.amount) * 100) === Math.round(Number(payment.amount) * 100);
+            const currencyMatches = String(transaction.currency || "").toUpperCase() === "NGN";
+            if (!transaction.id || !amountMatches || !currencyMatches) {
+                return { status: "unresolved" as const };
+            }
+            try {
+                await verifyPosterPayment(userId, txRef, String(transaction.id), String(payment.id), userClient);
+                return { status: "successful" as const };
+            } catch (error) {
+                console.error("Poster payment reconciliation needs review:", error);
+                return { status: "unresolved" as const };
+            }
+        }
+        if (["failed", "cancelled", "canceled", "expired", "declined"].includes(providerStatus)) {
+            const { error } = await db.from("poster_payments").update({
+                status: "REJECTED",
+                payment_status: "failed",
+                rejection_reason: "Flutterwave confirmed that this payment did not succeed (" + providerStatus + ").",
+            }).eq("id", payment.id).eq("poster_id", userId)
+              .eq("payment_status", "pending").is("flw_transaction_id", null);
+            if (error) throw new Error("Flutterwave confirmed the poster payment failed, but its record could not be updated.");
+            return { status: "failed" as const };
+        }
+        return { status: "pending" as const };
+    }
+
+    const providerMessage = String(providerResult?.message || providerResult?.error || "").toLowerCase();
+    const definitelyNotFound = (providerResponse.status === 400 || providerResponse.status === 404) &&
+        /(not found|no transaction|transaction does not exist|invalid tx_ref)/i.test(providerMessage);
+    if (definitelyNotFound && Number.isFinite(ageMs) && ageMs >= 90 * 60 * 1000) {
+        const { error } = await db.from("poster_payments").update({
+            status: "REJECTED",
+            payment_status: "failed",
+            rejection_reason: "Flutterwave confirmed no transaction exists for this reference after the 90-minute safety window.",
+        }).eq("id", payment.id).eq("poster_id", userId)
+          .eq("payment_status", "pending").is("flw_transaction_id", null);
+        if (error) throw new Error("Flutterwave found no poster charge, but the pending record could not be released.");
+        return { status: "failed" as const };
+    }
+    return { status: "unresolved" as const };
+}
 async function initiatePosterPayment(user: {
     id: string;
     email?: string;
@@ -359,8 +423,21 @@ async function initiatePosterPayment(user: {
     let paymentId: string;
     let txRef: string;
     if (existing) {
-        const oldStatus = String(existing.status || "").toUpperCase();
-        const oldPaymentStatus = String(existing.payment_status || "").toLowerCase();
+        let oldStatus = String(existing.status || "").toUpperCase();
+        let oldPaymentStatus = String(existing.payment_status || "").toLowerCase();
+        if (oldPaymentStatus === "pending" && ["PENDING", "UNDER_REVIEW"].includes(oldStatus) &&
+            String(existing.payment_method || "").toLowerCase() === "flutterwave") {
+            const reconciliation = await reconcilePendingPosterPayment(existing, user.id, userClient);
+            if (reconciliation.status === "successful") {
+                throw new Error("Your previous poster payment was confirmed by Flutterwave. The task is awaiting administrator review; do not pay again.");
+            }
+            if (reconciliation.status === "failed") {
+                oldStatus = "REJECTED";
+                oldPaymentStatus = "failed";
+            } else {
+                throw new Error("Your previous poster payment is still being reconciled with Flutterwave. Do not pay again. Please retry the payment check later.");
+            }
+        }
         if (oldStatus === "APPROVED" || oldPaymentStatus === "paid" ||
             String(existing.flw_transaction_id || "").trim() !== "") {
             throw new Error("This task already has a paid or approved payment record.");
@@ -422,10 +499,18 @@ async function initiatePosterPayment(user: {
     returnUrl.searchParams.set("nt_poster_return", "1");
     returnUrl.searchParams.set("nt_poster_payment_id", paymentId);
     returnUrl.searchParams.set("task_id", taskId);
-    const result = await checkout(user.id, user.email || "", "poster_task", txRef, fee, returnUrl.toString(), {
-        payment_id: paymentId,
-        task_id: taskId,
-    });
+    let result: { success: boolean; payment_url: string; tx_ref: string };
+    try {
+        result = await checkout(user.id, user.email || "", "poster_task", txRef, fee, returnUrl.toString(), {
+            payment_id: paymentId,
+            task_id: taskId,
+        });
+    } catch (checkoutError) {
+        // Preserve the pending reference: Flutterwave may have created a checkout
+        // even if the response was lost. A retry reconciles this reference first.
+        console.error("Poster checkout creation did not complete; payment kept pending for reconciliation:", checkoutError);
+        throw new Error("Flutterwave checkout could not be opened. Your payment reference has been kept safe while we check whether a charge was created. Do not try another payment until this check finishes.");
+    }
     return {
         ...result,
         payment_id: paymentId,
@@ -442,11 +527,82 @@ async function initiateMarketplacePayment(_user: { id: string; email?: string },
 /* =========================================================
 ADVERTISEMENT PAYMENT
 ========================================================= */
+async function reconcilePendingAdPayment(payment: any, userId: string) {
+    const txRef = String(payment?.payment_reference || "").trim();
+    if (!txRef || !payment?.id) return { status: "unresolved" as const };
+    const ageMs = Date.now() - new Date(payment.created_at).getTime();
+    let providerResponse: Response;
+    let providerResult: any = null;
+    try {
+        providerResponse = await fetch(
+            "https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=" + encodeURIComponent(txRef),
+            { method: "GET", headers: { Authorization: "Bearer " + FLW_SECRET_KEY, "Content-Type": "application/json" } }
+        );
+        try { providerResult = await providerResponse.json(); } catch { /* keep payment pending */ }
+    } catch {
+        return { status: "unresolved" as const };
+    }
+
+    const transaction = providerResult?.data;
+    if (providerResponse.ok && providerResult?.status === "success" && transaction &&
+        String(transaction.tx_ref || "") === txRef) {
+        const providerStatus = String(transaction.status || "").toLowerCase();
+        if (providerStatus === "successful") {
+            const amountMatches = Math.round(Number(transaction.amount) * 100) === Math.round(Number(payment.amount) * 100);
+            const currencyMatches = String(transaction.currency || "").toUpperCase() === "NGN";
+            if (!transaction.id || !amountMatches || !currencyMatches) return { status: "unresolved" as const };
+            try {
+                await verifyAdPayment(userId, txRef, String(transaction.id));
+                return { status: "successful" as const };
+            } catch (error) {
+                console.error("Ad payment reconciliation needs review:", error);
+                return { status: "unresolved" as const };
+            }
+        }
+        if (["failed", "cancelled", "canceled", "expired", "declined"].includes(providerStatus)) {
+            const { error } = await db.from("ad_campaign_payments").update({ status: "failed" })
+                .eq("id", payment.id).eq("payer_user_id", userId)
+                .eq("status", "pending").is("flw_transaction_id", null);
+            if (error) throw new Error("Flutterwave confirmed the ad payment failed, but its record could not be updated.");
+            return { status: "failed" as const };
+        }
+        return { status: "pending" as const };
+    }
+
+    const providerMessage = String(providerResult?.message || providerResult?.error || "").toLowerCase();
+    const definitelyNotFound = (providerResponse.status === 400 || providerResponse.status === 404) &&
+        /(not found|no transaction|transaction does not exist|invalid tx_ref)/i.test(providerMessage);
+    if (definitelyNotFound && Number.isFinite(ageMs) && ageMs >= 90 * 60 * 1000) {
+        const { error } = await db.from("ad_campaign_payments").update({ status: "failed" })
+            .eq("id", payment.id).eq("payer_user_id", userId)
+            .eq("status", "pending").is("flw_transaction_id", null);
+        if (error) throw new Error("Flutterwave found no ad charge, but the pending record could not be released.");
+        return { status: "failed" as const };
+    }
+    return { status: "unresolved" as const };
+}
 async function initiateAdCampaign(user: {
     id: string;
     email?: string;
 }, body: Record<string, unknown>, redirectUrl: string) {
     const s = await settings();
+    const { data: pendingAdPayments, error: pendingAdError } = await db
+        .from("ad_campaign_payments")
+        .select("*")
+        .eq("payer_user_id", user.id)
+        .eq("status", "pending")
+        .order("created_at", { ascending: true })
+        .limit(10);
+    if (pendingAdError) throw new Error("Could not check your previous advertisement payment. No new charge was started.");
+    for (const pendingAd of pendingAdPayments || []) {
+        const reconciliation = await reconcilePendingAdPayment(pendingAd, user.id);
+        if (reconciliation.status === "successful") {
+            throw new Error("Your previous advertisement payment was confirmed. It is awaiting administrator approval; do not pay again.");
+        }
+        if (reconciliation.status !== "failed") {
+            throw new Error("A previous advertisement payment is still being reconciled with Flutterwave. Do not pay again until the check is complete.");
+        }
+    }
     const title = String(body.title || "").trim();
     const description = String(body.description || "").trim();
     const imageUrl = body.image_url
@@ -532,25 +688,11 @@ async function initiateAdCampaign(user: {
         result = await checkout(user.id, user.email || "", "advertisement", txRef, total, redirectUrl, { ad_id: ad.id });
     }
     catch (checkoutError) {
-        // Do not leave a misleading unpaid campaign/payment row when checkout
-        // could not be created. No payment can be verified against these rows.
-        const { error: cleanupPaymentError } = await db
-            .from("ad_campaign_payments")
-            .delete()
-            .eq("payment_reference", txRef)
-            .eq("payer_user_id", user.id)
-            .eq("status", "pending")
-            .is("flw_transaction_id", null);
-        const { error: cleanupAdError } = await db
-            .from("platform_ads")
-            .delete()
-            .eq("id", ad.id)
-            .eq("created_by", user.id)
-            .eq("active", false);
-        if (cleanupPaymentError || cleanupAdError) {
-            console.error("Pending ad checkout cleanup needs review:", cleanupPaymentError || cleanupAdError);
-        }
-        throw checkoutError;
+        // Do not delete a pending payment after a checkout transport/API error:
+        // Flutterwave may have created the charge before the response was lost.
+        // The next campaign attempt reconciles this exact reference first.
+        console.error("Ad checkout creation did not complete; payment kept pending for reconciliation:", checkoutError);
+        throw new Error("Flutterwave checkout could not be opened. Your advertisement payment reference has been kept safe while we check whether a charge was created. Do not pay again until this check finishes.");
     }
     return {
         ...result,
