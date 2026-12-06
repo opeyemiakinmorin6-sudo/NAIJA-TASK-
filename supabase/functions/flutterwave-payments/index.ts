@@ -520,9 +520,121 @@ async function initiatePosterPayment(user: {
 /* =========================================================
 MARKETPLACE PAYMENT
 ========================================================= */
-async function initiateMarketplacePayment(_user: { id: string; email?: string }, _orderId: string, _redirectUrl: string) {
-    // Fail closed: standard Flutterwave checkout is not protected escrow.
-    throw new Error("Marketplace checkout is temporarily disabled until protected settlement is configured.");
+async function releaseMarketplaceCheckoutReservation(orderId: string, txRef: string) {
+    const { error } = await db.rpc("marketplace_release_checkout_reservation", {
+        p_order_id: orderId,
+        p_tx_ref: txRef,
+    });
+    if (error) throw new Error("Flutterwave confirmed that this checkout did not complete, but stock could not be safely released. Contact support before retrying.");
+}
+
+async function reconcileMarketplaceCheckout(order: any, userId: string) {
+    const txRef = String(order?.tx_ref || "").trim();
+    if (!txRef) return { status: "none" as const };
+    if (String(order.payment_status || "").toLowerCase() === "paid") {
+        return { status: "paid" as const };
+    }
+    const ageMs = Date.now() - new Date(order.payment_started_at || order.created_at).getTime();
+    let providerResponse: Response;
+    let providerResult: any = null;
+    try {
+        providerResponse = await fetch(
+            "https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=" + encodeURIComponent(txRef),
+            { method: "GET", headers: { Authorization: "Bearer " + FLW_SECRET_KEY, "Content-Type": "application/json" } }
+        );
+        try { providerResult = await providerResponse.json(); } catch { /* keep checkout locked */ }
+    } catch {
+        return { status: "unresolved" as const };
+    }
+
+    const transaction = providerResult?.data;
+    if (providerResponse.ok && providerResult?.status === "success" && transaction &&
+        String(transaction.tx_ref || "") === txRef) {
+        const providerStatus = String(transaction.status || "").toLowerCase();
+        if (providerStatus === "successful") {
+            try {
+                await verifyMarketplacePayment(userId, txRef, String(transaction.id || ""), String(order.id));
+                return { status: "paid" as const };
+            } catch (error) {
+                console.error("Marketplace payment reconciliation needs review:", error);
+                return { status: "unresolved" as const };
+            }
+        }
+        if (["failed", "cancelled", "canceled", "expired", "declined"].includes(providerStatus)) {
+            await releaseMarketplaceCheckoutReservation(String(order.id), txRef);
+            return { status: "failed" as const };
+        }
+        return { status: "pending" as const };
+    }
+
+    const providerMessage = String(providerResult?.message || providerResult?.error || "").toLowerCase();
+    const definitelyNotFound = (providerResponse.status === 400 || providerResponse.status === 404) &&
+        /(not found|no transaction|transaction does not exist|invalid tx_ref)/i.test(providerMessage);
+    if (definitelyNotFound && Number.isFinite(ageMs) && ageMs >= 90 * 60 * 1000) {
+        await releaseMarketplaceCheckoutReservation(String(order.id), txRef);
+        return { status: "failed" as const };
+    }
+    return { status: "unresolved" as const };
+}
+
+async function initiateMarketplacePayment(user: { id: string; email?: string }, orderId: string, redirectUrl: string) {
+    if (!orderId || !/^[0-9a-f-]{36}$/i.test(orderId)) {
+        throw new Error("A valid marketplace order is required.");
+    }
+    const { data: order, error } = await db.from("marketplace_orders")
+        .select("id,buyer_id,seller_id,status,payment_status,protection_status,payout_status,stock_reservation_status,tx_ref,flw_transaction_id,total_amount,created_at,payment_started_at")
+        .eq("id", orderId).eq("buyer_id", user.id).maybeSingle();
+    if (error || !order) throw new Error("This marketplace order was not found for your account.");
+    if (String(order.payment_status || "").toLowerCase() === "paid") {
+        return { success: true, already_paid: true, message: "This order is already paid. No new charge was started." };
+    }
+    if (!["seller_approved_pending_payment", "awaiting_payment"].includes(String(order.status || "").toLowerCase())) {
+        throw new Error("The seller must approve this order before you can pay.");
+    }
+    const amount = amountOf(order.total_amount);
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error("This order has an invalid payment amount.");
+
+    if (order.tx_ref) {
+        const reconciled = await reconcileMarketplaceCheckout(order, user.id);
+        if (reconciled.status === "paid") {
+            return { success: true, already_paid: true, message: "Flutterwave confirmed your earlier payment. Your order is paid and awaiting seller fulfilment." };
+        }
+        if (reconciled.status !== "failed") {
+            throw new Error(reconciled.status === "pending"
+                ? "A Flutterwave payment for this order is still pending. Do not pay again; refresh My Orders shortly."
+                : "The previous payment reference is still being checked. Do not pay again yet; retry after the status is resolved.");
+        }
+        const refreshed = await db.from("marketplace_orders")
+            .select("id,buyer_id,status,payment_status,tx_ref,total_amount,created_at")
+            .eq("id", orderId).eq("buyer_id", user.id).maybeSingle();
+        if (refreshed.error || !refreshed.data) throw new Error("Could not refresh the order after checking its previous payment.");
+        order.tx_ref = refreshed.data.tx_ref;
+        order.status = refreshed.data.status;
+    }
+
+    const txRef = "NTM-" + crypto.randomUUID();
+    const { data: reservation, error: reserveError } = await db.rpc("marketplace_start_checkout", {
+        p_order_id: orderId,
+        p_buyer_id: user.id,
+        p_tx_ref: txRef,
+    });
+    if (reserveError) throw new Error(reserveError.message || "Could not reserve product stock for checkout.");
+    if (reservation?.already_paid) {
+        return { success: true, already_paid: true, message: "This order is already paid." };
+    }
+
+    try {
+        const result = await checkout(user.id, user.email || "", "marketplace order", txRef, amount, redirectUrl, {
+            order_id: orderId,
+            seller_id: order.seller_id,
+        });
+        return { ...result, order_id: orderId, amount };
+    } catch (checkoutError) {
+        // Keep the reserved stock and reference until Flutterwave has been checked.
+        // The provider may have created a charge even if the response was lost.
+        console.error("Marketplace checkout creation did not complete; reference retained:", checkoutError);
+        throw new Error("Flutterwave checkout could not be opened. Your order's payment reference is being checked safely. Do not start another payment or pay the seller directly yet.");
+    }
 }
 /* =========================================================
 ADVERTISEMENT PAYMENT
@@ -1121,10 +1233,171 @@ async function verifyPosterPayment(userId: string, txRef: string, transactionId:
 /* =========================================================
 VERIFY MARKETPLACE PAYMENT
 ========================================================= */
-async function verifyMarketplacePayment(_userId: string, _txRef: string, _transactionId: string, _orderId: string) {
-    // Fail closed: never mark a Marketplace order paid without protected funds.
-    throw new Error("Marketplace checkout is temporarily disabled. No payment was accepted. Do not transfer money directly to a seller.");
+async function verifyMarketplacePayment(userId: string, txRef: string, transactionId: string, orderId: string) {
+    if (!userId || !txRef || !transactionId || !orderId) {
+        throw new Error("The marketplace payment return is incomplete. Do not pay again; contact support if you were charged.");
+    }
+    const { data: order, error } = await db.from("marketplace_orders")
+        .select("id,buyer_id,seller_id,status,payment_status,protection_status,tx_ref,flw_transaction_id,total_amount,stock_reservation_status")
+        .eq("id", orderId).eq("buyer_id", userId).eq("tx_ref", txRef).maybeSingle();
+    if (error || !order) throw new Error("The payment reference does not match an order on your account.");
+
+    const transaction = await verifyTransaction(transactionId, txRef);
+    requireExactAmount(transaction.amount, order.total_amount);
+
+    await claimFlutterwaveTransaction(
+        String(transaction.id),
+        "marketplace_orders",
+        String(order.id),
+        txRef,
+        userId,
+        order.total_amount
+    );
+
+    const { data: result, error: confirmError } = await db.rpc("marketplace_mark_checkout_paid", {
+        p_order_id: orderId,
+        p_buyer_id: userId,
+        p_tx_ref: txRef,
+        p_flw_transaction_id: String(transaction.id),
+    });
+    if (confirmError || !result?.success) {
+        throw new Error("Flutterwave verified the charge, but NAIJA TASK could not finish updating the order. Do not pay again; contact support with reference " + txRef + ".");
+    }
+    return {
+        success: true,
+        already_verified: result.already_paid === true,
+        protection_status: "held",
+        awaiting_seller_fulfilment: true,
+    };
 }
+async function saveMarketplaceSellerBankAccount(userId: string, bankCode: string, accountNumber: string) {
+    const verified = await resolveNigerianAccount(bankCode, accountNumber);
+    const { error: clearError } = await db.from("bank_accounts")
+        .update({ is_default: false }).eq("user_id", userId);
+    if (clearError) throw new Error("Could not prepare your saved payout account.");
+    const { data, error } = await db.from("bank_accounts").upsert({
+        user_id: userId,
+        bank_code: verified.bank_code,
+        bank_name: verified.bank_name,
+        account_number: verified.account_number,
+        account_name: verified.account_name,
+        is_default: true,
+        is_verified: true,
+        verified_at: new Date().toISOString(),
+    }, { onConflict: "user_id,bank_code,account_number" })
+        .select("user_id,bank_code,bank_name,account_number,account_name,is_default,is_verified,verified_at")
+        .single();
+    if (error || !data) throw new Error("Your verified seller payout bank account could not be saved.");
+    return { success: true, bank_account: data };
+}
+
+async function adminProcessMarketplaceRefund(adminUserId: string, refundId: string, userClient: ReturnType<typeof createClient>) {
+    const { data: admin, error: adminError } = await userClient.from("admin_users")
+        .select("user_id").eq("user_id", adminUserId).eq("active", true).maybeSingle();
+    if (adminError || !admin) throw new Error("Administrator access is required to process marketplace refunds.");
+
+    const { data: refund, error: refundError } = await db.from("marketplace_refunds")
+        .select("id,order_id,buyer_id,amount,currency,status,provider,provider_reference,dispute_id")
+        .eq("id", refundId).maybeSingle();
+    if (refundError || !refund) throw new Error("Marketplace refund request not found.");
+    const { data: order, error: orderError } = await db.from("marketplace_orders")
+        .select("id,flw_transaction_id,payment_status,payout_status,protection_status")
+        .eq("id", refund.order_id).maybeSingle();
+    if (orderError || !order || order.payment_status !== "paid" || !order.flw_transaction_id) {
+        throw new Error("The original verified marketplace payment could not be found.");
+    }
+    if (order.payout_status === "paid" || order.protection_status === "released") {
+        throw new Error("Seller payout was already released. This refund needs manual administrator handling.");
+    }
+
+    let providerRefund: any = null;
+    if (refund.provider_reference) {
+        const fetched = await flutterwave("/refunds/" + encodeURIComponent(String(refund.provider_reference)), { method: "GET" });
+        providerRefund = fetched?.data || fetched;
+    } else {
+        if (String(refund.status).toLowerCase() !== "requested") {
+            return {
+                success: false,
+                status: "processing",
+                message: "The refund request has already been submitted or is awaiting reconciliation. Do not submit another refund. Check Flutterwave's refund history using the original transaction."
+            };
+        }
+        const { data: claimed, error: claimError } = await db.from("marketplace_refunds")
+            .update({ status: "processing", failure_reason: null })
+            .eq("id", refundId).eq("status", "requested").is("provider_reference", null)
+            .select("id").maybeSingle();
+        if (claimError || !claimed) {
+            return { success: false, status: "processing", message: "Another administrator may already be processing this refund. Do not submit it again." };
+        }
+        try {
+            const created = await flutterwave("/transactions/" + encodeURIComponent(String(order.flw_transaction_id)) + "/refund", {
+                method: "POST",
+                body: JSON.stringify({
+                    amount: amountOf(refund.amount),
+                    comments: "NAIJA TASK Marketplace order refund " + String(refund.order_id),
+                }),
+            });
+            providerRefund = created?.data;
+            if (!providerRefund?.id) throw new Error("Flutterwave did not return a refund reference.");
+        } catch (error) {
+            await db.from("marketplace_refunds").update({
+                failure_reason: error instanceof Error ? error.message.slice(0, 500) : "Refund submission result is unknown.",
+            }).eq("id", refundId).eq("status", "processing").is("provider_reference", null);
+            console.error("Marketplace refund submission needs dashboard reconciliation:", error);
+            return {
+                success: false,
+                status: "processing",
+                message: "Flutterwave did not return a conclusive refund result. The request is locked against duplicate submission. Check Flutterwave's refund history before taking any further action."
+            };
+        }
+    }
+
+    const refundAmount = providerRefund?.amount_refunded;
+    if (refundAmount !== undefined && Math.round(amountOf(refundAmount) * 100) !== Math.round(amountOf(refund.amount) * 100)) {
+        throw new Error("Flutterwave's refund amount does not match the approved marketplace refund. Administrator review is required.");
+    }
+    const linkedTransactionId = providerRefund?.transaction_id || providerRefund?.tx_id;
+    if (linkedTransactionId && String(linkedTransactionId) !== String(order.flw_transaction_id)) {
+        throw new Error("Flutterwave's refund record does not match this marketplace payment. Administrator review is required.");
+    }
+    const providerStatus = String(providerRefund?.status || "").toLowerCase();
+    const completedStatuses = ["completed-bank-transfer", "completed-momo", "completed-mpgs", "completed-offline", "completed-preauth", "succeeded"];
+    const failedStatuses = ["failed", "cancelled", "canceled", "rejected"];
+    const mappedStatus = completedStatuses.includes(providerStatus) ? "succeeded"
+        : failedStatuses.includes(providerStatus) ? "failed" : "processing";
+    const providerReference = providerRefund?.id ? String(providerRefund.id) : String(refund.provider_reference || "");
+    const { error: saveError } = await db.from("marketplace_refunds").update({
+        status: mappedStatus,
+        provider: "flutterwave",
+        provider_reference: providerReference || null,
+        processed_at: mappedStatus === "succeeded" || mappedStatus === "failed" ? new Date().toISOString() : null,
+        failure_reason: mappedStatus === "failed" ? "Flutterwave reports that the refund failed." : null,
+    }).eq("id", refundId);
+    if (saveError) throw new Error("Flutterwave refund status was received but could not be saved. Check the refund reference in Flutterwave.");
+
+    if (mappedStatus === "succeeded") {
+        const { error: orderUpdateError } = await db.from("marketplace_orders").update({
+            payment_status: "refunded",
+            protection_status: "refunded",
+            payout_status: "blocked",
+            status: "refunded",
+            updated_at: new Date().toISOString(),
+        }).eq("id", refund.order_id);
+        if (orderUpdateError) throw new Error("Refund succeeded at Flutterwave, but the order record needs administrator reconciliation.");
+    }
+
+    return {
+        success: mappedStatus === "succeeded",
+        status: mappedStatus,
+        refund_reference: providerReference || null,
+        message: mappedStatus === "succeeded"
+            ? "Flutterwave confirms the marketplace refund is complete."
+            : mappedStatus === "failed"
+                ? "Flutterwave reports that the refund failed. Seller payout remains blocked; review the refund in Flutterwave."
+                : "Flutterwave has accepted or is still processing the refund. It is not yet marked complete."
+    };
+}
+
 /* =========================================================
 VERIFY ADVERTISEMENT PAYMENT
 ========================================================= */
@@ -1594,11 +1867,17 @@ Deno.serve(async (req: Request) => {
             const resolved = await resolveNigerianAccount(String(body.bank_code || ""), String(body.account_number || ""));
             return response(req, { success: true, ...resolved });
         }
+        if (action === "save_marketplace_seller_bank_account") {
+            return response(req, await saveMarketplaceSellerBankAccount(user.id, String(body.bank_code || ""), String(body.account_number || "")));
+        }
         if (action === "request_withdrawal") {
             return response(req, await createVerifiedWithdrawal(user.id, body));
         }
         if (action === "admin_send_or_check_withdrawal_transfer") {
             return response(req, await adminSendOrCheckWithdrawalTransfer(user.id, Number(body.withdrawal_id), userClient));
+        }
+        if (action === "admin_process_marketplace_refund") {
+            return response(req, await adminProcessMarketplaceRefund(user.id, String(body.refund_id || ""), userClient));
         }
         if (action === "admin_reconcile_pending_membership") {
             return response(req, await adminReconcilePendingMembershipPayments(user.id));
@@ -1611,7 +1890,7 @@ Deno.serve(async (req: Request) => {
                 return response(req, await initiatePosterPayment(user, String(metadata.task_id || ""), redirectUrl, userClient));
             }
             if (purpose === "marketplace") {
-                return errorResponse(req, "NAIJA TASK protected marketplace checkout is not enabled yet. No marketplace payment has been initiated. Please do not pay sellers directly.", 503);
+                return response(req, await initiateMarketplacePayment(user, String(metadata.order_id || ""), redirectUrl));
             }
             if (purpose === "advertisement") {
                 return response(req, await initiateAdCampaign(user, body, redirectUrl));
