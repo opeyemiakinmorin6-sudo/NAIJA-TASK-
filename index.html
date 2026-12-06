@@ -531,12 +531,13 @@ header.sticky #homepageInstallApp{
       </a>
     </section>    
     <section class="pb-12">
-      <div class="page-width grid grid-cols-2 gap-3">
-        <div class="stat-card"><div class="stat-number" id="statApprovedTasks">10,000</div><div class="stat-label">Approved Task Completions</div></div>
-        <div class="stat-card"><div class="stat-number" id="statApprovedRewards">₦600,000</div><div class="stat-label">Approved Task Rewards</div></div>
-        <div class="stat-card"><div class="stat-number" id="statRegisteredUsers">15,000</div><div class="stat-label">Registered Members</div></div>
-        <div class="stat-card"><div class="stat-number" id="statActiveTaskers">14,700</div><div class="stat-label">Active Taskers · 40 days</div></div>
+      <div class="page-width grid grid-cols-2 gap-3" aria-live="polite" aria-label="Live NAIJA TASK statistics">
+        <div class="stat-card"><div class="stat-number" id="statApprovedTasks">—</div><div class="stat-label">Approved Task Completions</div></div>
+        <div class="stat-card"><div class="stat-number" id="statApprovedRewards">—</div><div class="stat-label">Approved Task Rewards</div></div>
+        <div class="stat-card"><div class="stat-number" id="statRegisteredUsers">—</div><div class="stat-label">Registered Members</div></div>
+        <div class="stat-card"><div class="stat-number" id="statActiveTaskers">—</div><div class="stat-label">Active Taskers · 40 days</div></div>
       </div>
+      <p class="page-width mt-3 text-center text-[10px] leading-5 text-[#647568]">Live figures from platform records. Active Taskers counts unique Taskers with a submission or completion in the last 40 days.</p>
     </section>
 
     <section id="how-it-works" class="section-space bg-white">
@@ -941,7 +942,8 @@ header.sticky #homepageInstallApp{
     const results=await Promise.all([
       settle(db.rpc('get_public_task_previews',{p_limit:3})),
       settle(db.rpc('get_tasker_leaderboard_with_profiles',{p_limit:5})),
-      settle(db.rpc('get_public_referral_leaderboard',{p_limit:5}))
+      settle(db.rpc('get_public_referral_leaderboard',{p_limit:5})),
+      settle(db.rpc('get_public_homepage_stats'))
     ]);
     const tasks=results[0];
     if(tasks.status==='fulfilled'&&!tasks.value.error&&Array.isArray(tasks.value.data)){
@@ -961,7 +963,18 @@ header.sticky #homepageInstallApp{
       if(referrals.value.data.length){referrals.value.data.forEach(person=>referralBox.appendChild(referralRow(person)));referralStatus.textContent='Updated rankings';}
       else{state(referralBox,'No registered referrals yet. Invite friends and help grow the NAIJA TASK community.');referralStatus.textContent='Awaiting referrals';}
     }else{state(referralBox,'Referral rankings could not be loaded right now.');referralStatus.textContent='Could not load';}
-    // Public homepage statistics are the figures approved for display by the site owner.
+    const stats=results[3];
+    if(stats.status==='fulfilled'&&!stats.value.error&&Array.isArray(stats.value.data)&&stats.value.data.length){
+      const row=stats.value.data[0];
+      const setStat=(key,value)=>{const element=document.getElementById(statIds[key]);if(element)element.textContent=value;};
+      setStat('approvedTasks',Number(row.approved_task_completions||0).toLocaleString('en-NG'));
+      setStat('approvedRewards',money(row.approved_task_rewards));
+      setStat('registeredUsers',Number(row.registered_members||0).toLocaleString('en-NG'));
+      setStat('activeTaskers',Number(row.active_taskers_40d||0).toLocaleString('en-NG'));
+    }else{
+      Object.values(statIds).forEach(id=>{const element=document.getElementById(id);if(element)element.textContent='—';});
+      console.warn('NAIJA TASK live homepage statistics could not be loaded.',stats.value&&stats.value.error||stats.reason||'No statistics returned');
+    }
   }
   load();
 })();
