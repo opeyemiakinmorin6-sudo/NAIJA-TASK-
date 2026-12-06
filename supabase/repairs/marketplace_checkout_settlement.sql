@@ -161,8 +161,22 @@ drop policy if exists bank_accounts_delete_own on public.bank_accounts;
 revoke insert,update,delete on public.bank_accounts from anon,authenticated;
 grant select on public.bank_accounts to authenticated;
 
+drop policy if exists marketplace_payouts_admin_read on public.marketplace_payouts;
+drop policy if exists marketplace_payouts_admin_manage on public.marketplace_payouts;
+create policy marketplace_payouts_admin_manage on public.marketplace_payouts
+  for all to authenticated
+  using (exists(select 1 from public.admin_users a where a.user_id=(select auth.uid()) and a.active is true))
+  with check (exists(select 1 from public.admin_users a where a.user_id=(select auth.uid()) and a.active is true));
+
+drop policy if exists marketplace_refunds_admin_read on public.marketplace_refunds;
+drop policy if exists marketplace_refunds_admin_manage on public.marketplace_refunds;
+create policy marketplace_refunds_admin_manage on public.marketplace_refunds
+  for all to authenticated
+  using (exists(select 1 from public.admin_users a where a.user_id=(select auth.uid()) and a.active is true))
+  with check (exists(select 1 from public.admin_users a where a.user_id=(select auth.uid()) and a.active is true));
+
 create or replace function public.admin_mark_marketplace_payout_paid(p_payout_id uuid,p_provider_reference text)
-returns jsonb language plpgsql security definer set search_path=pg_catalog,public,auth as $$
+returns jsonb language plpgsql security invoker set search_path=pg_catalog,public,auth as $$
 declare v_admin uuid:=auth.uid(); v_payout public.marketplace_payouts%rowtype; v_order public.marketplace_orders%rowtype;
 begin
   if v_admin is null or not exists(select 1 from public.admin_users a where a.user_id=v_admin and a.active is true) then
@@ -202,7 +216,7 @@ revoke all on function public.admin_mark_marketplace_payout_paid(uuid,text) from
 grant execute on function public.admin_mark_marketplace_payout_paid(uuid,text) to authenticated;
 
 create or replace function public.admin_create_marketplace_refund_request(p_dispute_id uuid)
-returns jsonb language plpgsql security definer set search_path=pg_catalog,public,auth as $$
+returns jsonb language plpgsql security invoker set search_path=pg_catalog,public,auth as $$
 declare v_admin uuid:=auth.uid(); v_dispute public.marketplace_disputes%rowtype; v_order public.marketplace_orders%rowtype; v_refund public.marketplace_refunds%rowtype;
 begin
   if v_admin is null or not exists(select 1 from public.admin_users a where a.user_id=v_admin and a.active is true) then
