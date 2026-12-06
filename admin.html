@@ -8286,7 +8286,7 @@ function renderWithdrawals(rows) {
     if (status === "pending") {
       actions = '<div class="row-actions"><button class="small-btn success-btn" onclick="approveWithdrawal(\''+id+'\')">Approve</button><button class="small-btn danger-btn" onclick="rejectWithdrawal(\''+id+'\')">Reject</button></div>';
     } else if (status === "approved") {
-      actions = '<div class="row-actions"><button class="small-btn success-btn" onclick="markWithdrawalPaid(\''+id+'\')">Mark bank transfer paid</button><button class="small-btn danger-btn" onclick="refundWithdrawal(\''+id+'\')">Refund to wallet</button></div>';
+      actions = '<div class="row-actions"><button class="small-btn success-btn" onclick="sendOrCheckWithdrawalTransfer(\''+id+'\')">Send / Check Flutterwave payout</button><button class="small-btn danger-btn" onclick="refundWithdrawal(\''+id+'\')">Refund to wallet</button></div>';
     }
     const payoutReference = row.payout_reference
       ? '<small>Bank ref: '+escapeHTML(row.payout_reference)+'</small>' : '';
@@ -8416,6 +8416,46 @@ async function approveWithdrawal(id) {
       "danger"
     );
 
+  } finally {
+    setLoading(false);
+  }
+}
+
+
+async function sendOrCheckWithdrawalTransfer(id) {
+  if (!id) return;
+  const confirmed = await uiConfirm(
+    "Send this approved withdrawal to the verified bank account using Flutterwave?\n\n" +
+    "The first request may create a real bank transfer. Later clicks check the same transfer status and will not create a duplicate while the result is pending or unknown. " +
+    "Confirm the amount and bank details before continuing."
+  );
+  if (!confirmed) return;
+  try {
+    setLoading(true, "Sending or checking Flutterwave bank payout...");
+    const { data, error } = await supabaseClient.functions.invoke("flutterwave-payments", {
+      body: {
+        action: "admin_send_or_check_withdrawal_transfer",
+        withdrawal_id: Number(id)
+      }
+    });
+    if (error) throw error;
+    if (!data || typeof data !== "object") throw new Error("Flutterwave did not return a payout status.");
+    await writeAudit("flutterwave_withdrawal_payout_check", id, {
+      status: data.status || "unknown",
+      transfer_reference: data.transfer_reference || null,
+      message: data.message || null
+    });
+    if (data.status === "paid") toast(data.message || "Flutterwave confirmed the bank payout.", "success");
+    else if (data.status === "processing") toast(data.message || "Flutterwave is processing the bank payout. Check again later.", "warning");
+    else if (data.status === "failed") toast(data.message || "Flutterwave reports that the transfer failed. The withdrawal remains unpaid.", "danger");
+    else if (data.status === "review_required" || data.status === "successful_review") toast(data.message || "Payout requires administrator review. Do not resend.", "danger");
+    else toast(data.message || "Payout status is not yet confirmed. Do not resend; check again later.", "warning");
+    await loadWithdrawals();
+    await loadOverview();
+    await loadWalletLedger();
+  } catch (error) {
+    reportError("sendOrCheckWithdrawalTransfer", error);
+    toast(errorMessage(error, "Flutterwave payout could not be completed or checked. Do not make a manual duplicate transfer."), "danger");
   } finally {
     setLoading(false);
   }
@@ -12954,6 +12994,7 @@ window.NAIJA_TASK_ADMIN = {
   rejectCurrentProof,
   approveWithdrawal,
   rejectWithdrawal,
+  sendOrCheckWithdrawalTransfer,
   markWithdrawalPaid,
   refundWithdrawal,
   reconcileMembershipPayments,
