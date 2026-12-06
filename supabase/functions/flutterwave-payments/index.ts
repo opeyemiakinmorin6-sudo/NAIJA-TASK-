@@ -1307,7 +1307,7 @@ async function saveWithdrawalPayoutSummary(withdrawalId: number, status: string,
     }).eq("id", withdrawalId);
     if (error) throw new Error("Could not save the withdrawal payout status for the administrator.");
 }
-async function syncFlutterwaveWithdrawalTransfer(withdrawal: any, attempt: any) {
+async function syncFlutterwaveWithdrawalTransfer(withdrawal: any, attempt: any, userClient: ReturnType<typeof createClient>) {
     let providerResult: any;
     try {
         if (attempt.flw_transfer_id) {
@@ -1377,7 +1377,7 @@ async function syncFlutterwaveWithdrawalTransfer(withdrawal: any, attempt: any) 
         }).eq("id", attempt.id);
         if (attemptError) throw new Error("Flutterwave confirmed the transfer, but the payout record could not be updated. Check status again; do not resend.");
         await saveWithdrawalPayoutSummary(Number(withdrawal.id), "successful", String(transfer.reference), transferId);
-        const { data: paid, error: paidError } = await db.rpc("admin_mark_withdrawal_paid_safe", {
+        const { data: paid, error: paidError } = await userClient.rpc("admin_mark_withdrawal_paid_safe", {
             p_withdrawal_id: withdrawal.id,
             p_payout_reference: String(transfer.reference),
         });
@@ -1415,7 +1415,7 @@ async function syncFlutterwaveWithdrawalTransfer(withdrawal: any, attempt: any) 
     return { success: true, status: "processing", transfer_reference: transfer.reference, message: "Flutterwave has accepted the transfer, but it is not yet confirmed as successful. NAIJA TASK will not mark it paid until Flutterwave confirms completion." };
 }
 
-async function adminSendOrCheckWithdrawalTransfer(adminUserId: string, withdrawalId: number) {
+async function adminSendOrCheckWithdrawalTransfer(adminUserId: string, withdrawalId: number, userClient: ReturnType<typeof createClient>) {
     await requireActivePayoutAdmin(adminUserId);
     if (!Number.isSafeInteger(withdrawalId) || withdrawalId <= 0) throw new Error("A valid withdrawal ID is required.");
 
@@ -1442,7 +1442,7 @@ async function adminSendOrCheckWithdrawalTransfer(adminUserId: string, withdrawa
     if (existingError) throw new Error("Could not check whether this withdrawal already has a Flutterwave transfer.");
 
     if (existing && ["initiating", "unknown", "processing", "successful", "review_required"].includes(String(existing.status))) {
-        return await syncFlutterwaveWithdrawalTransfer(withdrawal, existing);
+        return await syncFlutterwaveWithdrawalTransfer(withdrawal, existing, userClient);
     }
 
     let attempt = existing;
@@ -1475,7 +1475,7 @@ async function adminSendOrCheckWithdrawalTransfer(adminUserId: string, withdrawa
             // A concurrent admin click may have created the unique row.
             const { data: raced } = await db.from("flutterwave_withdrawal_transfers")
                 .select("*").eq("withdrawal_id", withdrawalId).maybeSingle();
-            if (raced) return await syncFlutterwaveWithdrawalTransfer(withdrawal, raced);
+            if (raced) return await syncFlutterwaveWithdrawalTransfer(withdrawal, raced, userClient);
             throw new Error("Could not safely reserve a unique payout reference. No transfer was sent.");
         }
         attempt = created;
@@ -1515,7 +1515,7 @@ async function adminSendOrCheckWithdrawalTransfer(adminUserId: string, withdrawa
         return await syncFlutterwaveWithdrawalTransfer(withdrawal, {
             ...attempt,
             flw_transfer_id: transfer.id ? String(transfer.id) : null,
-        });
+        }, userClient);
     } catch (error) {
         await db.from("flutterwave_withdrawal_transfers").update({
             status: "unknown",
@@ -1598,7 +1598,7 @@ Deno.serve(async (req: Request) => {
             return response(req, await createVerifiedWithdrawal(user.id, body));
         }
         if (action === "admin_send_or_check_withdrawal_transfer") {
-            return response(req, await adminSendOrCheckWithdrawalTransfer(user.id, Number(body.withdrawal_id)));
+            return response(req, await adminSendOrCheckWithdrawalTransfer(user.id, Number(body.withdrawal_id), userClient));
         }
         if (action === "admin_reconcile_pending_membership") {
             return response(req, await adminReconcilePendingMembershipPayments(user.id));
