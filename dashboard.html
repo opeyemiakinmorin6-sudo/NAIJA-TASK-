@@ -1548,6 +1548,19 @@ header.topbar .top-actions .icon-button svg{display:block!important;width:20px!i
 @media(min-width:600px){.nt-withdrawal-goal{padding:21px}.nt-goal-choice-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
 </style>
 
+
+<style id="nt-task-streak-styles">
+.nt-streak-card{display:flex;align-items:center;gap:13px;margin:0 0 22px;padding:16px;background:linear-gradient(110deg,#fff8e9,#fff);border:1px solid #f1dfb7;border-radius:18px;box-shadow:0 7px 20px rgba(104,72,12,.06)}
+.nt-streak-icon{flex:0 0 48px;width:48px;height:48px;display:grid;place-items:center;background:#fff0d1;border-radius:15px;font-size:27px}
+.nt-streak-copy{min-width:0;flex:1}
+.nt-streak-kicker{color:#9a6b16;font-size:9px;font-weight:900;letter-spacing:1px}
+.nt-streak-copy h2{margin:3px 0;color:#302819;font-size:16px}
+.nt-streak-copy p{margin:0;color:#9a5a0b;font-size:13px;font-weight:900}
+.nt-streak-copy small{display:block;margin-top:4px;color:#7d7567;font-size:10px;line-height:1.4}
+.nt-streak-count{flex:0 0 auto;min-width:57px;text-align:center;padding-left:10px;border-left:1px solid #efdfbf}
+.nt-streak-count strong{display:block;color:#b45b0b;font-size:25px;line-height:1.1;font-weight:950}
+.nt-streak-count span{display:block;margin-top:4px;color:#8a7654;font-size:8px;font-weight:900;letter-spacing:.5px}
+</style>
 </head>
 <body>
 
@@ -1606,6 +1619,17 @@ header.topbar .top-actions .icon-button svg{display:block!important;width:20px!i
     </div>
     <p class="nt-goal-save-status" id="ntGoalSaveStatus" aria-live="polite">Your choice is saved to your account.</p>
   </div>
+</section>
+
+<section class="nt-streak-card" id="ntTaskStreak" aria-labelledby="ntStreakTitle">
+  <div class="nt-streak-icon" aria-hidden="true">🔥</div>
+  <div class="nt-streak-copy">
+    <span class="nt-streak-kicker">KEEP YOUR MOMENTUM</span>
+    <h2 id="ntStreakTitle">Task streak</h2>
+    <p id="ntStreakValue">0 days</p>
+    <small id="ntStreakHint">Complete an approved task to start your streak.</small>
+  </div>
+  <div class="nt-streak-count"><strong id="ntStreakDays">0</strong><span>DAY STREAK</span></div>
 </section>
 <section class="nt-approved-accounts" id="approvedSocialUsernames" aria-labelledby="approvedSocialTitle">
  <div class="nt-approved-head"><div class="nt-approved-title" id="approvedSocialTitle">✅ Approved Usernames <span class="nt-approved-count" id="approvedSocialCount">—</span></div><button class="nt-approved-refresh" type="button" onclick="loadApprovedSocialUsernames()">↻ Refresh</button></div>
@@ -2190,9 +2214,46 @@ async function loadSubmissionStats(){
   const safeRewards = (rewardRows || []).filter(row => Number.isFinite(Number(row.amount)));
   const actualTaskEarnings = safeRewards.reduce((sum, row) => sum + Number(row.amount || 0), 0);
   setText("earnedAmount", money(actualTaskEarnings));
+  renderTaskStreak(safeRewards);
   renderEarningsTrend(safeRewards);
 }
 
+function ntLagosDateKey(value){
+  const date=new Date(value);
+  if(Number.isNaN(date.getTime()))return "";
+  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Lagos",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(date);
+  const values={};
+  parts.forEach(part=>{if(part.type!=="literal")values[part.type]=part.value;});
+  return values.year+"-"+values.month+"-"+values.day;
+}
+function ntShiftDateKey(key,days){
+  const [year,month,day]=key.split("-").map(Number);
+  const date=new Date(Date.UTC(year,month-1,day+days));
+  return date.toISOString().slice(0,10);
+}
+function renderTaskStreak(rewardRows){
+  const card=document.getElementById("ntTaskStreak");
+  if(!card)return;
+  const activeDays=new Set((rewardRows||[]).filter(row=>Number(row.amount)>0&&row.created_at).map(row=>ntLagosDateKey(row.created_at)).filter(Boolean));
+  const today=ntLagosDateKey(new Date());
+  const yesterday=ntShiftDateKey(today,-1);
+  let streak=0;
+  let cursor=activeDays.has(today)?today:(activeDays.has(yesterday)?yesterday:"");
+  while(cursor&&activeDays.has(cursor)){
+    streak++;
+    cursor=ntShiftDateKey(cursor,-1);
+  }
+  const days=document.getElementById("ntStreakDays");
+  const value=document.getElementById("ntStreakValue");
+  const hint=document.getElementById("ntStreakHint");
+  if(days)days.textContent=String(streak);
+  if(value)value.textContent=streak===1?"1-day streak":streak>1?streak+"-day streak":"No active streak yet";
+  if(hint){
+    if(streak===0)hint.textContent="Get a task approved today to start your streak.";
+    else if(activeDays.has(today))hint.textContent="Great work! Your approved task reward was credited today. Keep it going tomorrow.";
+    else hint.textContent="Your streak is still active. Get another task approved today to keep it going.";
+  }
+}
 function renderEarningsTrend(rows){
   const chart=$("earningsTrend");
   if(!chart)return;
