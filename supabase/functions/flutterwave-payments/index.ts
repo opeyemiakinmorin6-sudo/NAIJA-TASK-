@@ -1288,6 +1288,243 @@ async function createVerifiedWithdrawal(userId: string, body: Record<string, unk
     }
     return { success: true, withdrawal_id: requestResult.withdrawal_id, account_name: verified.account_name, bank_name: verified.bank_name };
 }
+
+/* =========================================================
+FLUTTERWAVE BANK PAYOUTS FOR APPROVED TASKER WITHDRAWALS
+========================================================= */
+async function requireActivePayoutAdmin(adminUserId: string) {
+    const { data, error } = await db.from("admin_users")
+        .select("user_id").eq("user_id", adminUserId).eq("active", true).maybeSingle();
+    if (error || !data) throw new Error("Active administrator access is required to send or check a bank payout.");
+}
+
+async function saveWithdrawalPayoutSummary(withdrawalId: number, status: string, reference: string | null, transferId: string | null) {
+    const { error } = await db.from("withdrawals").update({
+        flutterwave_transfer_status: status,
+        flutterwave_transfer_reference: reference,
+        flutterwave_transfer_id: transferId,
+        flutterwave_transfer_updated_at: new Date().toISOString(),
+    }).eq("id", withdrawalId);
+    if (error) throw new Error("Could not save the withdrawal payout status for the administrator.");
+}
+async function syncFlutterwaveWithdrawalTransfer(withdrawal: any, attempt: any) {
+    let providerResult: any;
+    try {
+        if (attempt.flw_transfer_id) {
+            providerResult = await flutterwave("/transfers/" + encodeURIComponent(String(attempt.flw_transfer_id)), { method: "GET" });
+        } else {
+            providerResult = await flutterwave("/transfers?reference=" + encodeURIComponent(String(attempt.transfer_reference)), { method: "GET" });
+        }
+    } catch (error) {
+        await db.from("flutterwave_withdrawal_transfers").update({
+            status: "unknown",
+            last_checked_at: new Date().toISOString(),
+            last_error: String(error instanceof Error ? error.message : "Transfer status could not be checked.").slice(0, 500),
+            updated_at: new Date().toISOString(),
+        }).eq("id", attempt.id);
+        await saveWithdrawalPayoutSummary(Number(withdrawal.id), "unknown", String(attempt.transfer_reference), attempt.flw_transfer_id ? String(attempt.flw_transfer_id) : null);
+        return { success: false, status: "unknown", message: "Flutterwave could not confirm the transfer status. The payout is locked against duplicate sending. Check again later." };
+    }
+
+    let transfer = providerResult?.data;
+    if (Array.isArray(transfer)) {
+        transfer = transfer.find((item: any) => String(item?.reference || "") === String(attempt.transfer_reference));
+    }
+    if (!transfer || String(transfer.reference || "") !== String(attempt.transfer_reference)) {
+        await db.from("flutterwave_withdrawal_transfers").update({
+            status: "unknown",
+            last_checked_at: new Date().toISOString(),
+            last_error: "Flutterwave has not returned this exact transfer reference.",
+            updated_at: new Date().toISOString(),
+        }).eq("id", attempt.id);
+        await saveWithdrawalPayoutSummary(Number(withdrawal.id), "unknown", String(attempt.transfer_reference), attempt.flw_transfer_id ? String(attempt.flw_transfer_id) : null);
+        return { success: false, status: "unknown", message: "Flutterwave has not returned a matching transfer yet. No second transfer was sent." };
+    }
+
+    const transferId = transfer.id ? String(transfer.id) : null;
+    const providerStatus = String(transfer.status || "").trim().toLowerCase();
+    const expectedAmount = Number(withdrawal.payout_amount);
+    const actualAmount = Number(transfer.amount);
+    const accountMatches = String(transfer.account_number || "").replace(/\s/g, "") === String(withdrawal.account_number || "").replace(/\s/g, "");
+    const bankMatches = String(transfer.bank_code || transfer.bankCode || "").trim() === String(withdrawal.bank_code || "").trim();
+    const amountMatches = Number.isFinite(actualAmount) && Math.round(actualAmount * 100) === Math.round(expectedAmount * 100);
+    const currencyMatches = String(transfer.currency || "").toUpperCase() === "NGN";
+
+    if (!transferId || !accountMatches || !bankMatches || !amountMatches || !currencyMatches) {
+        await db.from("flutterwave_withdrawal_transfers").update({
+            status: "review_required",
+            flw_transfer_id: transferId,
+            provider_status: providerStatus || "unknown",
+            last_checked_at: new Date().toISOString(),
+            last_error: "Transfer details did not exactly match the approved withdrawal. Manual review required.",
+            updated_at: new Date().toISOString(),
+        }).eq("id", attempt.id);
+        await saveWithdrawalPayoutSummary(Number(withdrawal.id), "review_required", String(attempt.transfer_reference), transferId);
+        return { success: false, status: "review_required", message: "Flutterwave returned transfer details that do not exactly match the approved withdrawal. The payout has been stopped for manual review." };
+    }
+
+    const now = new Date().toISOString();
+    if (["successful", "success"].includes(providerStatus)) {
+        const { error: attemptError } = await db.from("flutterwave_withdrawal_transfers").update({
+            status: "successful",
+            flw_transfer_id: transferId,
+            provider_status: providerStatus,
+            last_checked_at: now,
+            last_error: null,
+            updated_at: now,
+        }).eq("id", attempt.id);
+        if (attemptError) throw new Error("Flutterwave confirmed the transfer, but the payout record could not be updated. Check status again; do not resend.");
+        await saveWithdrawalPayoutSummary(Number(withdrawal.id), "successful", String(transfer.reference), transferId);
+        const { data: paid, error: paidError } = await db.rpc("admin_mark_withdrawal_paid_safe", {
+            p_withdrawal_id: withdrawal.id,
+            p_payout_reference: String(transfer.reference),
+        });
+        if (paidError || !paid || paid.success !== true || paid.status !== "paid") {
+            console.error("Verified Flutterwave payout could not update withdrawal status:", paidError);
+            return { success: false, status: "successful_review", transfer_reference: transfer.reference, message: "Flutterwave confirms the bank transfer succeeded, but NAIJA TASK could not finish updating the withdrawal record. Do not resend. An administrator must reconcile this payout." };
+        }
+        await saveWithdrawalPayoutSummary(Number(withdrawal.id), "paid", String(transfer.reference), transferId);
+        return { success: true, status: "paid", transfer_reference: transfer.reference, message: "Flutterwave confirms the bank payout succeeded. The withdrawal is now recorded as paid." };
+    }
+
+    if (["failed", "reversed", "cancelled", "canceled"].includes(providerStatus)) {
+        const { error } = await db.from("flutterwave_withdrawal_transfers").update({
+            status: "failed",
+            flw_transfer_id: transferId,
+            provider_status: providerStatus,
+            last_checked_at: now,
+            last_error: String(transfer.complete_message || providerStatus).slice(0, 500),
+            updated_at: now,
+        }).eq("id", attempt.id);
+        if (error) throw new Error("Flutterwave returned a failed transfer, but the payout record could not be updated.");
+        await saveWithdrawalPayoutSummary(Number(withdrawal.id), "failed", String(transfer.reference), transferId);
+        return { success: false, status: "failed", transfer_reference: transfer.reference, message: "Flutterwave reports that this transfer failed. The withdrawal remains approved and unpaid; an administrator can review before retrying." };
+    }
+
+    const { error } = await db.from("flutterwave_withdrawal_transfers").update({
+        status: "processing",
+        flw_transfer_id: transferId,
+        provider_status: providerStatus || "unknown",
+        last_checked_at: now,
+        last_error: null,
+        updated_at: now,
+    }).eq("id", attempt.id);
+    if (error) throw new Error("Transfer status was retrieved but could not be saved.");
+    return { success: true, status: "processing", transfer_reference: transfer.reference, message: "Flutterwave has accepted the transfer, but it is not yet confirmed as successful. NAIJA TASK will not mark it paid until Flutterwave confirms completion." };
+}
+
+async function adminSendOrCheckWithdrawalTransfer(adminUserId: string, withdrawalId: number) {
+    await requireActivePayoutAdmin(adminUserId);
+    if (!Number.isSafeInteger(withdrawalId) || withdrawalId <= 0) throw new Error("A valid withdrawal ID is required.");
+
+    const { data: withdrawal, error: withdrawalError } = await db.from("withdrawals")
+        .select("id,user_id,amount,fee_amount,payout_amount,status,bank_name,bank_code,account_name,account_number,payout_reference")
+        .eq("id", withdrawalId).maybeSingle();
+    if (withdrawalError || !withdrawal) throw new Error("The withdrawal request could not be found.");
+    if (String(withdrawal.status || "").toLowerCase() === "paid") {
+        return { success: true, status: "paid", message: "This withdrawal is already recorded as paid." };
+    }
+    if (String(withdrawal.status || "").toLowerCase() !== "approved") {
+        throw new Error("Approve the withdrawal first. Only approved withdrawals can be sent to a bank.");
+    }
+    const amount = Number(withdrawal.payout_amount);
+    if (!Number.isFinite(amount) || amount <= 0 ||
+        !/^\d{10}$/.test(String(withdrawal.account_number || "")) ||
+        !String(withdrawal.bank_code || "").trim() ||
+        !String(withdrawal.account_name || "").trim()) {
+        throw new Error("The approved withdrawal is missing a valid payout amount or verified bank details.");
+    }
+
+    const { data: existing, error: existingError } = await db.from("flutterwave_withdrawal_transfers")
+        .select("*").eq("withdrawal_id", withdrawalId).maybeSingle();
+    if (existingError) throw new Error("Could not check whether this withdrawal already has a Flutterwave transfer.");
+
+    if (existing && ["initiating", "unknown", "processing", "successful", "review_required"].includes(String(existing.status))) {
+        return await syncFlutterwaveWithdrawalTransfer(withdrawal, existing);
+    }
+
+    let attempt = existing;
+    if (existing && String(existing.status) === "failed") {
+        const newReference = "NTW-" + withdrawalId + "-" + crypto.randomUUID().replace(/-/g, "").slice(0, 18);
+        const { data: retried, error: retryError } = await db.from("flutterwave_withdrawal_transfers").update({
+            transfer_reference: newReference,
+            flw_transfer_id: null,
+            amount,
+            status: "initiating",
+            provider_status: null,
+            created_by: adminUserId,
+            last_checked_at: null,
+            last_error: null,
+            updated_at: new Date().toISOString(),
+        }).eq("id", existing.id).eq("status", "failed").select("*").maybeSingle();
+        if (retryError || !retried) throw new Error("This failed transfer changed while it was being retried. Refresh the withdrawal list.");
+        attempt = retried;
+    } else if (!existing) {
+        const reference = "NTW-" + withdrawalId + "-" + crypto.randomUUID().replace(/-/g, "").slice(0, 18);
+        const { data: created, error: createError } = await db.from("flutterwave_withdrawal_transfers").insert({
+            withdrawal_id: withdrawalId,
+            transfer_reference: reference,
+            amount,
+            currency: "NGN",
+            status: "initiating",
+            created_by: adminUserId,
+        }).select("*").single();
+        if (createError || !created) {
+            // A concurrent admin click may have created the unique row.
+            const { data: raced } = await db.from("flutterwave_withdrawal_transfers")
+                .select("*").eq("withdrawal_id", withdrawalId).maybeSingle();
+            if (raced) return await syncFlutterwaveWithdrawalTransfer(withdrawal, raced);
+            throw new Error("Could not safely reserve a unique payout reference. No transfer was sent.");
+        }
+        attempt = created;
+    } else {
+        throw new Error("This withdrawal payout is in a state that requires manual review.");
+    }
+    await saveWithdrawalPayoutSummary(withdrawalId, "initiating", String(attempt.transfer_reference), null);
+
+    try {
+        const provider = await flutterwave("/transfers", {
+            method: "POST",
+            body: JSON.stringify({
+                account_bank: String(withdrawal.bank_code),
+                account_number: String(withdrawal.account_number),
+                amount,
+                currency: "NGN",
+                debit_currency: "NGN",
+                beneficiary_name: String(withdrawal.account_name),
+                reference: String(attempt.transfer_reference),
+                narration: "NAIJA TASK tasker withdrawal #" + withdrawalId,
+            }),
+        });
+        const transfer = provider?.data;
+        if (provider?.status !== "success" || !transfer ||
+            String(transfer.reference || "") !== String(attempt.transfer_reference)) {
+            await db.from("flutterwave_withdrawal_transfers").update({
+                status: "unknown",
+                provider_status: String(transfer?.status || "unknown"),
+                flw_transfer_id: transfer?.id ? String(transfer.id) : null,
+                last_checked_at: new Date().toISOString(),
+                last_error: "Flutterwave did not return a matching transfer reference. Reconcile before retrying.",
+                updated_at: new Date().toISOString(),
+            }).eq("id", attempt.id);
+            await saveWithdrawalPayoutSummary(withdrawalId, "unknown", String(attempt.transfer_reference), transfer?.id ? String(transfer.id) : null);
+            return { success: false, status: "unknown", message: "Flutterwave did not return a clear transfer result. The reference is reserved; check its status before attempting anything else." };
+        }
+        return await syncFlutterwaveWithdrawalTransfer(withdrawal, {
+            ...attempt,
+            flw_transfer_id: transfer.id ? String(transfer.id) : null,
+        });
+    } catch (error) {
+        await db.from("flutterwave_withdrawal_transfers").update({
+            status: "unknown",
+            last_checked_at: new Date().toISOString(),
+            last_error: String(error instanceof Error ? error.message : "Transfer initiation response was not conclusive.").slice(0, 500),
+            updated_at: new Date().toISOString(),
+        }).eq("id", attempt.id);
+        await saveWithdrawalPayoutSummary(withdrawalId, "unknown", String(attempt.transfer_reference), attempt.flw_transfer_id ? String(attempt.flw_transfer_id) : null);
+        return { success: false, status: "unknown", transfer_reference: attempt.transfer_reference, message: "Flutterwave did not return a conclusive response. The payout is locked against duplicate sending; use Check payout status before retrying." };
+    }
+}
 /* =========================================================
 MAIN EDGE FUNCTION
 ========================================================= */
@@ -1357,6 +1594,9 @@ Deno.serve(async (req: Request) => {
         }
         if (action === "request_withdrawal") {
             return response(req, await createVerifiedWithdrawal(user.id, body));
+        }
+        if (action === "admin_send_or_check_withdrawal_transfer") {
+            return response(req, await adminSendOrCheckWithdrawalTransfer(user.id, Number(body.withdrawal_id)));
         }
         if (action === "admin_reconcile_pending_membership") {
             return response(req, await adminReconcilePendingMembershipPayments(user.id));
