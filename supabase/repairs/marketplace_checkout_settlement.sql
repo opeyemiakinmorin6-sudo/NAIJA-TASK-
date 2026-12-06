@@ -144,6 +144,16 @@ alter table public.bank_accounts
 
 create unique index if not exists bank_accounts_user_bank_account_unique
   on public.bank_accounts(user_id,bank_code,account_number);
+create unique index if not exists bank_accounts_one_default_per_user
+  on public.bank_accounts(user_id)
+  where is_default=true and user_id is not null;
+
+drop policy if exists bank_accounts_insert_own on public.bank_accounts;
+drop policy if exists bank_accounts_update_own on public.bank_accounts;
+drop policy if exists bank_accounts_delete_own on public.bank_accounts;
+revoke insert,update,delete on public.bank_accounts from anon,authenticated;
+grant select on public.bank_accounts to authenticated;
+
 
 drop policy if exists bank_accounts_insert_own on public.bank_accounts;
 drop policy if exists bank_accounts_update_own on public.bank_accounts;
