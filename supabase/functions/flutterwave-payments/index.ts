@@ -1347,10 +1347,12 @@ async function syncFlutterwaveWithdrawalTransfer(withdrawal: any, attempt: any) 
     const actualAmount = Number(transfer.amount);
     const accountMatches = String(transfer.account_number || "").replace(/\s/g, "") === String(withdrawal.account_number || "").replace(/\s/g, "");
     const bankMatches = String(transfer.bank_code || transfer.bankCode || "").trim() === String(withdrawal.bank_code || "").trim();
+    const normalizeName = (value: unknown) => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const beneficiaryMatches = normalizeName(transfer.full_name || transfer.beneficiary_name) === normalizeName(withdrawal.account_name);
     const amountMatches = Number.isFinite(actualAmount) && Math.round(actualAmount * 100) === Math.round(expectedAmount * 100);
     const currencyMatches = String(transfer.currency || "").toUpperCase() === "NGN";
 
-    if (!transferId || !accountMatches || !bankMatches || !amountMatches || !currencyMatches) {
+    if (!transferId || !accountMatches || !bankMatches || !beneficiaryMatches || !amountMatches || !currencyMatches) {
         await db.from("flutterwave_withdrawal_transfers").update({
             status: "review_required",
             flw_transfer_id: transferId,
@@ -1428,7 +1430,7 @@ async function adminSendOrCheckWithdrawalTransfer(adminUserId: string, withdrawa
         throw new Error("Approve the withdrawal first. Only approved withdrawals can be sent to a bank.");
     }
     const amount = Number(withdrawal.payout_amount);
-    if (!Number.isFinite(amount) || amount <= 0 ||
+    if (!Number.isSafeInteger(amount) || amount <= 0 ||
         !/^\d{10}$/.test(String(withdrawal.account_number || "")) ||
         !String(withdrawal.bank_code || "").trim() ||
         !String(withdrawal.account_name || "").trim()) {
