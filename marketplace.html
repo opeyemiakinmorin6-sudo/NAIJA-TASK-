@@ -169,7 +169,7 @@ footer{text-align:center;padding:20px;color:var(--muted);font-size:12px}
 <main>
   <div class="notice">
     <strong>Welcome to NAIJA TASK Marketplace.</strong><br>
-    Browse products, chat with sellers, and list genuine items. Listings publish automatically after required checks. Marketplace orders are requests only for now: checkout is not active, and no payment is collected. Never transfer money directly to a seller. Flutterwave split settlement is not escrow and will only be enabled after seller subaccounts and settlement checks are complete.
+    Browse products, chat with sellers, and list genuine items. Buyers can pay securely through Flutterwave after the seller approves an order. NAIJA TASK verifies payments and manages seller payouts after delivery confirmation or the 48-hour dispute-free release window. This is platform-managed payment processing, not independent escrow. Disputes and safety reports can pause seller payouts. Never transfer money directly to a seller.
   </div>
 
   <div id="globalStatus" class="status" role="status" aria-live="polite"></div>
@@ -658,8 +658,32 @@ async function verifyMarketplaceReturn() {
 }
 
 async function retryMarketplacePayment(orderId) {
-  if (!currentUser) return showGlobal('Sign in before checking an order.','error');
-  return showGlobal('Protected marketplace checkout is not enabled yet. No payment has been started. Do not pay the seller directly.','info');
+  if (!currentUser) return showGlobal('Sign in before paying for an order.','error');
+  if (!orderId) return showGlobal('Choose a valid order first.','error');
+  try {
+    showGlobal('Checking your order and preparing secure Flutterwave checkout…','info');
+    const redirect = new URL(location.href);
+    redirect.search = '';
+    redirect.hash = '';
+    redirect.searchParams.set('payment_return','marketplace');
+    redirect.searchParams.set('order_id',String(orderId));
+    const result = await callPaymentFunction({
+      action:'initiate',
+      purpose:'marketplace',
+      redirect_url:redirect.toString(),
+      metadata:{order_id:String(orderId)}
+    });
+    if (result.already_paid) {
+      showGlobal(result.message || 'This order is already paid. No new charge was started.','success');
+      await loadMyOrders();
+      return;
+    }
+    if (!result.payment_url) throw new Error('Flutterwave did not return a secure checkout link.');
+    location.href = result.payment_url;
+  } catch (error) {
+    showGlobal((error.message || 'Could not prepare marketplace checkout.') + ' Do not pay the seller directly.','error');
+    await loadMyOrders();
+  }
 }
 
 async function placeOrder(productId) {
@@ -717,7 +741,9 @@ function showRows(containerId, rows, type) {
     const statusLabels = {
       order_request_pending:'Order request pending',
       awaiting_protected_checkout:'Order request pending',
-      seller_approved_pending_payment:'Seller approved · awaiting payment',
+      seller_approved_pending_payment:'Seller approved · ready to pay',
+      awaiting_payment:'Checkout started · awaiting payment',
+      paid_awaiting_dispatch:'Payment received · awaiting dispatch',
       seller_declined:'Seller declined'
     };
     const displayStatus = statusLabels[status.toLowerCase()] || status;
@@ -728,11 +754,13 @@ function showRows(containerId, rows, type) {
     if (type === 'order') {
       const product = products.find(p => String(p.id) === String(row.product_id));
       const productName = escapeHTML(product?.title || 'Marketplace product');
-      const decisionNote = status === 'seller_approved_pending_payment'
-        ? '<p class="order-note"><strong>Seller approved.</strong> Payment is not available yet; wait for the protected checkout notice.</p>'
-        : status === 'seller_declined'
-          ? '<p class="order-note order-note-danger"><strong>Request declined.</strong> No payment was taken.</p>'
-          : '<p class="order-note"><strong>Waiting for seller.</strong> Your request has been sent. No payment has been taken.</p>';
+      const decisionNote = ['seller_approved_pending_payment','awaiting_payment'].includes(status) && String(row.payment_status || '').toLowerCase() !== 'paid'
+        ? '<p class="order-note"><strong>Seller approved.</strong> You can now complete payment securely through Flutterwave. Product stock is reserved while this checkout is being checked.</p><button class="btn-green" style="width:100%;margin:8px 0" onclick="retryMarketplacePayment(\'' + escapeHTML(row.id) + '\')">Pay securely with Flutterwave</button>'
+        : String(row.payment_status || '').toLowerCase() === 'paid'
+          ? '<p class="order-note"><strong>Payment verified.</strong> Your payment is recorded. The seller can now fulfil the order; seller payout remains subject to delivery and dispute checks.</p>'
+          : status === 'seller_declined'
+            ? '<p class="order-note order-note-danger"><strong>Request declined.</strong> No payment was taken.</p>'
+            : '<p class="order-note"><strong>Waiting for seller.</strong> Your request has been sent. No payment has been taken.</p>';
       return '<article class="order-summary-card"><div class="order-summary-top"><div><span class="order-kicker">NAIJA TASK MARKETPLACE</span><strong class="order-product-name">' + productName + '</strong><small>Order #' + escapeHTML(String(row.id).slice(0,8)) + '</small></div><span class="badge ' + badgeClass + '">' + escapeHTML(displayStatus) + '</span></div>' +
         '<div class="order-summary-grid"><div><small>Quantity</small><strong>' + escapeHTML(row.quantity) + '</strong></div><div><small>Order total</small><strong class="order-total">' + money(row.total_amount) + '</strong></div><div><small>Delivery</small><strong>' + escapeHTML(row.delivery_status || 'pending') + '</strong></div><div><small>Payment</small><strong>' + escapeHTML(row.payment_status || 'unpaid') + '</strong></div></div>' +
         decisionNote +
@@ -760,9 +788,11 @@ function showRows(containerId, rows, type) {
       escapeHTML(row.protection_status || 'not_configured') + ' · Dispute: ' +
       escapeHTML(row.dispute_status || 'none') + ' · Payout: ' + escapeHTML(row.payout_status || 'not_ready') + '</p>' +
       (status === 'order_request_pending'
-        ? '<p class="muted">A buyer is waiting for your response. Approving does not collect payment; checkout is currently unavailable.</p><div class="product-actions"><button class="btn-green" onclick="decideMarketplaceOrder(\'' + escapeHTML(row.id) + '\',\'approve\')">Approve request</button><button class="btn-danger" onclick="decideMarketplaceOrder(\'' + escapeHTML(row.id) + '\',\'decline\')">Decline</button></div>'
-        : status === 'seller_approved_pending_payment'
-          ? '<p class="muted">You approved this request. It is waiting for protected checkout; do not accept direct payment.</p>'
+        ? '<p class="muted">A buyer is waiting for your response. Approving makes the order available for secure Flutterwave payment; do not accept direct payment.</p><div class="product-actions"><button class="btn-green" onclick="decideMarketplaceOrder(\'' + escapeHTML(row.id) + '\',\'approve\')">Approve request</button><button class="btn-danger" onclick="decideMarketplaceOrder(\'' + escapeHTML(row.id) + '\',\'decline\')">Decline</button></div>'
+        : status === 'seller_approved_pending_payment' || status === 'awaiting_payment'
+          ? '<p class="muted">You approved this request. The buyer must complete Flutterwave checkout. Do not dispatch until the order shows Payment: paid.</p>'
+          : status === 'paid_awaiting_dispatch'
+            ? '<p class="muted"><strong>Payment verified.</strong> You may now fulfil and dispatch this order. Mark it delivered only after you have handed it to the buyer or carrier.</p>'
           : status === 'seller_declined'
             ? '<p class="muted">You declined this request. No payment was taken.</p>' : '') +
       (Number(row.seller_net_amount) > 0
@@ -780,7 +810,7 @@ async function decideMarketplaceOrder(orderId, decision) {
   if (!currentUser) return showGlobal('Sign in first.','error');
   if (!['approve','decline'].includes(decision)) return;
   const verb = decision === 'approve' ? 'approve' : 'decline';
-  if (!(await ntDialog({title:decision==='approve'?'Approve order request':'Decline order request',message:'Are you sure you want to ' + verb + ' this order request? ' + (decision === 'approve' ? 'The buyer will be told you approved, but payment is not active yet.' : 'The buyer will be told you declined.'),confirmText:decision==='approve'?'Approve request':'Decline request',danger:decision==='decline'}))) return;
+  if (!(await ntDialog({title:decision==='approve'?'Approve order request':'Decline order request',message:'Are you sure you want to ' + verb + ' this order request? ' + (decision === 'approve' ? 'The buyer will be able to pay securely through Flutterwave. Do not dispatch until payment is verified.' : 'The buyer will be told you declined.'),confirmText:decision==='approve'?'Approve request':'Decline request',danger:decision==='decline'}))) return;
   try {
     const {data,error} = await db.rpc('marketplace_seller_decide_order',{
       p_order_id:orderId,
