@@ -8290,6 +8290,9 @@ function renderWithdrawals(rows) {
     }
     const payoutReference = row.payout_reference
       ? '<small>Bank ref: '+escapeHTML(row.payout_reference)+'</small>' : '';
+    const flutterwavePayoutStatus = row.flutterwave_transfer_status
+      ? '<small>Flutterwave: '+escapeHTML(row.flutterwave_transfer_status)+
+        (row.flutterwave_transfer_reference ? ' · '+escapeHTML(row.flutterwave_transfer_reference) : '')+'</small>' : '';
     return '<tr>'+
       '<td>'+escapeHTML(row.user_id || "—")+'</td>'+
       '<td>'+money(row.amount)+'</td>'+
@@ -8297,7 +8300,7 @@ function renderWithdrawals(rows) {
       '<td>'+money(row.payout_amount)+'</td>'+
       '<td>'+escapeHTML(method)+'</td>'+
       '<td>'+escapeHTML(account)+'</td>'+
-      '<td>'+badge(status)+payoutReference+'</td>'+
+      '<td>'+badge(status)+payoutReference+flutterwavePayoutStatus+'</td>'+
       '<td>'+shortDate(row.created_at)+'</td>'+
       '<td>'+actions+'</td>'+
     '</tr>';
@@ -8353,7 +8356,8 @@ async function approveWithdrawal(id) {
       "The secure server-side withdrawal function " +
       "will deduct the requested amount from the user's wallet. " +
       "The withdrawal fee is included in that amount, so the user's payout " +
-      "is the amount minus the fee. Make the bank transfer separately."
+      "is the amount minus the fee. After approval, use Send / Check Flutterwave payout " +
+      "to send the bank transfer. Approval alone does not send money."
     );
 
   if (!confirmed) {
@@ -8394,7 +8398,7 @@ async function approveWithdrawal(id) {
     );
 
     toast(
-      "Withdrawal approved. Bank transfer is still pending.",
+      "Withdrawal approved. Use Send / Check Flutterwave payout to send the bank transfer.",
       "success"
     );
 
