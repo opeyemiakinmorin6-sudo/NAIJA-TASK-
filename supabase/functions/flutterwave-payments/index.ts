@@ -866,7 +866,7 @@ async function adminReconcilePendingMembershipPayments(adminUserId: string) {
 
     const { data: pendingRows, error: pendingError } = await db
         .from("membership_payments")
-        .select("id,user_id,purpose,amount,currency,tx_ref,status,flw_transaction_id")
+        .select("id,user_id,purpose,amount,currency,tx_ref,status,flw_transaction_id,created_at")
         .eq("status", "pending")
         .order("created_at", { ascending: true })
         .limit(50);
@@ -986,6 +986,29 @@ async function adminReconcilePendingMembershipPayments(adminUserId: string) {
             results.push({ payment_id: paymentId, tx_ref: txRef, status: "pending", transaction_id: providerTransactionId, message: "Flutterwave has not reported a final result. No new charge or membership change was made." });
         }
         catch (error) {
+            // Retry through the conservative reference reconciler. In
+            // particular, a provider 400/404 saying "not found" may release
+            // a stale pending reference only after the full 90-minute window.
+            try {
+                const fallback = await reconcileStaleMembershipPayment(payment as any);
+                if (fallback.status === "successful") {
+                    verified++;
+                    results.push({ payment_id: paymentId, tx_ref: txRef, status: "successful", message: "Flutterwave confirmed the payment during the safe retry check; membership was applied." });
+                    continue;
+                }
+                if (fallback.status === "failed") {
+                    failed++;
+                    results.push({ payment_id: paymentId, tx_ref: txRef, status: "failed", message: "Flutterwave confirmed no successful charge or a terminal failure; this payment reference is now retryable." });
+                    continue;
+                }
+                if (fallback.status === "pending") {
+                    stillPending++;
+                    results.push({ payment_id: paymentId, tx_ref: txRef, status: "pending", message: "Flutterwave has not reported a final result. The payment remains locked; do not pay again." });
+                    continue;
+                }
+            } catch (fallbackError) {
+                console.error("Membership fallback reconciliation failed:", fallbackError);
+            }
             unresolved++;
             results.push({
                 payment_id: paymentId,
