@@ -8286,7 +8286,7 @@ function renderWithdrawals(rows) {
     if (status === "pending") {
       actions = '<div class="row-actions"><button class="small-btn success-btn" onclick="approveWithdrawal(\''+id+'\')">Approve</button><button class="small-btn danger-btn" onclick="rejectWithdrawal(\''+id+'\')">Reject</button></div>';
     } else if (status === "approved") {
-      actions = '<div class="row-actions"><button class="small-btn success-btn" onclick="sendOrCheckWithdrawalTransfer(\''+id+'\')">Send / Check Flutterwave payout</button><button class="small-btn danger-btn" onclick="refundWithdrawal(\''+id+'\')">Refund to wallet</button></div>';
+      actions = '<div class="row-actions"><button class="small-btn success-btn" onclick="sendOrCheckWithdrawalTransfer(\''+id+'\')">Check / Retry Flutterwave payout</button><button class="small-btn danger-btn" onclick="refundWithdrawal(\''+id+'\')">Refund to wallet</button></div>';
     }
     const payoutReference = row.payout_reference
       ? '<small>Bank ref: '+escapeHTML(row.payout_reference)+'</small>' : '';
@@ -8353,11 +8353,10 @@ async function approveWithdrawal(id) {
   const confirmed =
     await uiConfirm(
       "Approve this withdrawal?\n\n" +
-      "The secure server-side withdrawal function " +
-      "will deduct the requested amount from the user's wallet. " +
-      "The withdrawal fee is included in that amount, so the user's payout " +
-      "is the amount minus the fee. After approval, use Send / Check Flutterwave payout " +
-      "to send the bank transfer. Approval alone does not send money."
+      "The secure server-side withdrawal function will deduct the requested amount from the user's wallet. " +
+      "The withdrawal fee is included in that amount, so the user's payout is the amount minus the fee. " +
+      "Approving will immediately submit the bank payout through Flutterwave to the verified account. " +
+      "The withdrawal will only be marked paid after Flutterwave confirms success."
     );
 
   if (!confirmed) {
@@ -8397,10 +8396,37 @@ async function approveWithdrawal(id) {
       }
     );
 
-    toast(
-      "Withdrawal approved. Use Send / Check Flutterwave payout to send the bank transfer.",
-      "success"
-    );
+    let payoutResult = null;
+    try {
+      const { data: payoutData, error: payoutError } = await supabaseClient.functions.invoke("flutterwave-payments", {
+        body: {
+          action: "admin_send_or_check_withdrawal_transfer",
+          withdrawal_id: Number(id)
+        }
+      });
+      if (payoutError) throw payoutError;
+      if (!payoutData || typeof payoutData !== "object") throw new Error("Flutterwave did not return a payout status.");
+      payoutResult = payoutData;
+      await writeAudit("flutterwave_withdrawal_payout_check", id, {
+        status: payoutData.status || "unknown",
+        transfer_reference: payoutData.transfer_reference || null,
+        message: payoutData.message || null
+      });
+    } catch (payoutError) {
+      reportError("approveWithdrawalFlutterwavePayout", payoutError);
+      payoutResult = {
+        status: "unknown",
+        message: "The withdrawal was approved and the wallet debit was recorded, but Flutterwave's payout result could not be confirmed. Do not send manually; use Check / Retry Flutterwave payout to reconcile the reserved reference."
+      };
+    }
+
+    if (payoutResult.status === "paid") {
+      toast(payoutResult.message || "Withdrawal approved and Flutterwave confirmed the bank payout.", "success");
+    } else if (payoutResult.status === "failed" || payoutResult.status === "review_required" || payoutResult.status === "successful_review") {
+      toast(payoutResult.message || "Withdrawal approved, but the Flutterwave payout needs review. Do not resend.", "danger");
+    } else {
+      toast(payoutResult.message || "Withdrawal approved. Flutterwave payout is processing; check its status before taking any further action.", "warning");
+    }
 
     await loadWithdrawals();
     await loadWalletLedger();
