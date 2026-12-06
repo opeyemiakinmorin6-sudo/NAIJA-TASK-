@@ -1033,6 +1033,7 @@ function renderProfile(){
   const fullName =
     profile.full_name ||
     currentUser.user_metadata?.full_name ||
+    currentUser.user_metadata?.name ||
     "NAIJA TASK User";
 
   $("displayName").textContent =
@@ -1043,7 +1044,8 @@ function renderProfile(){
 
   const avatar = $("avatar");
   avatar.replaceChildren();
-  const photoUrl = String(profile.avatar_url || currentUser.user_metadata?.avatar_url || currentUser.user_metadata?.picture || "").trim();
+  const googleIdentityPhoto = currentUser.identities?.find(identity => identity.provider === "google")?.identity_data?.picture || "";
+  const photoUrl = String(profile.avatar_url || currentUser.user_metadata?.avatar_url || currentUser.user_metadata?.picture || googleIdentityPhoto || "").trim();
   if (photoUrl && /^https:\/\/(lh[0-9]+\.googleusercontent\.com|googleusercontent\.com|.*\.googleusercontent\.com)\//i.test(photoUrl)) {
     const img = document.createElement("img");
     img.src = photoUrl;
