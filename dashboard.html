@@ -1730,6 +1730,7 @@ header.topbar .top-actions .icon-button svg{display:block!important;width:20px!i
     <p id="leaderboardPeriodNote" class="nt-section-copy" style="margin:0 0 12px">Weekly points from approved tasks. Rankings reset every Monday.</p>
     <div id="taskerLeaderboardList" aria-live="polite"><div class="loading">Loading leaderboard…</div></div>
     <p style="font-size:11px;color:var(--muted);margin:12px 0 0">Points are reputation only. Activation, VIP payments and withdrawals do not add points or improve rankings.</p>
+    <a href="leaderboard.html" style="display:inline-flex;align-items:center;gap:7px;margin-top:12px;padding:9px 12px;border:1px solid #d8e6db;border-radius:9px;color:#087f36;font-size:11px;font-weight:850;text-decoration:none">View public Top Earners <span aria-hidden="true">→</span></a>
   </div>
 </section>
 <section class="section nt-section" id="walletActivity" data-cat="pay">
@@ -1968,7 +1969,7 @@ async function loadProfile(){
   dashboardProfile = res.data;
   profileVerified = true;
 
-  const name = String(dashboardProfile.full_name || "Member").trim();
+  const name = String(dashboardProfile.full_name || currentUser?.user_metadata?.full_name || currentUser?.user_metadata?.name || "Member").trim();
   setText("userName", name.split(/\s+/)[0] || "Member");
   setText("walletBalance", money(dashboardProfile.balance));
 
@@ -2289,15 +2290,16 @@ async function loadTaskerPointsLeaderboard(period = "weekly"){
     list.innerHTML = rows.map(row => {
       const rank = Number(row.rank) || 0;
       const points = Math.max(0, Number(row.points) || 0);
-      const medal = rank === 1 ? "1" : rank === 2 ? "2" : rank === 3 ? "3" : String(rank);
+      const medal = rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : String(rank);
       const isYou = row.is_you === true;
       const name = escapeHTML(row.display_name || "Tasker");
       const level = escapeHTML(row.level_name || "Starter");
       const avatarUrl = String(row.avatar_url || "");
       const safeAvatar = /^https:\/\/(lh[0-9]+\.googleusercontent\.com|googleusercontent\.com|.*\.googleusercontent\.com)\//i.test(avatarUrl) ? escapeHTML(avatarUrl) : "";
+      const initials = name.split(/\s+/).filter(Boolean).slice(0,2).map(part => part.charAt(0)).join("").toUpperCase() || "NT";
       const avatar = safeAvatar
-        ? '<img src="' + safeAvatar + '" alt="" referrerpolicy="no-referrer" style="width:40px;height:40px;border-radius:50%;object-fit:cover;flex:0 0 40px" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{textContent:\'👤\',style:\'width:40px;height:40px;border-radius:50%;background:#e8f3e9;display:grid;place-items:center;flex:0 0 40px\'}))">'
-        : '<span aria-hidden="true" style="width:40px;height:40px;border-radius:50%;background:#e8f3e9;display:grid;place-items:center;flex:0 0 40px">👤</span>';
+        ? '<img src="' + safeAvatar + '" alt="" referrerpolicy="no-referrer" style="width:44px;height:44px;border-radius:50%;object-fit:cover;flex:0 0 44px" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{textContent:' + JSON.stringify(initials) + ',style:\'width:44px;height:44px;border-radius:50%;background:#e8f3e9;color:#087f36;font-weight:900;display:grid;place-items:center;flex:0 0 44px\'}))">'
+        : '<span aria-hidden="true" style="width:44px;height:44px;border-radius:50%;background:#e8f3e9;color:#087f36;font-weight:900;display:grid;place-items:center;flex:0 0 44px">' + initials + '</span>';
       return '<div style="display:flex;align-items:center;gap:10px;padding:11px 9px;border-bottom:1px solid #e8eee9;border-radius:10px;' + (isYou ? 'background:#effaf1;border:1px solid #a9d9b4;' : '') + '">' +
         '<div style="min-width:30px;text-align:center;font-size:16px;font-weight:900">' + medal + '</div>' + avatar +
         '<div style="min-width:0;flex:1"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><strong style="font-size:13px">' + name + '</strong>' + (isYou ? '<span style="font-size:9px;font-weight:900;background:#087f36;color:#fff;border-radius:99px;padding:2px 6px">YOU</span>' : '') + '</div>' +
