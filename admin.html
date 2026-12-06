@@ -12196,7 +12196,7 @@ async function loadMarketplaceSafety() {
     let sellerBankAccounts = [];
     try {
       const { data: bankRows, error: bankError } = await supabaseClient.from("bank_accounts")
-        .select("user_id,bank_name,account_name,account_number,is_default")
+        .select("user_id,bank_name,account_name,account_number,is_default,is_verified")
         .order("is_default", { ascending: false }).limit(500);
       if (bankError) throw bankError;
       sellerBankAccounts = safeArray(bankRows);
@@ -12204,7 +12204,7 @@ async function loadMarketplaceSafety() {
       console.warn("Marketplace seller bank details are not available in this admin view:", bankError);
     }
     const sellerBankMap = new Map();
-    sellerBankAccounts.forEach(account => {
+    sellerBankAccounts.filter(account => account.is_verified === true).forEach(account => {
       const key = String(account.user_id || "");
       if (key && (!sellerBankMap.has(key) || account.is_default)) sellerBankMap.set(key, account);
     });
