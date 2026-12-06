@@ -112,6 +112,7 @@
 body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 #nt-home-bottom-ad{position:fixed;z-index:95;left:50%;bottom:0;transform:translateX(-50%);width:100vw;height:52dvh;min-height:320px;max-height:60dvh;overflow:hidden;padding:0;background:#fff;border:1px solid #dedee3;border-bottom:0;border-radius:0;box-shadow:0 -3px 14px rgba(0,0,0,.08);color:#333;font-family:Arial,Helvetica,sans-serif}
 #nt-home-bottom-ad [hidden]{display:none!important}
+#nt-home-bottom-ad.is-minimized{height:48px;min-height:48px;max-height:48px;transition:height .18s ease}#nt-home-bottom-ad.is-minimized .nt-home-ad-content,#nt-home-bottom-ad.is-minimized .nt-home-board-info{display:none!important}#nt-home-bottom-ad.is-minimized .nt-home-ad-toggle{height:48px;min-height:48px;max-height:48px;width:76px;min-width:76px;border-radius:0 0 12px 0}
 #nt-home-bottom-ad .nt-home-ad-toggle{position:absolute;z-index:5;left:0;top:0;width:16vw;max-width:200px;min-width:76px;height:7.2vh;min-height:42px;max-height:90px;display:grid;place-items:center;padding:0;border:1px solid #d6d6d6;border-top:0;border-left:0;border-radius:0 0 16px 0;background:#fafafa;color:#555;font-family:Arial,Helvetica,sans-serif;font-size:clamp(28px,5vw,42px);font-weight:500;line-height:1;cursor:pointer;box-shadow:2px 2px 8px rgba(0,0,0,.10);-webkit-tap-highlight-color:transparent}
 #nt-home-bottom-ad .nt-home-ad-toggle:focus-visible{outline:3px solid #b8e62e;outline-offset:2px}
 #nt-home-bottom-ad .nt-home-ad-content{width:100%;height:100%;overflow-y:auto;padding:0 7% 48px}
@@ -1149,15 +1150,6 @@ if ('serviceWorker' in navigator) {
       </div>
       <a class="nt-home-board-open" href="https://monetag.com/?ref_id=tyAe" target="_blank" rel="sponsored noopener noreferrer">Open</a>
     </div>
-    <div class="nt-home-board-expanded" id="nt-home-board-expanded" hidden>
-      <div class="nt-home-board-title">More from Monetag</div>
-      <div class="nt-home-board-description">Explore these Monetag opportunities.</div>
-      <a class="nt-referral-banner" href="https://monetag.com/?ref_id=tyAe" target="_blank" rel="sponsored noopener noreferrer" aria-label="Open Monetag referral programme">
-        <strong>Grow with Monetag.</strong>
-        <span class="nt-banner-kicker">Monetag</span>
-        <small>Open</small>
-      </a>
-    </div>
   </div>
   <div class="nt-home-board-info" aria-label="Advertisement information">
     <span class="nt-home-board-info-icon">i</span>
@@ -1166,23 +1158,18 @@ if ('serviceWorker' in navigator) {
 </section>
 <script id="nt-home-bottom-ad-controls">
 (function(){
+  const panel=document.getElementById('nt-home-bottom-ad');
   const toggle=document.getElementById('nt-home-ad-toggle');
-  const collapsed=document.getElementById('nt-home-board-collapsed');
-  const expanded=document.getElementById('nt-home-board-expanded');
-  if(!toggle||!collapsed||!expanded)return;
-  function setExpanded(value){
-    collapsed.hidden=value;
-    expanded.hidden=!value;
-    toggle.textContent='⌄';
+  if(!panel||!toggle)return;
+  function setMinimized(value){
+    panel.classList.toggle('is-minimized',value);
+    toggle.textContent=value?'⌃':'⌄';
     toggle.setAttribute('aria-expanded',String(!value));
-    toggle.setAttribute('aria-label',value?'Show main Monetag promotion':'Minimise Monetag promotion');
-    toggle.title=value?'Show main promotion':'Minimise promotion';
-    if(value)toggle.textContent='⌃';
+    toggle.setAttribute('aria-label',value?'Show Monetag promotion':'Minimise Monetag promotion');
+    toggle.title=value?'Show promotion':'Minimise promotion';
   }
-  toggle.addEventListener('click',function(){setExpanded(!collapsed.hidden);});
-  setExpanded(false);
-  toggle.textContent='⌄';
-  toggle.setAttribute('aria-expanded','true');
+  toggle.addEventListener('click',function(){setMinimized(!panel.classList.contains('is-minimized'));});
+  setMinimized(false);
 })();
 </script>
 
