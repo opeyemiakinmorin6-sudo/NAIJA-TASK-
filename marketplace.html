@@ -304,9 +304,22 @@ footer{text-align:center;padding:20px;color:var(--muted);font-size:12px}
     <section id="section-sellerOrders" class="section">
       <div class="panel">
         <h2>Seller Orders</h2>
-        <p class="muted">Review incoming order requests, approve or decline them, and use the Messages tab to speak with buyers. Approval does not collect payment; protected checkout is not active yet.</p>
+        <p class="muted">Review incoming order requests, approve or decline them, and use the Messages tab to speak with buyers. Buyers can pay through Flutterwave after you approve. Do not dispatch until payment is verified.</p>
         <button class="btn-light" onclick="loadSellerOrders()">Refresh seller orders</button>
         <div id="sellerOrdersList" style="margin-top:12px"></div>
+      </div>
+      <div class="panel">
+        <h2>Seller payout bank account</h2>
+        <p class="muted">Save a Nigerian bank account verified by Flutterwave. NAIJA TASK uses this account for seller payouts after delivery confirmation or the 48-hour dispute-free release period. Your account details are private.</p>
+        <label for="sellerPayoutBank">Bank</label>
+        <select id="sellerPayoutBank"><option value="">Loading Nigerian banks…</option></select>
+        <label for="sellerPayoutAccount">10-digit account number</label>
+        <input id="sellerPayoutAccount" type="text" inputmode="numeric" maxlength="10" placeholder="Enter your 10-digit account number">
+        <div class="product-actions">
+          <button class="btn-light" id="verifySellerPayoutBankBtn" type="button" onclick="verifySellerPayoutBank()">Verify account</button>
+          <button class="btn-green" id="saveSellerPayoutBankBtn" type="button" onclick="saveSellerPayoutBank()" disabled>Save payout account</button>
+        </div>
+        <div id="sellerPayoutBankStatus" class="status" role="status" aria-live="polite"></div>
       </div>
     </section>
   </div>
@@ -329,6 +342,8 @@ let products = [];
 let selectedProductImage = null;
 let previewObjectUrl = null;
 let submittingListing = false;
+let marketplaceBanks = [];
+let verifiedSellerPayoutBank = null;
 
 function ntDialog(options={}){return new Promise(resolve=>{const root=document.getElementById('ntDialog'),title=document.getElementById('ntDialogTitle'),message=document.getElementById('ntDialogMessage'),field=document.getElementById('ntDialogField'),cancel=document.getElementById('ntDialogCancel'),ok=document.getElementById('ntDialogConfirm'),mode=options.mode||'confirm';title.textContent=options.title||'Confirm action';message.textContent=options.message||'';ok.textContent=options.confirmText||'Continue';cancel.textContent=options.cancelText||'Cancel';ok.classList.toggle('danger',!!options.danger);field.innerHTML='';let control=null;if(mode==='input'||mode==='textarea'){control=document.createElement(mode==='textarea'?'textarea':'input');control.className='nt-dialog-field';if(mode==='input')control.type=options.inputType||'text';control.placeholder=options.placeholder||'';control.value=options.defaultValue??'';if(options.inputType==='number'){control.min=options.min??'1';control.step='1';}if(mode==='textarea'){control.rows=4;control.maxLength=options.maxLength||1000;}field.appendChild(control);setTimeout(()=>control.focus(),40);}root.classList.add('open');root.setAttribute('aria-hidden','false');const finish=value=>{root.classList.remove('open');root.setAttribute('aria-hidden','true');cancel.onclick=null;ok.onclick=null;root.onclick=null;document.removeEventListener('keydown',onKey);resolve(value);};cancel.onclick=()=>finish(mode==='confirm'?false:null);ok.onclick=()=>{if(mode==='confirm')return finish(true);const value=control.value.trim();if(options.required&&!value){control.focus();return;}finish(value);};root.onclick=e=>{if(e.target===root)finish(mode==='confirm'?false:null);};const onKey=e=>{if(e.key==='Escape')finish(mode==='confirm'?false:null);if(e.key==='Enter'&&mode==='input'){e.preventDefault();ok.click();}};document.addEventListener('keydown',onKey);});}
 function escapeHTML(value) {
@@ -1047,6 +1062,101 @@ db.auth.onAuthStateChange((_event,session) => {
   }
 });
 
+function showSellerPayoutBankStatus(message, type='info') {
+  const el = document.getElementById('sellerPayoutBankStatus');
+  if (!el) return;
+  el.textContent = message;
+  el.className = 'status ' + type;
+}
+function invalidateSellerPayoutBank() {
+  verifiedSellerPayoutBank = null;
+  const save = document.getElementById('saveSellerPayoutBankBtn');
+  if (save) save.disabled = true;
+  const status = document.getElementById('sellerPayoutBankStatus');
+  if (status) { status.textContent = ''; status.className = 'status'; }
+}
+async function loadSellerPayoutBank() {
+  const select = document.getElementById('sellerPayoutBank');
+  if (!select || !currentUser) return;
+  select.innerHTML = '<option value="">Loading Nigerian banks…</option>';
+  try {
+    const [bankResult, savedResult] = await Promise.all([
+      callPaymentFunction({ action:'banks' }),
+      db.from('bank_accounts').select('bank_code,bank_name,account_number,account_name,is_verified,is_default')
+        .eq('user_id',currentUser.id).eq('is_default',true).maybeSingle()
+    ]);
+    if (!Array.isArray(bankResult.banks) || !bankResult.banks.length) throw new Error('The Nigerian bank list is unavailable.');
+    if (savedResult.error) throw savedResult.error;
+    marketplaceBanks = bankResult.banks;
+    select.innerHTML = '<option value="">Choose your bank</option>' + marketplaceBanks.map(bank =>
+      '<option value="' + escapeHTML(bank.code) + '">' + escapeHTML(bank.name) + '</option>'
+    ).join('');
+    if (savedResult.data) {
+      const saved = savedResult.data;
+      select.value = saved.bank_code || '';
+      document.getElementById('sellerPayoutAccount').value = saved.account_number || '';
+      if (saved.is_verified) {
+        verifiedSellerPayoutBank = { bank_code:saved.bank_code, bank_name:saved.bank_name, account_number:saved.account_number, account_name:saved.account_name };
+        showSellerPayoutBankStatus('Verified account: ' + saved.account_name + ' · ' + saved.bank_name + ' · ' + saved.account_number,'success');
+        document.getElementById('saveSellerPayoutBankBtn').disabled = false;
+      }
+    }
+  } catch (error) {
+    select.innerHTML = '<option value="">Unable to load banks — refresh to retry</option>';
+    showSellerPayoutBankStatus('Payout bank details could not load: ' + (error.message || 'Please try again.'),'error');
+  }
+}
+async function verifySellerPayoutBank() {
+  const bankCode = document.getElementById('sellerPayoutBank').value;
+  const accountNumber = document.getElementById('sellerPayoutAccount').value.trim();
+  const bank = marketplaceBanks.find(item => String(item.code) === String(bankCode));
+  if (!bank) return showSellerPayoutBankStatus('Choose a supported Nigerian bank.','error');
+  if (!/^\d{10}$/.test(accountNumber)) return showSellerPayoutBankStatus('Enter exactly 10 digits.','error');
+  const button = document.getElementById('verifySellerPayoutBankBtn');
+  button.disabled = true;
+  button.textContent = 'Verifying…';
+  invalidateSellerPayoutBank();
+  try {
+    const result = await callPaymentFunction({action:'resolve_account',bank_code:bankCode,account_number:accountNumber});
+    if (!result.account_name || result.account_number !== accountNumber) throw new Error('Flutterwave could not verify this bank account.');
+    verifiedSellerPayoutBank = { bank_code:bankCode, bank_name:bank.name, account_number:accountNumber, account_name:result.account_name };
+    document.getElementById('saveSellerPayoutBankBtn').disabled = false;
+    showSellerPayoutBankStatus('Verified: ' + result.account_name + ' · ' + bank.name + ' · ' + accountNumber,'success');
+  } catch (error) {
+    showSellerPayoutBankStatus(error.message || 'Bank account verification failed.','error');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Verify account';
+  }
+}
+async function saveSellerPayoutBank() {
+  if (!verifiedSellerPayoutBank || !currentUser) return showSellerPayoutBankStatus('Verify your bank account before saving.','error');
+  const button = document.getElementById('saveSellerPayoutBankBtn');
+  button.disabled = true;
+  button.textContent = 'Saving…';
+  try {
+    const result = await callPaymentFunction({
+      action:'save_marketplace_seller_bank_account',
+      bank_code:verifiedSellerPayoutBank.bank_code,
+      account_number:verifiedSellerPayoutBank.account_number
+    });
+    if (!result.success || !result.bank_account?.is_verified) throw new Error('The verified bank account was not saved.');
+    const saved = result.bank_account;
+    verifiedSellerPayoutBank = { bank_code:saved.bank_code, bank_name:saved.bank_name, account_number:saved.account_number, account_name:saved.account_name };
+    showSellerPayoutBankStatus('Payout account saved and verified: ' + saved.account_name + ' · ' + saved.bank_name + ' · ' + saved.account_number,'success');
+  } catch (error) {
+    showSellerPayoutBankStatus(error.message || 'Could not save your payout bank account.','error');
+    button.disabled = false;
+  } finally {
+    button.textContent = 'Save payout account';
+  }
+}
+document.addEventListener('change', event => {
+  if (event.target?.id === 'sellerPayoutBank' || event.target?.id === 'sellerPayoutAccount') invalidateSellerPayoutBank();
+});
+document.getElementById('sellerPayoutAccount')?.addEventListener('input', invalidateSellerPayoutBank);
+
+
 (async function init() {
   try {
     currentUser = await getSessionUser();
@@ -1056,7 +1166,7 @@ db.auth.onAuthStateChange((_event,session) => {
       return;
     }
     await refreshAll();
-    await verifyMarketplaceReturn();
+    await Promise.all([loadSellerPayoutBank(), verifyMarketplaceReturn()]);
   } catch (error) {
     updateAuthUI();
     showGlobal('Could not initialize your session: ' + error.message,'error');
