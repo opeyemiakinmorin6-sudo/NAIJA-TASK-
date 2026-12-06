@@ -1952,11 +1952,11 @@ async function loadProfile(){
   dashboardProfile = null;
   hideMembershipOffers();
 
-  let res = await readOwnProfileWithRetry("id, full_name, balance, is_activated, is_vip, role");
+  let res = await readOwnProfileWithRetry("id, full_name, avatar_url, balance, is_activated, is_vip, role");
 
   /* If the is_vip column does not exist, retry without it so the wallet and name still load. */
   if (res.error && (res.error.code === "42703" || /is_vip/i.test(res.error.message || ""))){
-    res = await readOwnProfileWithRetry("id, full_name, balance, is_activated, role");
+    res = await readOwnProfileWithRetry("id, full_name, avatar_url, balance, is_activated, role");
   }
   if (res.error) throw res.error;
 
@@ -1971,6 +1971,7 @@ async function loadProfile(){
 
   const name = String(dashboardProfile.full_name || currentUser?.user_metadata?.full_name || currentUser?.user_metadata?.name || "Member").trim();
   setText("userName", name.split(/\s+/)[0] || "Member");
+  renderDashboardProfileAvatar();
   setText("walletBalance", money(dashboardProfile.balance));
 
   if (dashboardProfile.is_activated === true && dashboardProfile.is_vip === true) setText("accountStatus", "◆ VIP Active");
@@ -1978,6 +1979,26 @@ async function loadProfile(){
   else setText("accountStatus", "Activation Required");
 
   renderMembershipOffers();
+}
+
+function renderDashboardProfileAvatar(){
+  const link = document.querySelector(".nt-profile-icon");
+  if (!link) return;
+  const metadata = currentUser?.user_metadata || {};
+  const googleIdentityPhoto = currentUser?.identities?.find(identity => identity.provider === "google")?.identity_data?.picture || "";
+  const photoUrl = String(dashboardProfile?.avatar_url || metadata.avatar_url || metadata.picture || googleIdentityPhoto || "").trim();
+  if (!/^https:\/\/(lh[0-9]+\.googleusercontent\.com|googleusercontent\.com|.*\.googleusercontent\.com)\//i.test(photoUrl)) return;
+  const fallbackMarkup = link.innerHTML;
+  const img = document.createElement("img");
+  img.src = photoUrl;
+  img.alt = "";
+  img.referrerPolicy = "no-referrer";
+  img.style.cssText = "display:block;width:100%;height:100%;object-fit:cover;border-radius:50%";
+  img.onerror = () => { link.innerHTML = fallbackMarkup; };
+  link.replaceChildren(img);
+  link.style.overflow = "hidden";
+  link.style.borderRadius = "50%";
+  link.style.padding = "0";
 }
 
 async function loadPlatformSettings(){
