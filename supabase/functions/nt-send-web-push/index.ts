@@ -19,8 +19,9 @@ function adminDestination(type: string): string {
   if (/withdrawal/.test(t)) return "withdrawals";
   if (/submission|appeal/.test(t)) return "submissions";
   if (/new_task/.test(t)) return "tasks";
-  if (/payment|deposit|poster/.test(t)) return "posters";
   if (/marketplace|report|order|product/.test(t)) return "marketplace";
+  if (/deposit|payment/.test(t)) return "wallet";
+  if (/poster/.test(t)) return "posters";
   if (/new_tasker|new_member/.test(t)) return "users";
   return "notifications";
 }
