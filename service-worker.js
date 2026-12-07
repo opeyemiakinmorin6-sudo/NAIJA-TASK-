@@ -62,6 +62,54 @@ self.addEventListener('activate', function (event) {
   );
 });
 
+
+/* Display server-delivered web push alerts even when the site is not open.
+   Push delivery still requires a registered subscription and configured sender. */
+self.addEventListener('push', function (event) {
+  var payload = {};
+  try {
+    payload = event.data ? event.data.json() : {};
+  } catch (error) {
+    payload = { title: 'NAIJA TASK update', body: event.data ? event.data.text() : 'You have a new update.' };
+  }
+  var title = payload.title || 'NAIJA TASK update';
+  var options = {
+    body: payload.body || payload.message || 'Open NAIJA TASK to view the latest update.',
+    icon: payload.icon || '/assets/naija-task-logo.svg',
+    badge: payload.badge || '/assets/naija-task-logo.svg',
+    tag: payload.tag || ('naija-task-' + (payload.id || title)),
+    renotify: false,
+    data: { url: payload.url || '/notifications.html' }
+  };
+  if (payload.severity === 'critical') {
+    options.requireInteraction = true;
+    options.vibrate = [220, 90, 220, 90, 320];
+  } else {
+    options.vibrate = [120, 70, 120];
+  }
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', function (event) {
+  event.notification.close();
+  var target = '/notifications.html';
+  try {
+    target = new URL((event.notification.data && event.notification.data.url) || target, self.location.origin).href;
+  } catch (error) {}
+  event.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (windows) {
+      for (var i = 0; i < windows.length; i++) {
+        if (windows[i].url.indexOf(self.location.origin) === 0 && 'focus' in windows[i]) {
+          windows[i].navigate(target);
+          return windows[i].focus();
+        }
+      }
+      if (clients.openWindow) return clients.openWindow(target);
+      return undefined;
+    })
+  );
+});
+
 self.addEventListener('fetch', function (event) {
   var request = event.request;
   if (!request || request.method !== 'GET') return;
