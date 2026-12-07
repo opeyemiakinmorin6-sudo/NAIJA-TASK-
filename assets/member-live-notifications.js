@@ -83,7 +83,7 @@ async function ntRegisterPush(registration){
   if(!subscription){
     subscription=await registration.pushManager.subscribe({
       userVisibleOnly:true,
-      applicationServerKey:ntBase64UrlToBytes("BC7dj66LpnAyfoXjCH4UjLPJt3qQWCELu0wTmJwdXmPbjsfnZi0PMjGoDkYI18tFwy7NTXWVvHYH8b3Pq1WT5CA")
+      applicationServerKey:ntBase64UrlToBytes("BD0zlH2ATRNaNgnXlAxYLHqNJ4kDVBIVbU6Uk9tQwSHCh77j8kmaEOSLGbwEYd9lVqgdQz3Rb6zDacovfV7Raw0")
     });
   }
   var json=subscription.toJSON();
