@@ -3965,6 +3965,14 @@ td,th{padding:13px 11px}
       <button class="primary" onclick="loadAdminNotifications()">Refresh</button>
     </div>
   </div>
+  <div class="card" style="margin-bottom:14px;border-left:4px solid #087f36">
+    <h3>Admin device alerts</h3>
+    <p class="muted">Enable browser alerts so new submissions, payment activity, withdrawals and security warnings can pop up while this Admin dashboard is open or running in the background. Critical alerts also request a short vibration where your device supports it.</p>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <span id="adminDeviceAlertStatus" class="small">Checking this device…</span>
+      <button class="primary" id="adminDeviceAlertButton" type="button" onclick="enableAdminDeviceAlerts()">Enable device alerts</button>
+    </div>
+  </div>
   <div class="card">
     <h3>Send a NAIJA Games update to everyone</h3>
     <p class="muted">Use this when a game is added, changed, or a tournament or leaderboard update is ready. Every registered member will receive one notification.</p>
@@ -12016,11 +12024,94 @@ async function loadAdminNotifications(){
     list.innerHTML=rows.length?rows.map(n=>'<div class="setting" style="align-items:flex-start;gap:12px"><div style="flex:1"><strong>'+escapeHTML(n.title||n.type||"Platform update")+(n.is_read?'':' <span class="badge orange">NEW</span>')+'</strong><small>'+escapeHTML(n.message||"")+'</small><small>'+formatDate(n.created_at)+'</small></div>'+(n.is_read?'':'<button class="secondary" onclick="markAdminNotificationRead('+Number(n.id)+')">Mark read</button>')+'</div>').join(""):'<div class="empty">No admin notifications yet.</div>';
     if(!window.ntAdminNotificationsChannel){
       window.ntAdminNotificationsChannel=supabaseClient.channel("nt-admin-notifications")
-        .on("postgres_changes",{event:"INSERT",schema:"public",table:"admin_notifications"},()=>{loadAdminNotifications();toast("New platform activity. Open Notifications to review.","success");})
+        .on("postgres_changes",{event:"INSERT",schema:"public",table:"admin_notifications"},(payload)=>{const item=payload&&payload.new?payload.new:{};ntHandleAdminNotification(item);loadAdminNotifications();})
         .subscribe();
     }
   }catch(error){if(status)status.textContent="Notifications could not load: "+errorMessage(error,"database request failed");reportError("loadAdminNotifications",error);}
 }
+
+/* Device-level Admin alerts. Database notifications remain the source of truth;
+   browser permission is requested only after the administrator taps the button. */
+function ntAdminAlertLevel(item){
+  const type=String(item&&item.type||"").toLowerCase();
+  if(/critical|security|fraud|risk|failed|overdue_48h|system_error/.test(type))return "critical";
+  if(/overdue_24h|payment|deposit|withdrawal|submission|appeal|report|support|marketplace|new_task|new_member|new_tasker/.test(type))return "important";
+  return "info";
+}
+function ntAdminAlertDestination(item){
+  const type=String(item&&item.type||"").toLowerCase();
+  if(/security|fraud|risk/.test(type))return "security";
+  if(/submission|appeal|task/.test(type))return "submissions";
+  if(/withdrawal/.test(type))return "withdrawals";
+  if(/payment|deposit/.test(type))return "posters";
+  if(/marketplace|report/.test(type))return "marketplace";
+  return "notifications";
+}
+function ntAdminUpdateDeviceAlertStatus(){
+  const status=$("adminDeviceAlertStatus"),button=$("adminDeviceAlertButton");
+  if(!status||!button)return;
+  if(!("Notification" in window)){status.textContent="This browser does not support browser notifications.";button.disabled=true;return;}
+  if(Notification.permission==="granted"){status.textContent="Device alerts are enabled on this browser.";button.textContent="Alerts enabled";button.disabled=true;}
+  else if(Notification.permission==="denied"){status.textContent="Notifications are blocked in browser settings. Allow them there to receive popups.";button.textContent="Permission blocked";button.disabled=true;}
+  else{status.textContent="Device alerts are not enabled yet.";button.textContent="Enable device alerts";button.disabled=false;}
+}
+async function enableAdminDeviceAlerts(){
+  const button=$("adminDeviceAlertButton");
+  if(!("Notification" in window)){toast("This browser does not support device notifications.","warning");return;}
+  try{
+    if(button){button.disabled=true;button.textContent="Requesting permission…";}
+    const permission=await Notification.requestPermission();
+    if(permission!=="granted"){ntAdminUpdateDeviceAlertStatus();toast(permission==="denied"?"Notifications were blocked. Enable them in your browser settings.":"You can enable alerts later from this page.","warning");return;}
+    if("serviceWorker" in navigator){
+      try{await navigator.serviceWorker.register("/service-worker.js");}catch(swError){console.warn("Admin notification service worker registration:",swError);}
+    }
+    ntAdminUpdateDeviceAlertStatus();
+    if(navigator.vibrate)navigator.vibrate([100,60,100]);
+    try{
+      const registration="serviceWorker" in navigator?await navigator.serviceWorker.ready:null;
+      if(registration&&registration.showNotification){
+        await registration.showNotification("NAIJA TASK Admin alerts enabled",{body:"New platform activity alerts will appear on this device when supported.",icon:"/assets/naija-task-logo.svg",tag:"naija-admin-alerts-enabled"});
+      }else{
+        new Notification("NAIJA TASK Admin alerts enabled",{body:"New platform activity alerts will appear on this device."});
+      }
+    }catch(_){}
+    toast("Admin device alerts enabled on this browser.","success");
+  }catch(error){
+    ntAdminUpdateDeviceAlertStatus();
+    toast("Could not enable device alerts: "+errorMessage(error,"browser permission error"),"danger");
+  }
+}
+function ntHandleAdminNotification(item){
+  if(!item||!item.id)return;
+  const id=String(item.id);
+  if(!window.ntAdminAlertSeenIds)window.ntAdminAlertSeenIds=new Set();
+  if(window.ntAdminAlertSeenIds.has(id))return;
+  window.ntAdminAlertSeenIds.add(id);
+  const level=ntAdminAlertLevel(item);
+  const title=String(item.title||"New NAIJA TASK activity");
+  const message=String(item.message||"Open Admin Notifications to review this activity.");
+  const destination=ntAdminAlertDestination(item);
+  if(navigator.vibrate){
+    if(level==="critical")navigator.vibrate([220,90,220,90,320]);
+    else if(level==="important")navigator.vibrate([140,70,140]);
+  }
+  toast((level==="critical"?"⚠ ":"") + title + " — " + message,level==="critical"?"danger":"success");
+  if("Notification" in window&&Notification.permission==="granted"){
+    const options={body:message,icon:"/assets/naija-task-logo.svg",badge:"/assets/naija-task-logo.svg",tag:"naija-admin-"+id,renotify:false,data:{url:"/admin.html#"+destination}};
+    if(level==="critical")options.requireInteraction=true;
+    const show=async()=>{
+      try{
+        const registration="serviceWorker" in navigator?await navigator.serviceWorker.getRegistration():null;
+        if(registration&&registration.showNotification)await registration.showNotification(title,options);
+        else new Notification(title,options);
+      }catch(error){console.warn("Admin device notification could not be displayed:",error);}
+    };
+    show();
+  }
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",ntAdminUpdateDeviceAlertStatus,{once:true});
+else ntAdminUpdateDeviceAlertStatus();
+
 async function markAdminNotificationRead(id){
   const {error}=await supabaseClient.from("admin_notifications").update({is_read:true}).eq("id",id);
   if(error){toast("Could not update notification: "+error.message,"danger");return;}
