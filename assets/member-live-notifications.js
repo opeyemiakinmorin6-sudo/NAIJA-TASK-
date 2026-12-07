@@ -34,7 +34,7 @@ const bell=document.createElement("button");bell.id="ntMemberBell";bell.type="bu
 const panel=document.createElement("section");panel.id="ntMemberPanel";panel.setAttribute("aria-label","Live notifications");
 const toast=document.createElement("div");toast.id="ntMemberToast";toast.setAttribute("role","status");toast.setAttribute("aria-live","polite");document.body.append(bell,panel,toast);
 function count(){const n=rows.filter(x=>!x.is_read).length,b=document.getElementById("ntMemberCount");b.textContent=n>99?"99+":String(n);b.style.display=n?"block":"none";bell.setAttribute("aria-label",n?"Notifications, "+n+" unread":"Notifications");}
-function render(){const n=rows.filter(x=>!x.is_read).length;panel.innerHTML='<header><strong>NAIJA TASK updates</strong><button id="ntMemberClose">Close</button></header><div class="nt-tools"><span>'+n+' unread · '+rows.length+' recent</span><button id="ntMemberReadAll" '+(!n?"disabled":"")+'>Mark all read</button></div>'+(rows.length?rows.map(x=>'<a class="nt-row '+(!x.is_read?'unread':'')+'" href="'+esc(urlFor(x.type))+'" data-id="'+esc(x.id)+'"><strong>'+esc(x.title)+'</strong><p>'+esc(x.message)+'</p><small>'+esc(new Date(x.created_at).toLocaleString())+'</small></a>').join(""):'<div class="nt-empty">You are all caught up. New tasks and account updates will appear here.</div>')+'<div class="nt-tools"><button id="ntMemberEnable">Enable phone alerts</button><small>While dashboard is open</small></div>';
+function render(){const n=rows.filter(x=>!x.is_read).length;panel.innerHTML='<header><strong>NAIJA TASK updates</strong><button id="ntMemberClose">Close</button></header><div class="nt-tools"><span>'+n+' unread · '+rows.length+' recent</span><button id="ntMemberReadAll" '+(!n?"disabled":"")+'>Mark all read</button></div>'+(rows.length?rows.map(x=>'<a class="nt-row '+(!x.is_read?'unread':'')+'" href="'+esc(urlFor(x.type))+'" data-id="'+esc(x.id)+'"><strong>'+esc(x.title)+'</strong><p>'+esc(x.message)+'</p><small>'+esc(new Date(x.created_at).toLocaleString())+'</small></a>').join(""):'<div class="nt-empty">You are all caught up. New tasks and account updates will appear here.</div>')+'<div class="nt-tools"><button id="ntMemberEnable">'+(\"Notification\" in window && Notification.permission===\"granted\"?\"Phone alerts enabled\":\"Turn on phone notifications\")+'</button><small id="ntMemberPermissionStatus">'+(\"Notification\" in window?({granted:\"Browser permission is on\",denied:\"Permission blocked in browser settings\",default:\"Chrome will ask for permission\"}[Notification.permission]||\"\"):\"Notifications not supported by this browser\")+'</small></div>';
 document.getElementById("ntMemberClose").onclick=close;document.getElementById("ntMemberReadAll").onclick=markAll;
 document.getElementById("ntMemberEnable").onclick=enable;
 panel.querySelectorAll("[data-id]").forEach(a=>a.addEventListener("click",()=>mark(a.dataset.id)));
@@ -48,7 +48,53 @@ if(document.hidden&&"Notification"in window&&Notification.permission==="granted"
 async function refresh(){if(!user)return;const q=await db.from("notifications").select("id,title,message,type,is_read,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(30);if(q.error){console.warn("Member notifications:",q.error.message);return;}rows=q.data||[];count();if(open)render();}
 async function mark(id){await db.from("notifications").update({is_read:true}).eq("id",id).eq("user_id",user.id);await refresh();}
 async function markAll(){await db.from("notifications").update({is_read:true}).eq("user_id",user.id).eq("is_read",false);await refresh();}
-async function enable(){if(!("Notification"in window)){alert("This browser does not support device notifications.");return;}const p=await Notification.requestPermission();if(p!=="granted"){alert("Allow notifications in your browser's site settings to enable phone alerts.");return;}if("serviceWorker"in navigator){try{await navigator.serviceWorker.register("/service-worker.js");}catch(e){console.warn(e);}}alert("Phone notifications are enabled while NAIJA TASK is open. Background delivery still needs the secure push setup.");}
+function enable(){
+  if(!("Notification" in window)){setPermissionMessage("This browser does not support web notifications. Please open NAIJA TASK in Chrome.");return;}
+  if(!window.isSecureContext){setPermissionMessage("Notifications require the secure https://naijatask.com.ng address.");return;}
+  if(Notification.permission==="denied"){setPermissionMessage("Chrome notifications are blocked for this site. Open Chrome Site settings > Notifications and allow naijatask.com.ng, then return here.");return;}
+  if(Notification.permission==="granted"){finishPhoneAlerts();return;}
+  // Call requestPermission immediately from the user's tap so Chrome can show its
+  // genuine browser-owned permission prompt (not a page-made imitation).
+  var permissionRequest=Notification.requestPermission();
+  Promise.resolve(permissionRequest).then(function(permission){
+    if(permission==="granted")finishPhoneAlerts();
+    else if(permission==="denied")setPermissionMessage("You blocked notifications. Change naijatask.com.ng to Allow in Chrome Site settings > Notifications.");
+    else setPermissionMessage("Chrome did not grant permission. Tap Turn on phone notifications and choose Allow.");
+  }).catch(function(error){console.warn("Notification permission request failed:",error);setPermissionMessage("Chrome could not open its permission prompt. Check this site's notification permission in Chrome settings.");});
+}
+function setPermissionMessage(message){
+  var status=document.getElementById("ntMemberPermissionStatus");
+  if(status)status.textContent=message;
+  var button=document.getElementById("ntMemberEnable");
+  if(button)button.textContent="Try phone notifications again";
+}
+async function finishPhoneAlerts(){
+  var status=document.getElementById("ntMemberPermissionStatus");
+  var button=document.getElementById("ntMemberEnable");
+  try{
+    if("serviceWorker" in navigator){
+      var registration=await navigator.serviceWorker.register("/service-worker.js");
+      await navigator.serviceWorker.ready;
+      if(registration.showNotification){
+        await registration.showNotification("NAIJA TASK notifications are on",{
+          body:"You will see alerts while NAIJA TASK is open. Alerts when the browser is fully closed need background push setup.",
+          icon:"/assets/naija-task-logo.svg",
+          tag:"nt-member-permission-test",
+          renotify:false
+        });
+      }else if("Notification" in window){
+        new Notification("NAIJA TASK notifications are on",{body:"Notifications are enabled for this browser."});
+      }
+    }else{
+      new Notification("NAIJA TASK notifications are on",{body:"Notifications are enabled for this browser."});
+    }
+    if(status)status.textContent="Allowed by Chrome. Test notification sent.";
+    if(button)button.textContent="Phone alerts enabled";
+  }catch(error){
+    console.warn("Could not display test notification:",error);
+    if(status)status.textContent="Permission is allowed, but this browser could not display a test notification. Check Chrome notification settings.";
+  }
+}
 async function start(){const a=await db.auth.getUser();user=a.data?.user;if(!user)return;const p=await db.from("profiles").select("role").eq("id",user.id).maybeSingle();if(!["tasker","user","task_poster","poster"].includes(String(p.data?.role||"").toLowerCase()))return;await refresh();channel=db.channel("nt-member-live-"+user.id).on("postgres_changes",{event:"INSERT",schema:"public",table:"notifications",filter:"user_id=eq."+user.id},e=>{if(!e.new)return;rows=[e.new].concat(rows.filter(x=>String(x.id)!==String(e.new.id))).slice(0,30);count();if(open)render();show(e.new);}).subscribe();}
 start().catch(e=>console.warn("Live notifications did not start:",e));window.addEventListener("beforeunload",()=>{if(channel)db.removeChannel(channel);});
 })();
