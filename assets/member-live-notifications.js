@@ -41,7 +41,7 @@ const style=document.createElement("style");style.textContent=`
 #ntMemberPushPrompt.nt-push-enabled .nt-push-symbol{width:30px;height:30px;flex-basis:30px;font-size:16px}
 #ntMemberPushPrompt .nt-push-status{margin:7px 0 0 40px;font-size:11px;color:#41634b;line-height:1.4}
 @media(min-width:700px){#ntMemberPushPrompt{padding:18px 20px}#ntMemberPushPrompt .nt-push-enable{width:auto;min-width:240px}}
-;document.head.appendChild(style);
+`;document.head.appendChild(style);
 const bell=document.createElement("button");bell.id="ntMemberBell";bell.type="button";bell.setAttribute("aria-label","Open notifications");bell.innerHTML='🔔<b id="ntMemberCount"></b>';
 const panel=document.createElement("section");panel.id="ntMemberPanel";panel.setAttribute("aria-label","Live notifications");
 const toast=document.createElement("div");toast.id="ntMemberToast";toast.setAttribute("role","status");toast.setAttribute("aria-live","polite");document.body.append(bell,panel,toast);
