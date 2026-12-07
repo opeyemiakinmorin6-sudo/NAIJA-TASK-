@@ -17,10 +17,11 @@ function adminDestination(type: string): string {
   const t = String(type || "").toLowerCase();
   if (/security|fraud|risk|critical/.test(t)) return "security";
   if (/withdrawal/.test(t)) return "withdrawals";
-  if (/submission|appeal|task/.test(t)) return "submissions";
+  if (/submission|appeal/.test(t)) return "submissions";
+  if (/new_task/.test(t)) return "tasks";
   if (/payment|deposit|poster/.test(t)) return "posters";
   if (/marketplace|report|order|product/.test(t)) return "marketplace";
-  if (/new_tasker|new_member/.test(t)) return "taskers";
+  if (/new_tasker|new_member/.test(t)) return "users";
   return "notifications";
 }
 function safeAdminUrl(actionUrl: unknown, type: string): string {
