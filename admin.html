@@ -3967,7 +3967,7 @@ td,th{padding:13px 11px}
   </div>
   <div class="card" style="margin-bottom:14px;border-left:4px solid #087f36">
     <h3>Admin device alerts</h3>
-    <p class="muted">Enable browser alerts so new submissions, payment activity, withdrawals and security warnings can pop up while this Admin dashboard is open or running in the background. Critical alerts also request a short vibration where your device supports it.</p>
+    <p class="muted">Enable browser alerts so new submissions, payment activity, withdrawals and security warnings can pop up while this Admin dashboard is open. Critical alerts also request a short vibration where your device supports it. Background push delivery needs a separate secure push-sender configuration.</p>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
       <span id="adminDeviceAlertStatus" class="small">Checking this device…</span>
       <button class="primary" id="adminDeviceAlertButton" type="button" onclick="enableAdminDeviceAlerts()">Enable device alerts</button>
@@ -12081,24 +12081,30 @@ async function enableAdminDeviceAlerts(){
     toast("Could not enable device alerts: "+errorMessage(error,"browser permission error"),"danger");
   }
 }
-function ntHandleAdminNotification(item){
-  if(!item||!item.id)return;
-  const id=String(item.id);
-  if(!window.ntAdminAlertSeenIds)window.ntAdminAlertSeenIds=new Set();
-  if(window.ntAdminAlertSeenIds.has(id))return;
-  window.ntAdminAlertSeenIds.add(id);
-  const level=ntAdminAlertLevel(item);
-  const title=String(item.title||"New NAIJA TASK activity");
-  const message=String(item.message||"Open Admin Notifications to review this activity.");
-  const destination=ntAdminAlertDestination(item);
+
+function ntFlushAdminAlertQueue(){
+  const queue=window.ntAdminAlertQueue||[];
+  window.ntAdminAlertQueue=[];
+  window.ntAdminAlertTimer=null;
+  if(!queue.length)return;
+  const critical=queue.some(item=>ntAdminAlertLevel(item)==="critical");
+  const level=critical?"critical":"important";
+  const count=queue.length;
+  const title=count===1?String(queue[0].title||"New NAIJA TASK activity"):count+" new Admin alerts";
+  const summary=count===1?String(queue[0].message||"Open Admin Notifications to review this activity."):
+    queue.slice(0,3).map(item=>String(item.title||item.type||"Platform activity")).join(" · ")+(count>3?" · and "+(count-3)+" more":"");
+  const destination=ntAdminAlertDestination(queue.find(item=>ntAdminAlertLevel(item)==="critical")||queue[0]);
   if(navigator.vibrate){
-    if(level==="critical")navigator.vibrate([220,90,220,90,320]);
-    else if(level==="important")navigator.vibrate([140,70,140]);
+    const now=Date.now();
+    if(!window.ntAdminLastVibrationAt||now-window.ntAdminLastVibrationAt>3500){
+      navigator.vibrate(critical?[220,90,220,90,320]:[140,70,140]);
+      window.ntAdminLastVibrationAt=now;
+    }
   }
-  toast((level==="critical"?"⚠ ":"") + title + " — " + message,level==="critical"?"danger":"success");
+  toast((critical?"⚠ ":"") + title + " — " + summary,critical?"danger":"success");
   if("Notification" in window&&Notification.permission==="granted"){
-    const options={body:message,icon:"/assets/naija-task-logo.svg",badge:"/assets/naija-task-logo.svg",tag:"naija-admin-"+id,renotify:false,data:{url:"/admin.html#"+destination}};
-    if(level==="critical")options.requireInteraction=true;
+    const options={body:summary,icon:"/assets/naija-task-logo.svg",badge:"/assets/naija-task-logo.svg",tag:"naija-admin-batch-"+Math.floor(Date.now()/3000),renotify:false,data:{url:"/admin.html#"+destination}};
+    if(critical){options.requireInteraction=true;options.vibrate=[220,90,220,90,320];}
     const show=async()=>{
       try{
         const registration="serviceWorker" in navigator?await navigator.serviceWorker.getRegistration():null;
@@ -12108,6 +12114,16 @@ function ntHandleAdminNotification(item){
     };
     show();
   }
+}
+function ntHandleAdminNotification(item){
+  if(!item||!item.id)return;
+  const id=String(item.id);
+  if(!window.ntAdminAlertSeenIds)window.ntAdminAlertSeenIds=new Set();
+  if(window.ntAdminAlertSeenIds.has(id))return;
+  window.ntAdminAlertSeenIds.add(id);
+  if(!window.ntAdminAlertQueue)window.ntAdminAlertQueue=[];
+  window.ntAdminAlertQueue.push(item);
+  if(!window.ntAdminAlertTimer)window.ntAdminAlertTimer=window.setTimeout(ntFlushAdminAlertQueue,1600);
 }
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",ntAdminUpdateDeviceAlertStatus,{once:true});
 else ntAdminUpdateDeviceAlertStatus();
