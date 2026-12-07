@@ -1,0 +1,54 @@
+/* NAIJA TASK live member notifications for Tasker and Poster dashboards. */
+(function(){
+"use strict";
+if(window.__ntMemberLiveStarted||!window.supabase?.createClient)return;window.__ntMemberLiveStarted=true;
+const db=window.supabase.createClient("https://jwakveeiynpakunwjzkj.supabase.co","sb_publishable_iT-y7ZOr_7g_SOx6ZPzR2A_ZjjnLZ6D");
+let user=null,channel=null,rows=[],open=false;
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const urlFor=t=>{t=String(t||"").toLowerCase();if(t==="available_task"||t==="task_slots_added")return"/dashboard.html#findTasks";if(t.indexOf("poster_")===0)return"/poster-dashboard.html#proofs";if(t.indexOf("market")===0)return"/marketplace.html";if(/wallet|withdraw|deposit/.test(t))return"/wallet.html";return"/notifications.html";};
+const style=document.createElement("style");style.textContent=`
+#ntMemberBell{position:fixed;right:15px;bottom:calc(82px + env(safe-area-inset-bottom));z-index:9998;width:52px;height:52px;border:0;border-radius:50%;background:#087f36;color:white;box-shadow:0 6px 22px #064d2545;font-size:23px;cursor:pointer}
+#ntMemberBell b{position:absolute;right:-3px;top:-4px;min-width:19px;height:19px;padding:0 5px;border-radius:12px;background:#d52f3b;color:white;font:800 10px/19px Arial;border:2px solid white;display:none}
+#ntMemberPanel{position:fixed;right:12px;bottom:calc(143px + env(safe-area-inset-bottom));z-index:9999;width:min(370px,calc(100vw - 24px));max-height:65vh;overflow:auto;background:#fff;border:1px solid #dce9de;border-radius:15px;box-shadow:0 15px 48px #102f1b30;display:none;color:#173326;font:14px/1.45 Arial}
+#ntMemberPanel.open{display:block;animation:ntMemberIn .18s ease-out}
+#ntMemberPanel header{position:sticky;top:0;background:#087f36;color:white;padding:13px 15px;display:flex;justify-content:space-between;align-items:center;z-index:1}
+#ntMemberPanel header button,#ntMemberPanel .nt-tools button{border:0;border-radius:8px;padding:7px 9px;font-size:11px;font-weight:800}
+#ntMemberPanel header button{background:#ffffff20;color:white;border:1px solid #ffffff55}
+#ntMemberPanel .nt-tools{padding:9px 12px;border-bottom:1px solid #e7eee8;display:flex;justify-content:space-between;align-items:center;gap:8px}
+#ntMemberPanel .nt-tools button{background:#edf6ef;color:#075d2c}
+#ntMemberPanel .nt-row{display:block;padding:12px 14px;border-bottom:1px solid #edf1ed;color:inherit;text-decoration:none}
+#ntMemberPanel .nt-row.unread{background:#f2faf3}
+#ntMemberPanel .nt-row strong{display:block;font-size:13px;margin-bottom:4px}
+#ntMemberPanel .nt-row p{margin:0;color:#5d7063;font-size:12px}
+#ntMemberPanel .nt-row small{display:block;color:#829087;font-size:10px;margin-top:6px}
+#ntMemberPanel .nt-empty{padding:24px 15px;text-align:center;color:#708176;font-size:12px}
+#ntMemberToast{position:fixed;top:calc(75px + env(safe-area-inset-top));left:50%;transform:translate(-50%,-12px);z-index:10000;width:min(430px,calc(100vw - 24px));background:#fff;border:1px solid #dce9de;border-left:5px solid #087f36;border-radius:13px;box-shadow:0 12px 35px #102f1b30;padding:12px 14px;display:none;color:#173326;font:14px/1.4 Arial}
+#ntMemberToast.show{display:block;animation:ntMemberToastIn .2s ease-out forwards}
+#ntMemberToast strong{display:block;font-size:13px;margin-bottom:3px}#ntMemberToast p{margin:0;color:#607166;font-size:12px}
+#ntMemberToast button{margin-top:8px;border:0;background:#eaf5ec;color:#075d2c;padding:7px 10px;border-radius:8px;font-size:11px;font-weight:800}
+@keyframes ntMemberIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}@keyframes ntMemberToastIn{to{transform:translate(-50%,0)}}
+@media(max-width:420px){#ntMemberBell{right:12px;bottom:calc(78px + env(safe-area-inset-bottom));width:49px;height:49px}#ntMemberPanel{bottom:calc(137px + env(safe-area-inset-bottom))}}
+@media(prefers-reduced-motion:reduce){#ntMemberPanel.open,#ntMemberToast.show{animation:none}}
+`;document.head.appendChild(style);
+const bell=document.createElement("button");bell.id="ntMemberBell";bell.type="button";bell.setAttribute("aria-label","Open notifications");bell.innerHTML='♧<b id="ntMemberCount"></b>';
+const panel=document.createElement("section");panel.id="ntMemberPanel";panel.setAttribute("aria-label","Live notifications");
+const toast=document.createElement("div");toast.id="ntMemberToast";toast.setAttribute("role","status");toast.setAttribute("aria-live","polite");document.body.append(bell,panel,toast);
+function count(){const n=rows.filter(x=>!x.is_read).length,b=document.getElementById("ntMemberCount");b.textContent=n>99?"99+":String(n);b.style.display=n?"block":"none";bell.setAttribute("aria-label",n?"Notifications, "+n+" unread":"Notifications");}
+function render(){const n=rows.filter(x=>!x.is_read).length;panel.innerHTML='<header><strong>NAIJA TASK updates</strong><button id="ntMemberClose">Close</button></header><div class="nt-tools"><span>'+n+' unread · '+rows.length+' recent</span><button id="ntMemberReadAll" '+(!n?"disabled":"")+'>Mark all read</button></div>'+(rows.length?rows.map(x=>'<a class="nt-row '+(!x.is_read?'unread':'')+'" href="'+esc(urlFor(x.type))+'" data-id="'+esc(x.id)+'"><strong>'+esc(x.title)+'</strong><p>'+esc(x.message)+'</p><small>'+esc(new Date(x.created_at).toLocaleString())+'</small></a>').join(""):'<div class="nt-empty">You are all caught up. New tasks and account updates will appear here.</div>')+'<div class="nt-tools"><button id="ntMemberEnable">Enable phone alerts</button><small>While dashboard is open</small></div>';
+document.getElementById("ntMemberClose").onclick=close;document.getElementById("ntMemberReadAll").onclick=markAll;
+document.getElementById("ntMemberEnable").onclick=enable;
+panel.querySelectorAll("[data-id]").forEach(a=>a.addEventListener("click",()=>mark(a.dataset.id)));
+}
+function close(){open=false;panel.classList.remove("open");}
+function pop(){open=true;panel.classList.add("open");render();}
+bell.onclick=()=>open?close():pop();document.addEventListener("click",e=>{if(open&&!panel.contains(e.target)&&!bell.contains(e.target))close();});
+function show(x){toast.innerHTML='<strong>'+esc(x.title||"NAIJA TASK update")+'</strong><p>'+esc(x.message||"You have a new update.")+'</p><button id="ntMemberToastOpen">View update</button>';toast.classList.add("show");document.getElementById("ntMemberToastOpen").onclick=()=>{mark(x.id);location.href=urlFor(x.type);};clearTimeout(window.__ntMemberToastTimer);window.__ntMemberToastTimer=setTimeout(()=>toast.classList.remove("show"),6500);if(navigator.vibrate)navigator.vibrate([100,50,100]);
+if(document.hidden&&"Notification"in window&&Notification.permission==="granted"){if(navigator.serviceWorker?.controller)navigator.serviceWorker.ready.then(r=>r.showNotification(x.title||"NAIJA TASK update",{body:x.message||"Open NAIJA TASK to view this update.",icon:"/assets/naija-task-logo.svg",tag:"nt-member-"+x.id,data:{url:urlFor(x.type)}})).catch(()=>{});else try{new Notification(x.title||"NAIJA TASK update",{body:x.message||"Open NAIJA TASK to view this update."});}catch(e){}}
+}
+async function refresh(){if(!user)return;const q=await db.from("notifications").select("id,title,message,type,is_read,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(30);if(q.error){console.warn("Member notifications:",q.error.message);return;}rows=q.data||[];count();if(open)render();}
+async function mark(id){await db.from("notifications").update({is_read:true}).eq("id",id).eq("user_id",user.id);await refresh();}
+async function markAll(){await db.from("notifications").update({is_read:true}).eq("user_id",user.id).eq("is_read",false);await refresh();}
+async function enable(){if(!("Notification"in window)){alert("This browser does not support device notifications.");return;}const p=await Notification.requestPermission();if(p!=="granted"){alert("Allow notifications in your browser's site settings to enable phone alerts.");return;}if("serviceWorker"in navigator){try{await navigator.serviceWorker.register("/service-worker.js");}catch(e){console.warn(e);}}alert("Phone notifications are enabled while NAIJA TASK is open. Background delivery still needs the secure push setup.");}
+async function start(){const a=await db.auth.getUser();user=a.data?.user;if(!user)return;const p=await db.from("profiles").select("role").eq("id",user.id).maybeSingle();if(!["tasker","user","task_poster","poster"].includes(String(p.data?.role||"").toLowerCase()))return;await refresh();channel=db.channel("nt-member-live-"+user.id).on("postgres_changes",{event:"INSERT",schema:"public",table:"notifications",filter:"user_id=eq."+user.id},e=>{if(!e.new)return;rows=[e.new].concat(rows.filter(x=>String(x.id)!==String(e.new.id))).slice(0,30);count();if(open)render();show(e.new);}).subscribe();}
+start().catch(e=>console.warn("Live notifications did not start:",e));window.addEventListener("beforeunload",()=>{if(channel)db.removeChannel(channel);});
+})();
