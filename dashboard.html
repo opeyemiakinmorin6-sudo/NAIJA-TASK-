@@ -2221,6 +2221,8 @@ async function loadAvailableTasks(){
     const completedSlots = Number(task.completed_count) || 0;
     const slotsLeft = slotLimit > 0 ? Math.max(0, slotLimit - completedSlots) : null;
     const slotsLabel = slotsLeft === null ? "Slots available" : slotsLeft + " slots left";
+    const needsSocialVerification = ["tiktok","telegram","whatsapp","youtube","instagram","facebook","x","threads","linkedin","spotify","snapchat","google","youtube_music"].includes(cat);
+    const verificationHint = needsSocialVerification ? '<small class="dashboard-task-verification-gate">Social account verification required before submission</small>' : "";
     return `
       <a class="task-item dashboard-task-card" href="task.html?task=${encodeURIComponent(task.id)}" aria-label="Start task: ${escapeHTML(task.title || "Untitled task")}">
         <div class="dashboard-task-main">
@@ -2235,7 +2237,8 @@ async function loadAvailableTasks(){
           <span class="dashboard-task-earn">Earn <strong>${money(reward)}</strong></span>
           <span class="dashboard-task-start">Start Task <span aria-hidden="true">→</span></span>
         </div>
-        <div class="dashboard-task-verification">▣ Verification in 24–48h</div>
+        <div class="dashboard-task-verification">▣ Proof review after submission</div>
+        ${verificationHint}
       </a>`;
   }).join("") + (tasks.length > shown.length
     ? `<a class="more-link" href="task.html">See all ${tasks.length} available tasks →</a>` : "");
