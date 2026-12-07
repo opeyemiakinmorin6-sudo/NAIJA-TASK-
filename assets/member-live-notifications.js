@@ -29,7 +29,6 @@ const style=document.createElement("style");style.textContent=`
 @keyframes ntMemberIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}@keyframes ntMemberToastIn{to{transform:translate(-50%,0)}}
 @media(max-width:420px){#ntMemberBell{right:12px;bottom:calc(78px + env(safe-area-inset-bottom));width:49px;height:49px}#ntMemberPanel{bottom:calc(137px + env(safe-area-inset-bottom))}}
 @media(prefers-reduced-motion:reduce){#ntMemberPanel.open,#ntMemberToast.show{animation:none}}
-`
 #ntMemberPushPrompt{display:block;margin:0 0 16px;padding:16px;border:1px solid #c9e6d0;border-left:5px solid #087f36;border-radius:16px;background:#eff9f1;color:#173326;box-shadow:0 5px 18px rgba(6,77,37,.07);font:inherit}
 #ntMemberPushPrompt .nt-push-head{display:flex;align-items:center;gap:10px;margin:0 0 7px;font-size:16px;font-weight:900;color:#075d2c}
 #ntMemberPushPrompt .nt-push-symbol{width:40px;height:40px;flex:0 0 40px;display:grid;place-items:center;border-radius:12px;background:#d9f0df;font-size:21px}
