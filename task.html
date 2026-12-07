@@ -1671,6 +1671,19 @@ body.nt-tasker-dashboard main.container .filters .chip svg::after{
 }
 </style>
 
+<style id="nt-username-select-gate-final">
+#overlay #verifiedUsernameSelect{
+ display:block!important;width:100%!important;min-height:52px!important;
+ padding:12px 42px 12px 14px!important;border:2px solid #9ab9a1!important;
+ border-radius:11px!important;background:#fff!important;color:#173326!important;
+ font-size:16px!important;font-weight:850!important;opacity:1!important;
+ cursor:pointer!important;pointer-events:auto!important;box-shadow:none!important;filter:none!important;
+}
+#overlay #verifiedUsernameSelect.nt-username-locked{
+ border:2px solid #c59a32!important;background:#fff8e5!important;color:#705000!important;
+}
+#overlay #verifiedUsernameSelect:disabled{opacity:1!important;cursor:pointer!important}
+</style>
 </head>
 <body class="nt-tasker-dashboard">
 
@@ -2280,10 +2293,17 @@ async function renderSavedUsernameSuggestions(task){
  if(error)throw error;
  const approved=[],pending=[],seen=new Set(),isWebsite=platformKey==="website";
  for(const row of data||[]){if(isWebsite&&!row.ownership_verified_at)continue;const raw=String(isWebsite?(row.profile_url||""):(row.normalized_identifier||row.username||"")).trim();const value=isWebsite?raw.replace(/\/+$/,""):raw.replace(/^@+/,"");const key=value.toLowerCase().replace(/^@+/,"");if(!value||seen.has(key))continue;seen.add(key);const item={value,label:isWebsite?value:String(row.username||row.normalized_identifier||"").replace(/^@+/,"@")};if(row.verification_status==="verified")approved.push(item);else pending.push(item);}
- select.innerHTML='<option value="">Select Username</option>';
- for(const item of approved){const o=document.createElement("option");o.value=item.value;o.textContent=item.label;select.appendChild(o);}
- for(const item of pending){const o=document.createElement("option");o.value="";o.disabled=true;o.textContent=item.label+" · Pending approval";select.appendChild(o);}
- select.disabled=approved.length===0;return {approved,pending};
+ select.innerHTML="";
+ if(approved.length){
+  const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Select verified username";select.appendChild(placeholder);
+  for(const item of approved){const o=document.createElement("option");o.value=item.value;o.textContent=item.label;select.appendChild(o);}
+  for(const item of pending){const o=document.createElement("option");o.value="";o.disabled=true;o.textContent=item.label+" · Pending approval";select.appendChild(o);}
+  select.disabled=false;select.classList.remove("nt-username-locked");
+ }else{
+  const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent=pending.length?"Awaiting approval · Tap to view":"Verify account first · Tap here";select.appendChild(placeholder);
+  select.disabled=false;select.classList.add("nt-username-locked");
+ }
+ return {approved,pending};
 }
 async function recordTaskStarted(task){
   if(!currentUser||!task?.id)return;
@@ -2336,9 +2356,9 @@ async function applyTaskUsernameGate(task){
  if(submitButton){submitButton.disabled=true;submitButton.textContent="Preparing task…";}hideNotice();
  try{
   const accounts=await renderSavedUsernameSuggestions(task);if(selectedTask!==task)return;
-  if(!accounts.approved.length){showNotice(accounts.pending.length?"Your username has been submitted and is awaiting approval. You can use it here as soon as it is approved.":(isWebsite?"Website verification is required before this task can be submitted.":"No username has been registered for this platform yet. Add your first username in Social Verification."),"error");const n=$("sheetNotice"),link=document.createElement("a");link.href="social-accounts.html?platform="+encodeURIComponent(platform)+"&task_id="+encodeURIComponent(String(task?.id||""));link.textContent=isWebsite?"Open Website Verification →":"Open Social Verification →";link.style.cssText="display:inline-flex;margin:9px 0 0;color:#991b1b;font-weight:900;text-decoration:underline";n.appendChild(document.createElement("br"));n.appendChild(link);if(select){select.style.display="block";select.value="";}if(submitButton){submitButton.disabled=true;submitButton.textContent=accounts.pending.length?"Awaiting approval":"Verify account first";}return;}
+  if(!accounts.approved.length){showNotice(accounts.pending.length?"Your username has been submitted and is awaiting approval. You can use it here as soon as it is approved.":(isWebsite?"Website verification is required before this task can be submitted.":"No username has been registered for this platform yet. Add your first username in Social Verification."),"error");const n=$("sheetNotice"),link=document.createElement("a");link.href="social-accounts.html?platform="+encodeURIComponent(platform)+"&task_id="+encodeURIComponent(String(task?.id||""));link.textContent=isWebsite?"Open Website Verification →":"Open Social Verification →";link.style.cssText="display:inline-flex;margin:9px 0 0;color:#991b1b;font-weight:900;text-decoration:underline";n.appendChild(document.createElement("br"));n.appendChild(link);if(select){select.style.display="block";select.value="";select.disabled=false;select.classList.add("nt-username-locked");select.onclick=()=>{window.location.href="social-accounts.html?platform="+encodeURIComponent(platform)+"&task_id="+encodeURIComponent(String(task?.id||""));};select.onchange=null;}if(submitButton){submitButton.disabled=true;submitButton.textContent=accounts.pending.length?"Awaiting approval":"Verify account first";}return;}
   if(targetLink){targetLink.href=targetLink.dataset.originalHref||targetLink.getAttribute("href")||"";targetLink.removeAttribute("aria-disabled");targetLink.style.pointerEvents="";targetLink.style.opacity="";}
-  select.style.display="block";const preferred=accounts.approved.find(x=>x.value.toLowerCase().replace(/^@+/,"")===String(verifiedSocialUsername||"").toLowerCase().replace(/^@+/,""))||accounts.approved[0];select.value=preferred.value;$("proofText").value=preferred.value;verifiedSocialUsername=preferred.value;select.onchange=()=>{$("proofText").value=select.value;verifiedSocialUsername=select.value;};
+  select.style.display="block";select.disabled=false;select.classList.remove("nt-username-locked");select.onclick=null;const preferred=accounts.approved.find(x=>x.value.toLowerCase().replace(/^@+/,"")===String(verifiedSocialUsername||"").toLowerCase().replace(/^@+/,""))||accounts.approved[0];select.value=preferred.value;$("proofText").value=preferred.value;verifiedSocialUsername=preferred.value;select.onchange=()=>{if(!select.value)return;$("proofText").value=select.value;verifiedSocialUsername=select.value;};
   const label=document.querySelector('label[for="proofText"]');if(label)label.textContent=isWebsite?"Your verified website":"Your Social Media Username";const hint=$("usernameMemoryHint");if(hint)hint.textContent=accounts.approved.length>1?"Choose the verified account you used for this task. Add additional usernames in Social Verification.":"Your verified username is selected automatically. You can add another username in Social Verification.";
   const target=taskTargetKey(task),done=currentSubmissionIds.has(taskId(task))||!!(target&&currentSubmissionTargets.has(target));if(submitButton){submitButton.disabled=done;submitButton.textContent=done?"Already submitted":"Submit proof";}hideNotice();void recordTaskStarted(task);
  }catch(error){if(selectedTask!==task)return;showNotice("We couldn't load your saved usernames. Please retry.","error");const n=$("sheetNotice"),retry=document.createElement("button");retry.type="button";retry.textContent="Retry account load";retry.style.cssText="display:inline-flex;margin:9px 0 0;padding:9px 12px;border:0;border-radius:8px;background:#087f36;color:#fff;font-weight:800";retry.addEventListener("click",()=>{retry.disabled=true;void applyTaskUsernameGate(task);});n.appendChild(document.createElement("br"));n.appendChild(retry);if(submitButton){submitButton.disabled=true;submitButton.textContent="Retry account load";}console.warn("Task account lookup failed:",error?.message||error);}
