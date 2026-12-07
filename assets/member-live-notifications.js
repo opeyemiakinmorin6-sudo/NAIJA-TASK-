@@ -68,31 +68,66 @@ function setPermissionMessage(message){
   var button=document.getElementById("ntMemberEnable");
   if(button)button.textContent="Try phone notifications again";
 }
+function ntBase64UrlToBytes(value){
+  var padding="=".repeat((4-value.length%4)%4);
+  var base64=(value+padding).replace(/-/g,"+").replace(/_/g,"/");
+  var raw=atob(base64), output=new Uint8Array(raw.length);
+  for(var i=0;i<raw.length;i++)output[i]=raw.charCodeAt(i);
+  return output;
+}
+async function ntRegisterPush(registration){
+  if(!registration.pushManager){
+    return {ok:false,message:"This browser allows screen notifications but does not support background push."};
+  }
+  var subscription=await registration.pushManager.getSubscription();
+  if(!subscription){
+    subscription=await registration.pushManager.subscribe({
+      userVisibleOnly:true,
+      applicationServerKey:ntBase64UrlToBytes("BC7dj66LpnAyfoXjCH4UjLPJt3qQWCELu0wTmJwdXmPbjsfnZi0PMjGoDkYI18tFwy7NTXWVvHYH8b3Pq1WT5CA")
+    });
+  }
+  var json=subscription.toJSON();
+  if(!json.endpoint||!json.keys?.p256dh||!json.keys?.auth){
+    throw new Error("The browser returned an incomplete push subscription.");
+  }
+  var saved=await db.from("nt_push_subscriptions").upsert({
+    user_id:user.id,
+    endpoint:json.endpoint,
+    p256dh:json.keys.p256dh,
+    auth:json.keys.auth,
+    expiration_time:subscription.expirationTime?new Date(subscription.expirationTime).toISOString():null,
+    user_agent:navigator.userAgent
+  },{onConflict:"user_id,endpoint"});
+  if(saved.error)throw saved.error;
+  return {ok:true};
+}
 async function finishPhoneAlerts(){
   var status=document.getElementById("ntMemberPermissionStatus");
   var button=document.getElementById("ntMemberEnable");
   try{
-    if("serviceWorker" in navigator){
-      var registration=await navigator.serviceWorker.register("/service-worker.js");
-      await navigator.serviceWorker.ready;
-      if(registration.showNotification){
-        await registration.showNotification("NAIJA TASK notifications are on",{
-          body:"You will see alerts while NAIJA TASK is open. Alerts when the browser is fully closed need background push setup.",
-          icon:"/assets/naija-task-logo.svg",
-          tag:"nt-member-permission-test",
-          renotify:false
-        });
-      }else if("Notification" in window){
-        new Notification("NAIJA TASK notifications are on",{body:"Notifications are enabled for this browser."});
-      }
-    }else{
+    if(!("serviceWorker" in navigator)){
+      if(status)status.textContent="Browser permission is allowed, but this browser does not support service workers for background push.";
+      return;
+    }
+    var registration=await navigator.serviceWorker.register("/service-worker.js");
+    await navigator.serviceWorker.ready;
+    var pushResult=await ntRegisterPush(registration);
+    if(registration.showNotification){
+      await registration.showNotification("NAIJA TASK notifications are on",{
+        body:pushResult.ok?"Your device is registered for NAIJA TASK alerts, including background push.":"Screen alerts are enabled. "+pushResult.message,
+        icon:"/assets/naija-task-logo.svg",
+        tag:"nt-member-permission-test",
+        renotify:false
+      });
+    }else if("Notification" in window){
       new Notification("NAIJA TASK notifications are on",{body:"Notifications are enabled for this browser."});
     }
-    if(status)status.textContent="Allowed by Chrome. Test notification sent.";
-    if(button)button.textContent="Phone alerts enabled";
+    if(status)status.textContent=pushResult.ok?"Allowed by Chrome. This device is registered for background push alerts.":"Allowed by Chrome. "+pushResult.message;
+    if(button)button.textContent=pushResult.ok?"Phone alerts enabled":"Screen alerts enabled";
   }catch(error){
-    console.warn("Could not display test notification:",error);
-    if(status)status.textContent="Permission is allowed, but this browser could not display a test notification. Check Chrome notification settings.";
+    console.warn("Could not register background push:",error);
+    if(status)status.textContent="Chrome permission is allowed, but background push setup could not finish: "+(error.message||"Please try again.");
+    if(button)button.textContent="Retry phone alerts";
   }
 }
 async function start(){const a=await db.auth.getUser();user=a.data?.user;if(!user)return;const p=await db.from("profiles").select("role").eq("id",user.id).maybeSingle();if(!["tasker","user","task_poster","poster"].includes(String(p.data?.role||"").toLowerCase()))return;await refresh();channel=db.channel("nt-member-live-"+user.id).on("postgres_changes",{event:"INSERT",schema:"public",table:"notifications",filter:"user_id=eq."+user.id},e=>{if(!e.new)return;rows=[e.new].concat(rows.filter(x=>String(x.id)!==String(e.new.id))).slice(0,30);count();if(open)render();show(e.new);}).subscribe();}
