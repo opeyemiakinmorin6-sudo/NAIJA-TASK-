@@ -3967,7 +3967,7 @@ td,th{padding:13px 11px}
   </div>
   <div class="card" style="margin-bottom:14px;border-left:4px solid #087f36">
     <h3>Admin device alerts</h3>
-    <p class="muted">Enable browser alerts so new submissions, payment activity, withdrawals and security warnings can pop up while this Admin dashboard is open. Critical alerts also request a short vibration where your device supports it. Background push delivery needs a separate secure push-sender configuration.</p>
+    <p class="muted">Enable browser alerts for submissions, payments, withdrawals and security warnings. With background push enabled, alerts can also reach this device when the Admin dashboard is closed. Tapping an alert opens the relevant Admin section.</p>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
       <span id="adminDeviceAlertStatus" class="small">Checking this device…</span>
       <button class="primary" id="adminDeviceAlertButton" type="button" onclick="enableAdminDeviceAlerts()">Enable device alerts</button>
@@ -5471,8 +5471,9 @@ function showAdminApp() {
 
   appShownForUser = currentUser ? currentUser.id : null;
   navigate(startingAdminPage());
-  // Start notification count + realtime updates regardless of which admin page was last open.
+  // Start notification count, realtime updates and background push restoration.
   loadAdminNotifications();
+  ntAdminRestoreBackgroundPush();
 }
 
 
@@ -12040,46 +12041,76 @@ function ntAdminAlertLevel(item){
 }
 function ntAdminAlertDestination(item){
   const type=String(item&&item.type||"").toLowerCase();
+  const action=String(item&&item.action_url||"");
+  const hash=action.match(/^\\/admin\\.html#([a-z0-9_-]+)$/i);
+  if(hash&&$("page-"+hash[1]))return hash[1];
   if(/security|fraud|risk/.test(type))return "security";
   if(/submission|appeal|task/.test(type))return "submissions";
   if(/withdrawal/.test(type))return "withdrawals";
   if(/payment|deposit/.test(type))return "posters";
-  if(/marketplace|report/.test(type))return "marketplace";
+  if(/marketplace|report|order|product/.test(type))return "marketplace";
+  if(/new_tasker|new_member/.test(type))return "taskers";
   return "notifications";
+}
+const NT_ADMIN_VAPID_PUBLIC_KEY="BD0zlH2ATRNaNgnXlAxYLHqNJ4kDVBIVbU6Uk9tQwSHCh77j8kmaEOSLGbwEYd9lVqgdQz3Rb6zDacovfV7Raw0";
+function ntAdminBase64UrlToBytes(value){
+  const padding="=".repeat((4-value.length%4)%4);
+  const raw=atob((value+padding).replace(/-/g,"+").replace(/_/g,"/"));
+  const bytes=new Uint8Array(raw.length);
+  for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+  return bytes;
+}
+async function ntAdminRegisterBackgroundPush(){
+  if(!currentUser||!("serviceWorker" in navigator)||!("PushManager" in window))throw new Error("This browser does not support background push. Keep the Admin dashboard open for live alerts.");
+  const registration=await navigator.serviceWorker.register("/service-worker.js");
+  await navigator.serviceWorker.ready;
+  let subscription=await registration.pushManager.getSubscription();
+  if(!subscription)subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:ntAdminBase64UrlToBytes(NT_ADMIN_VAPID_PUBLIC_KEY)});
+  const json=subscription.toJSON();
+  if(!json.endpoint||!json.keys?.p256dh||!json.keys?.auth)throw new Error("The browser returned an incomplete push subscription.");
+  const saved=await supabaseClient.from("nt_push_subscriptions").upsert({
+    user_id:currentUser.id,endpoint:json.endpoint,p256dh:json.keys.p256dh,auth:json.keys.auth,
+    expiration_time:subscription.expirationTime?new Date(subscription.expirationTime).toISOString():null,
+    user_agent:navigator.userAgent
+  },{onConflict:"user_id,endpoint"});
+  if(saved.error)throw saved.error;
+  return registration;
+}
+async function ntAdminRestoreBackgroundPush(){
+  if(!("Notification" in window)||Notification.permission!=="granted"||!currentUser)return;
+  try{await ntAdminRegisterBackgroundPush();ntAdminUpdateDeviceAlertStatus();}
+  catch(error){console.warn("Admin background push registration:",error);const status=$("adminDeviceAlertStatus");if(status)status.textContent="Browser permission is allowed, but background push registration needs attention: "+(error.message||"Please enable alerts again.");}
 }
 function ntAdminUpdateDeviceAlertStatus(){
   const status=$("adminDeviceAlertStatus"),button=$("adminDeviceAlertButton");
   if(!status||!button)return;
   if(!("Notification" in window)){status.textContent="This browser does not support browser notifications.";button.disabled=true;return;}
-  if(Notification.permission==="granted"){status.textContent="Device alerts are enabled on this browser.";button.textContent="Alerts enabled";button.disabled=true;}
-  else if(Notification.permission==="denied"){status.textContent="Notifications are blocked in browser settings. Allow them there to receive popups.";button.textContent="Permission blocked";button.disabled=true;}
-  else{status.textContent="Device alerts are not enabled yet.";button.textContent="Enable device alerts";button.disabled=false;}
+  if(Notification.permission==="granted"){status.textContent="Browser permission is allowed. Background push registration is being checked.";button.textContent="Alerts enabled";button.disabled=false;}
+  else if(Notification.permission==="denied"){status.textContent="Chrome has blocked notifications for this site. Change naijatask.com.ng to Allow in Chrome Site settings, then return and tap Check permission again.";button.textContent="Check permission again";button.disabled=false;}
+  else{status.textContent="Device alerts are not enabled yet. Tap Enable device alerts and choose Allow in Chrome.";button.textContent="Enable device alerts";button.disabled=false;}
 }
 async function enableAdminDeviceAlerts(){
-  const button=$("adminDeviceAlertButton");
+  const button=$("adminDeviceAlertButton"),status=$("adminDeviceAlertStatus");
   if(!("Notification" in window)){toast("This browser does not support device notifications.","warning");return;}
+  if(Notification.permission==="denied"){
+    if(status)status.textContent="Chrome has already saved Block for this site. Open Chrome → Settings → Site settings → Notifications → naijatask.com.ng → Allow, then return here.";
+    toast("Chrome must be changed to Allow in site settings first. The website cannot override a blocked permission.","warning");
+    return;
+  }
   try{
     if(button){button.disabled=true;button.textContent="Requesting permission…";}
-    const permission=await Notification.requestPermission();
-    if(permission!=="granted"){ntAdminUpdateDeviceAlertStatus();toast(permission==="denied"?"Notifications were blocked. Enable them in your browser settings.":"You can enable alerts later from this page.","warning");return;}
-    if("serviceWorker" in navigator){
-      try{await navigator.serviceWorker.register("/service-worker.js");}catch(swError){console.warn("Admin notification service worker registration:",swError);}
-    }
+    const permission=Notification.permission==="granted"?"granted":await Notification.requestPermission();
+    if(permission!=="granted"){ntAdminUpdateDeviceAlertStatus();toast("Choose Allow in Chrome to receive Admin alerts.","warning");return;}
+    const registration=await ntAdminRegisterBackgroundPush();
     ntAdminUpdateDeviceAlertStatus();
     if(navigator.vibrate)navigator.vibrate([100,60,100]);
-    try{
-      const registration="serviceWorker" in navigator?await navigator.serviceWorker.ready:null;
-      if(registration&&registration.showNotification){
-        await registration.showNotification("NAIJA TASK Admin alerts enabled",{body:"New platform activity alerts will appear on this device when supported.",icon:"/assets/naija-task-logo.svg",tag:"naija-admin-alerts-enabled"});
-      }else{
-        new Notification("NAIJA TASK Admin alerts enabled",{body:"New platform activity alerts will appear on this device."});
-      }
-    }catch(_){}
-    toast("Admin device alerts enabled on this browser.","success");
+    await registration.showNotification("NAIJA TASK Admin alerts enabled",{body:"This device is registered for Admin alerts, including background notifications. Tap an alert to open its Admin section.",icon:"/assets/naija-task-logo.svg",tag:"naija-admin-alerts-enabled",data:{url:"/admin.html#notifications"}});
+    toast("Admin browser and background push alerts are enabled on this device.","success");
   }catch(error){
     ntAdminUpdateDeviceAlertStatus();
-    toast("Could not enable device alerts: "+errorMessage(error,"browser permission error"),"danger");
-  }
+    if(status)status.textContent="Browser permission is allowed, but background push setup could not finish: "+errorMessage(error,"Please retry.");
+    toast("Could not finish Admin push setup: "+errorMessage(error,"unknown error"),"danger");
+  }finally{if(button)button.disabled=false;}
 }
 
 function ntFlushAdminAlertQueue(){
