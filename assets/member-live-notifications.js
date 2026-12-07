@@ -29,17 +29,21 @@ const style=document.createElement("style");style.textContent=`
 @keyframes ntMemberIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}@keyframes ntMemberToastIn{to{transform:translate(-50%,0)}}
 @media(max-width:420px){#ntMemberBell{right:12px;bottom:calc(78px + env(safe-area-inset-bottom));width:49px;height:49px}#ntMemberPanel{bottom:calc(137px + env(safe-area-inset-bottom))}}
 @media(prefers-reduced-motion:reduce){#ntMemberPanel.open,#ntMemberToast.show{animation:none}}
-#ntMemberPushPrompt{display:block;margin:0 0 16px;padding:16px;border:1px solid #c9e6d0;border-left:5px solid #087f36;border-radius:16px;background:#eff9f1;color:#173326;box-shadow:0 5px 18px rgba(6,77,37,.07);font:inherit}
-#ntMemberPushPrompt .nt-push-head{display:flex;align-items:center;gap:10px;margin:0 0 7px;font-size:16px;font-weight:900;color:#075d2c}
-#ntMemberPushPrompt .nt-push-symbol{width:40px;height:40px;flex:0 0 40px;display:grid;place-items:center;border-radius:12px;background:#d9f0df;font-size:21px}
-#ntMemberPushPrompt p{margin:0 0 12px;color:#456452;font-size:13px;line-height:1.5}
-#ntMemberPushPrompt .nt-push-enable{width:100%;min-height:46px;padding:12px 15px;border:0;border-radius:11px;background:#087f36;color:#fff;font-size:14px;font-weight:900;cursor:pointer}
-#ntMemberPushPrompt .nt-push-foot{display:block;margin-top:9px;color:#688071;font-size:10px;line-height:1.4;text-align:center}
-#ntMemberPushPrompt.nt-push-enabled{padding:10px 13px;border-left-width:4px;background:#e8f7eb;box-shadow:none}
-#ntMemberPushPrompt.nt-push-enabled .nt-push-head{margin:0;font-size:13px}
-#ntMemberPushPrompt.nt-push-enabled .nt-push-symbol{width:30px;height:30px;flex-basis:30px;font-size:16px}
-#ntMemberPushPrompt .nt-push-status{margin:7px 0 0 40px;font-size:11px;color:#41634b;line-height:1.4}
-@media(min-width:700px){#ntMemberPushPrompt{padding:18px 20px}#ntMemberPushPrompt .nt-push-enable{width:auto;min-width:240px}}
+#ntMemberPushPrompt{display:flex;align-items:center;gap:11px;margin:0 0 13px;padding:10px 12px;border:1px solid #d2e9d8;border-left:4px solid #087f36;border-radius:12px;background:#f3faf4;color:#173326;font:inherit}
+#ntMemberPushPrompt .nt-push-symbol{width:34px;height:34px;flex:0 0 34px;display:grid;place-items:center;border-radius:10px;background:#dff1e3;font-size:18px}
+#ntMemberPushPrompt .nt-push-copy{flex:1;min-width:0}
+#ntMemberPushPrompt .nt-push-head{margin:0 0 2px;font-size:13px;font-weight:900;color:#075d2c}
+#ntMemberPushPrompt p{margin:0;color:#526c5a;font-size:11px;line-height:1.4}
+#ntMemberPushPrompt .nt-push-actions{display:flex;align-items:center;gap:7px;flex:0 0 auto}
+#ntMemberPushPrompt .nt-push-enable{min-height:36px;padding:8px 12px;border:0;border-radius:9px;background:#087f36;color:#fff;font-size:12px;font-weight:900;white-space:nowrap;cursor:pointer}
+#ntMemberPushPrompt .nt-push-dismiss{width:30px;height:30px;padding:0;border:0;border-radius:8px;background:transparent;color:#557060;font-size:21px;line-height:1;cursor:pointer}
+#ntMemberPushPrompt .nt-push-foot{display:none}
+#ntMemberPushPrompt .nt-push-status{margin-top:3px;color:#41634b;font-size:10px;line-height:1.35}
+#ntMemberPushPrompt.nt-push-enabled{background:#edf8ef;border-left-color:#27934b}
+#ntMemberPushPrompt.nt-push-enabled .nt-push-copy{flex:1}
+#ntMemberPushPrompt.nt-push-enabled .nt-push-head{margin:0;font-size:12px}
+@media(max-width:520px){#ntMemberPushPrompt{gap:8px;padding:9px}#ntMemberPushPrompt .nt-push-symbol{width:30px;height:30px;flex-basis:30px}#ntMemberPushPrompt .nt-push-enable{min-height:34px;padding:7px 9px;font-size:11px}#ntMemberPushPrompt .nt-push-dismiss{width:25px;height:28px}}
+@media(max-width:360px){#ntMemberPushPrompt{flex-wrap:wrap}#ntMemberPushPrompt .nt-push-copy{min-width:calc(100% - 42px)}#ntMemberPushPrompt .nt-push-actions{margin-left:38px}}
 `;document.head.appendChild(style);
 const bell=document.createElement("button");bell.id="ntMemberBell";bell.type="button";bell.setAttribute("aria-label","Open notifications");bell.innerHTML='🔔<b id="ntMemberCount"></b>';
 const panel=document.createElement("section");panel.id="ntMemberPanel";panel.setAttribute("aria-label","Live notifications");
@@ -152,22 +156,33 @@ function updatePushPrompt(message){
   if(!("Notification"in window)){if(status)status.textContent="This browser does not support phone notifications. Try Chrome.";return;}
   if(Notification.permission==="granted"&&pushRegistered){
     card.classList.add("nt-push-enabled");
-    card.innerHTML='<div class="nt-push-head"><span class="nt-push-symbol">✓</span><span>Phone notifications enabled</span></div><p class="nt-push-status">This device is registered for NAIJA TASK background alerts.</p>';
+    card.innerHTML='<span class="nt-push-symbol">✓</span><div class="nt-push-copy"><div class="nt-push-head">Phone notifications enabled</div><p class="nt-push-status">This device is registered for background alerts.</p></div><button class="nt-push-dismiss" type="button" aria-label="Dismiss notification status">×</button>';
+    bindPushPromptDismiss(card);
     return;
   }
   card.classList.remove("nt-push-enabled");
   if(status)status.textContent=message||(Notification.permission==="denied"?"Notifications are blocked. Allow naijatask.com.ng in Chrome Site settings → Notifications, then return here.":Notification.permission==="granted"?"Chrome permission is on. Finish registering this phone for background alerts.":"One-time setup. Chrome will ask you to allow notifications.");
   if(button)button.textContent=Notification.permission==="denied"?"How to allow notifications":Notification.permission==="granted"?"Finish phone setup":"Enable Phone Notifications";
 }
+function bindPushPromptDismiss(card){
+  var close=card&&card.querySelector(".nt-push-dismiss");
+  if(!close)return;
+  close.addEventListener("click",function(){
+    try{if(user&&user.id)localStorage.setItem("ntPushPromptDismissed:"+user.id,"1");}catch(error){}
+    card.remove();
+  });
+}
 function mountPushPrompt(role){
   if(document.getElementById("ntMemberPushPrompt"))return;
+  try{if(user&&user.id&&localStorage.getItem("ntPushPromptDismissed:"+user.id)==="1")return;}catch(error){}
   var anchor=document.querySelector(".dashboard-hero")||document.querySelector("main .welcome");
   if(!anchor)return;
   var isPoster=role==="task_poster"||role==="poster"||location.pathname.toLowerCase().includes("poster-dashboard");
   var card=document.createElement("section");card.id="ntMemberPushPrompt";
   card.setAttribute("aria-label","Phone notification setup");
-  card.innerHTML='<div class="nt-push-head"><span class="nt-push-symbol">🔔</span><span>Never miss an update!</span></div><p>'+(isPoster?"Get phone alerts when Taskers submit work, your tasks or payments change, and important account updates arrive.":"Get phone alerts for new tasks, submission decisions, activation and VIP updates—even when you are away from NAIJA TASK.")+'</p><button class="nt-push-enable" type="button">Enable Phone Notifications</button><small class="nt-push-foot">One-time setup · You control notification permissions</small><p class="nt-push-status" aria-live="polite"></p>';
+  card.innerHTML='<span class="nt-push-symbol">🔔</span><div class="nt-push-copy"><div class="nt-push-head">Turn on phone alerts</div><p>'+(isPoster?"Get alerts for task submissions, task updates and payments.":"Get alerts for new tasks, submission decisions and account updates.")+'</p><p class="nt-push-status" aria-live="polite"></p></div><div class="nt-push-actions"><button class="nt-push-enable" type="button">Enable alerts</button><button class="nt-push-dismiss" type="button" aria-label="Dismiss notification prompt">×</button></div>';
   anchor.insertAdjacentElement("afterend",card);
+  bindPushPromptDismiss(card);
   card.querySelector(".nt-push-enable").addEventListener("click",function(){
     if("Notification"in window&&Notification.permission==="denied"){
       updatePushPrompt("Open Chrome → Settings → Site settings → Notifications → naijatask.com.ng → Allow. Then return and tap this button again.");
