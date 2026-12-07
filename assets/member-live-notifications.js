@@ -145,7 +145,7 @@ async function finishPhoneAlerts(){
     updatePushPrompt("Permission is allowed, but phone registration needs another try.");
   }
 }
-async function restorePushRegistration(){if(!("Notification"in window)||Notification.permission!=="granted"||!("serviceWorker"in navigator))return;try{var registration=await navigator.serviceWorker.register("/service-worker.js");await navigator.serviceWorker.ready;await ntRegisterPush(registration);updatePushPrompt("Your phone is registered for background alerts.");}catch(error){console.warn("Background push registration restore failed:",error);updatePushPrompt("Chrome permission is on, but phone registration needs another try.");}}
+async function restorePushRegistration(){if(!("Notification"in window)||Notification.permission!=="granted"||!("serviceWorker"in navigator))return;try{var registration=await navigator.serviceWorker.register("/service-worker.js");await navigator.serviceWorker.ready;var result=await ntRegisterPush(registration);updatePushPrompt(result.ok?"Your phone is registered for background alerts.":result.message);}catch(error){console.warn("Background push registration restore failed:",error);updatePushPrompt("Chrome permission is on, but phone registration needs another try.");}}
 function updatePushPrompt(message){
   var card=document.getElementById("ntMemberPushPrompt");if(!card)return;
   var status=card.querySelector(".nt-push-status"),button=card.querySelector(".nt-push-enable");
