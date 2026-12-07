@@ -3,7 +3,7 @@
 "use strict";
 if(window.__ntMemberLiveStarted||!window.supabase?.createClient)return;window.__ntMemberLiveStarted=true;
 const db=window.supabase.createClient("https://jwakveeiynpakunwjzkj.supabase.co","sb_publishable_iT-y7ZOr_7g_SOx6ZPzR2A_ZjjnLZ6D");
-let user=null,channel=null,rows=[],open=false;
+let user=null,channel=null,rows=[],open=false,pushRegistered=false;
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const urlFor=t=>{t=String(t||"").toLowerCase();if(t==="available_task"||t==="task_slots_added")return"/dashboard.html#availableTasksSection";if(t.indexOf("poster_")===0)return"/poster-dashboard.html#posterProofList";if(t.indexOf("market")===0)return"/marketplace.html";if(/wallet|withdraw|deposit/.test(t))return"/wallet.html";return"/notifications.html";};
 const style=document.createElement("style");style.textContent=`
@@ -29,7 +29,19 @@ const style=document.createElement("style");style.textContent=`
 @keyframes ntMemberIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}@keyframes ntMemberToastIn{to{transform:translate(-50%,0)}}
 @media(max-width:420px){#ntMemberBell{right:12px;bottom:calc(78px + env(safe-area-inset-bottom));width:49px;height:49px}#ntMemberPanel{bottom:calc(137px + env(safe-area-inset-bottom))}}
 @media(prefers-reduced-motion:reduce){#ntMemberPanel.open,#ntMemberToast.show{animation:none}}
-`;document.head.appendChild(style);
+`
+#ntMemberPushPrompt{display:block;margin:0 0 16px;padding:16px;border:1px solid #c9e6d0;border-left:5px solid #087f36;border-radius:16px;background:#eff9f1;color:#173326;box-shadow:0 5px 18px rgba(6,77,37,.07);font:inherit}
+#ntMemberPushPrompt .nt-push-head{display:flex;align-items:center;gap:10px;margin:0 0 7px;font-size:16px;font-weight:900;color:#075d2c}
+#ntMemberPushPrompt .nt-push-symbol{width:40px;height:40px;flex:0 0 40px;display:grid;place-items:center;border-radius:12px;background:#d9f0df;font-size:21px}
+#ntMemberPushPrompt p{margin:0 0 12px;color:#456452;font-size:13px;line-height:1.5}
+#ntMemberPushPrompt .nt-push-enable{width:100%;min-height:46px;padding:12px 15px;border:0;border-radius:11px;background:#087f36;color:#fff;font-size:14px;font-weight:900;cursor:pointer}
+#ntMemberPushPrompt .nt-push-foot{display:block;margin-top:9px;color:#688071;font-size:10px;line-height:1.4;text-align:center}
+#ntMemberPushPrompt.nt-push-enabled{padding:10px 13px;border-left-width:4px;background:#e8f7eb;box-shadow:none}
+#ntMemberPushPrompt.nt-push-enabled .nt-push-head{margin:0;font-size:13px}
+#ntMemberPushPrompt.nt-push-enabled .nt-push-symbol{width:30px;height:30px;flex-basis:30px;font-size:16px}
+#ntMemberPushPrompt .nt-push-status{margin:7px 0 0 40px;font-size:11px;color:#41634b;line-height:1.4}
+@media(min-width:700px){#ntMemberPushPrompt{padding:18px 20px}#ntMemberPushPrompt .nt-push-enable{width:auto;min-width:240px}}
+;document.head.appendChild(style);
 const bell=document.createElement("button");bell.id="ntMemberBell";bell.type="button";bell.setAttribute("aria-label","Open notifications");bell.innerHTML='🔔<b id="ntMemberCount"></b>';
 const panel=document.createElement("section");panel.id="ntMemberPanel";panel.setAttribute("aria-label","Live notifications");
 const toast=document.createElement("div");toast.id="ntMemberToast";toast.setAttribute("role","status");toast.setAttribute("aria-live","polite");document.body.append(bell,panel,toast);
@@ -67,6 +79,7 @@ function setPermissionMessage(message){
   if(status)status.textContent=message;
   var button=document.getElementById("ntMemberEnable");
   if(button)button.textContent="Try phone notifications again";
+  updatePushPrompt(message);
 }
 function ntBase64UrlToBytes(value){
   var padding="=".repeat((4-value.length%4)%4);
@@ -99,6 +112,7 @@ async function ntRegisterPush(registration){
     user_agent:navigator.userAgent
   },{onConflict:"user_id,endpoint"});
   if(saved.error)throw saved.error;
+  pushRegistered=true;updatePushPrompt();
   return {ok:true};
 }
 async function finishPhoneAlerts(){
@@ -124,13 +138,46 @@ async function finishPhoneAlerts(){
     }
     if(status)status.textContent=pushResult.ok?"Allowed by Chrome. This device is registered for background push alerts.":"Allowed by Chrome. "+pushResult.message;
     if(button)button.textContent=pushResult.ok?"Phone alerts enabled":"Screen alerts enabled";
+    updatePushPrompt(pushResult.ok?"Your phone is registered for background alerts.":pushResult.message);
   }catch(error){
     console.warn("Could not register background push:",error);
     if(status)status.textContent="Chrome permission is allowed, but background push setup could not finish: "+(error.message||"Please try again.");
     if(button)button.textContent="Retry phone alerts";
+    updatePushPrompt("Permission is allowed, but phone registration needs another try.");
   }
 }
-async function restorePushRegistration(){if(!("Notification"in window)||Notification.permission!=="granted"||!("serviceWorker"in navigator))return;try{var registration=await navigator.serviceWorker.register("/service-worker.js");await navigator.serviceWorker.ready;await ntRegisterPush(registration);}catch(error){console.warn("Background push registration restore failed:",error);}}
-async function start(){const a=await db.auth.getUser();user=a.data?.user;if(!user)return;const p=await db.from("profiles").select("role").eq("id",user.id).maybeSingle();if(!["tasker","user","task_poster","poster"].includes(String(p.data?.role||"").toLowerCase()))return;await refresh();if("Notification"in window&&Notification.permission==="granted")restorePushRegistration();channel=db.channel("nt-member-live-"+user.id).on("postgres_changes",{event:"INSERT",schema:"public",table:"notifications",filter:"user_id=eq."+user.id},e=>{if(!e.new)return;rows=[e.new].concat(rows.filter(x=>String(x.id)!==String(e.new.id))).slice(0,30);count();if(open)render();show(e.new);}).subscribe();}
+async function restorePushRegistration(){if(!("Notification"in window)||Notification.permission!=="granted"||!("serviceWorker"in navigator))return;try{var registration=await navigator.serviceWorker.register("/service-worker.js");await navigator.serviceWorker.ready;await ntRegisterPush(registration);updatePushPrompt("Your phone is registered for background alerts.");}catch(error){console.warn("Background push registration restore failed:",error);updatePushPrompt("Chrome permission is on, but phone registration needs another try.");}}
+function updatePushPrompt(message){
+  var card=document.getElementById("ntMemberPushPrompt");if(!card)return;
+  var status=card.querySelector(".nt-push-status"),button=card.querySelector(".nt-push-enable");
+  if(!("Notification"in window)){if(status)status.textContent="This browser does not support phone notifications. Try Chrome.";return;}
+  if(Notification.permission==="granted"&&pushRegistered){
+    card.classList.add("nt-push-enabled");
+    card.innerHTML='<div class="nt-push-head"><span class="nt-push-symbol">✓</span><span>Phone notifications enabled</span></div><p class="nt-push-status">This device is registered for NAIJA TASK background alerts.</p>';
+    return;
+  }
+  card.classList.remove("nt-push-enabled");
+  if(status)status.textContent=message||(Notification.permission==="denied"?"Notifications are blocked. Allow naijatask.com.ng in Chrome Site settings → Notifications, then return here.":Notification.permission==="granted"?"Chrome permission is on. Finish registering this phone for background alerts.":"One-time setup. Chrome will ask you to allow notifications.");
+  if(button)button.textContent=Notification.permission==="denied"?"How to allow notifications":Notification.permission==="granted"?"Finish phone setup":"Enable Phone Notifications";
+}
+function mountPushPrompt(role){
+  if(document.getElementById("ntMemberPushPrompt"))return;
+  var anchor=document.querySelector(".dashboard-hero")||document.querySelector("main .welcome");
+  if(!anchor)return;
+  var isPoster=role==="task_poster"||role==="poster"||location.pathname.toLowerCase().includes("poster-dashboard");
+  var card=document.createElement("section");card.id="ntMemberPushPrompt";
+  card.setAttribute("aria-label","Phone notification setup");
+  card.innerHTML='<div class="nt-push-head"><span class="nt-push-symbol">🔔</span><span>Never miss an update!</span></div><p>'+(isPoster?"Get phone alerts when Taskers submit work, your tasks or payments change, and important account updates arrive.":"Get phone alerts for new tasks, submission decisions, activation and VIP updates—even when you are away from NAIJA TASK.")+'</p><button class="nt-push-enable" type="button">Enable Phone Notifications</button><small class="nt-push-foot">One-time setup · You control notification permissions</small><p class="nt-push-status" aria-live="polite"></p>';
+  anchor.insertAdjacentElement("afterend",card);
+  card.querySelector(".nt-push-enable").addEventListener("click",function(){
+    if("Notification"in window&&Notification.permission==="denied"){
+      updatePushPrompt("Open Chrome → Settings → Site settings → Notifications → naijatask.com.ng → Allow. Then return and tap this button again.");
+      return;
+    }
+    enable();
+  });
+  updatePushPrompt();
+}
+async function start(){const a=await db.auth.getUser();user=a.data?.user;if(!user)return;const p=await db.from("profiles").select("role").eq("id",user.id).maybeSingle();const role=String(p.data?.role||"").toLowerCase();if(!["tasker","user","task_poster","poster"].includes(role))return;mountPushPrompt(role);await refresh();if("Notification"in window&&Notification.permission==="granted")restorePushRegistration();channel=db.channel("nt-member-live-"+user.id).on("postgres_changes",{event:"INSERT",schema:"public",table:"notifications",filter:"user_id=eq."+user.id},e=>{if(!e.new)return;rows=[e.new].concat(rows.filter(x=>String(x.id)!==String(e.new.id))).slice(0,30);count();if(open)render();show(e.new);}).subscribe();}
 start().catch(e=>console.warn("Live notifications did not start:",e));window.addEventListener("beforeunload",()=>{if(channel)db.removeChannel(channel);});
 })();
