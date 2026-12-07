@@ -5,7 +5,7 @@ if(window.__ntMemberLiveStarted||!window.supabase?.createClient)return;window.__
 const db=window.supabase.createClient("https://jwakveeiynpakunwjzkj.supabase.co","sb_publishable_iT-y7ZOr_7g_SOx6ZPzR2A_ZjjnLZ6D");
 let user=null,channel=null,rows=[],open=false;
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const urlFor=t=>{t=String(t||"").toLowerCase();if(t==="available_task"||t==="task_slots_added")return"/dashboard.html#findTasks";if(t.indexOf("poster_")===0)return"/poster-dashboard.html#proofs";if(t.indexOf("market")===0)return"/marketplace.html";if(/wallet|withdraw|deposit/.test(t))return"/wallet.html";return"/notifications.html";};
+const urlFor=t=>{t=String(t||"").toLowerCase();if(t==="available_task"||t==="task_slots_added")return"/dashboard.html#availableTasksSection";if(t.indexOf("poster_")===0)return"/poster-dashboard.html#posterProofList";if(t.indexOf("market")===0)return"/marketplace.html";if(/wallet|withdraw|deposit/.test(t))return"/wallet.html";return"/notifications.html";};
 const style=document.createElement("style");style.textContent=`
 #ntMemberBell{position:fixed;right:15px;bottom:calc(82px + env(safe-area-inset-bottom));z-index:9998;width:52px;height:52px;border:0;border-radius:50%;background:#087f36;color:white;box-shadow:0 6px 22px #064d2545;font-size:23px;cursor:pointer}
 #ntMemberBell b{position:absolute;right:-3px;top:-4px;min-width:19px;height:19px;padding:0 5px;border-radius:12px;background:#d52f3b;color:white;font:800 10px/19px Arial;border:2px solid white;display:none}
@@ -30,7 +30,7 @@ const style=document.createElement("style");style.textContent=`
 @media(max-width:420px){#ntMemberBell{right:12px;bottom:calc(78px + env(safe-area-inset-bottom));width:49px;height:49px}#ntMemberPanel{bottom:calc(137px + env(safe-area-inset-bottom))}}
 @media(prefers-reduced-motion:reduce){#ntMemberPanel.open,#ntMemberToast.show{animation:none}}
 `;document.head.appendChild(style);
-const bell=document.createElement("button");bell.id="ntMemberBell";bell.type="button";bell.setAttribute("aria-label","Open notifications");bell.innerHTML='♧<b id="ntMemberCount"></b>';
+const bell=document.createElement("button");bell.id="ntMemberBell";bell.type="button";bell.setAttribute("aria-label","Open notifications");bell.innerHTML='🔔<b id="ntMemberCount"></b>';
 const panel=document.createElement("section");panel.id="ntMemberPanel";panel.setAttribute("aria-label","Live notifications");
 const toast=document.createElement("div");toast.id="ntMemberToast";toast.setAttribute("role","status");toast.setAttribute("aria-live","polite");document.body.append(bell,panel,toast);
 function count(){const n=rows.filter(x=>!x.is_read).length,b=document.getElementById("ntMemberCount");b.textContent=n>99?"99+":String(n);b.style.display=n?"block":"none";bell.setAttribute("aria-label",n?"Notifications, "+n+" unread":"Notifications");}
