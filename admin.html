@@ -4748,38 +4748,31 @@ function initAdminTurnstile() {
   }
   if (ntAdminTurnstilePromise) return ntAdminTurnstilePromise;
 
+  setAdminCaptchaStatus("Connecting to Cloudflare security verification…");
   ntAdminTurnstilePromise = new Promise((resolve, reject) => {
     const target = $("nt-admin-turnstile");
     if (!target) {
-      reject(new Error("The admin security-check area is missing. Refresh the page."));
+      reject(new Error("Admin verification area was not found. Refresh the page."));
       return;
     }
-
     target.replaceChildren();
-    target.style.display = "block";
-    target.style.visibility = "visible";
-    target.style.width = "100%";
-    target.style.minHeight = "65px";
+    target.style.cssText += ";display:block;visibility:visible;width:100%;min-height:65px;overflow:visible";
 
-    let settled = false;
-    let apiPoll = null;
-    let loadTimer = null;
-
-    const cleanup = () => {
-      if (apiPoll) clearInterval(apiPoll);
-      if (loadTimer) clearTimeout(loadTimer);
+    let finished = false;
+    let poll = null;
+    let timeout = null;
+    const stop = () => {
+      if (poll) clearInterval(poll);
+      if (timeout) clearTimeout(timeout);
     };
-
     const fail = (message) => {
-      if (settled) return;
-      settled = true;
-      cleanup();
+      if (finished) return;
+      finished = true;
+      stop();
       reject(new Error(message));
     };
-
-    const renderWhenReady = () => {
-      if (settled) return;
-      if (!window.turnstile || typeof window.turnstile.render !== "function") return;
+    const render = () => {
+      if (finished || !window.turnstile || typeof window.turnstile.render !== "function") return;
       try {
         ntAdminTurnstileWidgetId = window.turnstile.render(target, {
           sitekey: NT_ADMIN_TURNSTILE_SITE_KEY,
@@ -4787,93 +4780,69 @@ function initAdminTurnstile() {
           appearance: "always",
           callback: (token) => {
             ntAdminTurnstileToken = token || "";
-            setAdminCaptchaStatus(ntAdminTurnstileToken
-              ? "Security check completed. You can now sign in."
-              : "Complete the security check before signing in.");
+            setAdminCaptchaStatus(token ? "Security check completed. You can now sign in." : "Complete the security check before signing in.");
           },
           "expired-callback": () => {
             ntAdminTurnstileToken = "";
-            setAdminCaptchaStatus("The security check expired. Please complete it again.", true);
+            setAdminCaptchaStatus("Security check expired. Complete it again.", true);
           },
           "timeout-callback": () => {
             ntAdminTurnstileToken = "";
-            setAdminCaptchaStatus("The security check timed out. Please complete it again.", true);
+            setAdminCaptchaStatus("Security check timed out. Complete it again.", true);
           },
           "error-callback": () => {
             ntAdminTurnstileToken = "";
-            setAdminCaptchaStatus("Cloudflare could not complete the check. Check your connection and allowed site domains, then retry.", true);
+            setAdminCaptchaStatus("Cloudflare rejected or could not load this challenge. Check the allowed hostname for this site key.", true);
           },
           "unsupported-callback": () => {
             ntAdminTurnstileToken = "";
-            setAdminCaptchaStatus("This browser cannot run Cloudflare verification. Update the browser or try another browser.", true);
+            setAdminCaptchaStatus("This browser does not support the Cloudflare challenge.", true);
           }
         });
-        settled = true;
-        cleanup();
+        finished = true;
+        stop();
         setAdminCaptchaStatus("Complete the Cloudflare security check before signing in.");
         resolve(window.turnstile);
       } catch (error) {
         ntAdminTurnstileWidgetId = null;
-        fail(error && error.message ? error.message : "Cloudflare could not display the verification box. Tap Retry security check.");
+        fail(error && error.message ? error.message : "Cloudflare could not render the verification box.");
       }
     };
-
-    const waitForApi = () => {
-      renderWhenReady();
-      if (!settled && !apiPoll) {
-        apiPoll = window.setInterval(() => {
-          renderWhenReady();
-        }, 200);
-      }
-    };
-
-    if (window.turnstile && typeof window.turnstile.render === "function") {
-      renderWhenReady();
-      return;
-    }
 
     let script = document.getElementById("nt-admin-cloudflare-api");
-    if (script && script.dataset.ntLoadState === "failed") {
-      script.remove();
-      script = null;
-    }
-
-    if (!script) {
-      script = document.createElement("script");
-      script.id = "nt-admin-cloudflare-api";
-      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-      script.async = true;
-      script.defer = true;
-      script.setAttribute("data-cfasync", "false");
-      script.dataset.ntLoadState = "loading";
-      script.addEventListener("load", () => {
-        script.dataset.ntLoadState = "loaded";
-        waitForApi();
-      }, { once: true });
-      script.addEventListener("error", () => {
-        script.dataset.ntLoadState = "failed";
-        fail("Cloudflare verification script was blocked or could not load. Check your connection or browser content blocker, then tap Retry security check.");
-      }, { once: true });
-      document.head.appendChild(script);
+    if (!window.turnstile || typeof window.turnstile.render !== "function") {
+      if (!script) {
+        script = document.createElement("script");
+        script.id = "nt-admin-cloudflare-api";
+        script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+        script.async = true;
+        script.defer = true;
+        script.setAttribute("data-cfasync", "false");
+        script.onerror = () => {
+          fail("Cloudflare script could not load. Check whether challenges.cloudflare.com is blocked by the browser/network.");
+        };
+        document.head.appendChild(script);
+      }
+      // Poll independently of script load events: async/deferred script events can
+      // be missed when another page script inserted the same Cloudflare API first.
+      poll = window.setInterval(render, 200);
+      render();
+      timeout = window.setTimeout(() => {
+        fail("Cloudflare did not become available. Confirm the Turnstile site key allows naijatask.com.ng and that challenges.cloudflare.com is not blocked.");
+      }, 20000);
     } else {
-      script.addEventListener("load", waitForApi, { once: true });
-      if (script.dataset.ntLoadState === "loaded") waitForApi();
+      render();
     }
-
-    loadTimer = window.setTimeout(() => {
-      fail("Cloudflare did not load its verification box. Check the browser connection/content blocker and confirm the Turnstile site key allows naijatask.com.ng.");
-    }, 20000);
   }).catch((error) => {
     ntAdminTurnstilePromise = null;
     ntAdminTurnstileWidgetId = null;
     ntAdminTurnstileToken = "";
-    setAdminCaptchaStatus(error.message || "Security verification could not load.", true);
+    setAdminCaptchaStatus(error.message || "Cloudflare security verification could not load.", true);
     const retry = $("nt-admin-captcha-retry");
     if (retry) retry.classList.remove("hidden");
     console.error("Admin Turnstile initialization failed:", error);
     throw error;
   });
-
   return ntAdminTurnstilePromise;
 }
 
