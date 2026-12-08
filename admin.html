@@ -5396,104 +5396,108 @@ function showAdminApp() {
 
 
 let adminLoginInFlight = false;
+let adminLoginAttemptId = 0;
 
 async function login() {
-  // Validate before locking the button. An early return here previously left
-  // the sign-in control disabled permanently when either field was empty.
-  const email =
-    $("loginEmail")?.value.trim() || "";
-
-  const password =
-    $("loginPassword")?.value || "";
-
-  if (!email || !password) {
-    toast("Enter your admin email and password.", "warning");
-    const message = $("loginMessage");
-    if (message) {
-      message.textContent = "Enter your administrator email and password to continue.";
-      message.classList.remove("hidden");
-    }
-    return;
-  }
-
-  if (adminLoginInFlight) return;
-  adminLoginInFlight = true;
-
+  const email = $("loginEmail")?.value.trim() || "";
+  const password = $("loginPassword")?.value || "";
   const loginButton = $("loginButton");
-  if (loginButton) loginButton.disabled = true;
+  const loginMessage = $("loginMessage");
 
-  try {
-    setLoading(true, "Signing in...");
-
-    await ensureAdminSupabase();
-
-    const {
-      data,
-      error
-    } = await withTimeout(
-      supabaseClient.auth.signInWithPassword({
-        email,
-        password,
-      }),
-      15000,
-      "Administrator sign-in"
-    );
-
-    if (error) {
-      throw error;
-    }
-
-    if (!data || !data.user) {
-      throw new Error("Login did not return a user.");
-    }
-
-    currentUser = data.user;
-
-    const isAdmin = await verifyAdmin(currentUser.id);
-
-    if (!isAdmin) {
-      await supabaseClient.auth.signOut();
-      currentUser = null;
-
-      throw new Error(
-        "Login successful, but this account is not an active administrator."
-      );
-    }
-
-    // Open the verified administrator dashboard immediately. Audit logging is
-    // important but must never hold the admin outside the control center when
-    // the audit table or PostgREST is slow/unavailable.
-    const verifiedAdmin = currentUser;
-    showAdminApp();
-    toast("Administrator login successful.", "success");
-
-    Promise.resolve(writeAudit(
-      "admin_login",
-      verifiedAdmin.id,
-      { email: verifiedAdmin.email || null }
-    )).catch(auditError => {
-      console.warn("Admin login succeeded, but the audit event could not be saved:", auditError);
-    });
-
-  } catch (error) {
-    reportError("login", error);
-
-    const readableError = errorMessage(error, "Unable to sign in.");
-    const loginMessage = $("loginMessage");
+  const showLoginError = (message) => {
     if (loginMessage) {
-      loginMessage.textContent = readableError;
+      loginMessage.textContent = message;
       loginMessage.classList.remove("hidden");
       loginMessage.style.display = "block";
     }
-    toast(readableError, "danger");
+    console.error("[NAIJA TASK ADMIN] login error:", message);
+    toast(message, "danger");
+  };
 
+  if (!email || !password) {
+    showLoginError("Enter your administrator email and password.");
+    return;
+  }
+  if (adminLoginInFlight) return;
+
+  adminLoginInFlight = true;
+  const attemptId = ++adminLoginAttemptId;
+  let timedOut = false;
+  if (loginButton) {
+    loginButton.disabled = true;
+    loginButton.setAttribute("aria-busy", "true");
+  }
+  if (loginMessage) {
+    loginMessage.textContent = "";
+    loginMessage.classList.add("hidden");
+    loginMessage.style.display = "none";
+  }
+
+  console.log("[NAIJA TASK ADMIN] login start");
+  setLoading(true, "Signing in...");
+
+  const operation = (async () => {
+    const client = await ensureAdminSupabase();
+    if (timedOut || attemptId !== adminLoginAttemptId) return;
+
+    const { data, error } = await client.auth.signInWithPassword({ email, password });
+    if (error) throw error;
+    if (!data?.user) throw new Error("Sign-in did not return an administrator account.");
+    if (timedOut || attemptId !== adminLoginAttemptId) return;
+
+    const verified = await verifyAdmin(data.user.id);
+    if (timedOut || attemptId !== adminLoginAttemptId) return;
+    if (!verified) {
+      try { await client.auth.signOut(); } catch (signOutError) {
+        console.warn("[NAIJA TASK ADMIN] non-admin sign-out failed:", signOutError);
+      }
+      throw new Error("This account is not an active NAIJA TASK administrator.");
+    }
+
+    currentUser = data.user;
+    showAdminApp();
+    console.log("[NAIJA TASK ADMIN] login success");
+    toast("Administrator login successful.", "success");
+
+    Promise.resolve(writeAudit("admin_login", data.user.id, {
+      email: data.user.email || null
+    })).catch(auditError => {
+      console.warn("[NAIJA TASK ADMIN] login audit failed:", auditError);
+    });
+  })();
+
+  const timeout = new Promise((_, reject) => {
+    window.setTimeout(() => {
+      timedOut = true;
+      reject(new Error("Login timed out, please try again."));
+    }, 10000);
+  });
+
+  try {
+    await Promise.race([operation, timeout]);
+  } catch (error) {
+    const raw = String(error?.message || error || "");
+    let message = raw || "Unable to sign in. Please try again.";
+    if (/invalid login credentials|invalid_credentials|email not confirmed/i.test(raw)) {
+      message = "Incorrect admin email or password. Check your details or use Forgot password.";
+    } else if (/timed out|timeout/i.test(raw)) {
+      message = "Login timed out, please try again.";
+    } else if (/fetch|network|failed to|load.*library|connection|cors/i.test(raw)) {
+      message = "Network or sign-in service error. Check your connection and try again.";
+    } else if (/admin_users|row level|rls|permission|database|postgrest/i.test(raw)) {
+      message = "Database error while checking administrator access. Please try again.";
+    }
+    console.error("[NAIJA TASK ADMIN] login error:", error);
+    showLoginError(message);
   } finally {
     adminLoginInFlight = false;
-    if (loginButton) loginButton.disabled = false;
+    if (loginButton) {
+      loginButton.disabled = false;
+      loginButton.removeAttribute("aria-busy");
+    }
     setLoading(false);
   }
 }
-
 
 async function resetPassword() {
   const email =
