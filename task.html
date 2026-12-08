@@ -2894,11 +2894,19 @@ async function applyTaskUsernameGate(task){
    const labels={facebook:"Facebook",telegram:"Telegram",whatsapp:"WhatsApp",tiktok:"TikTok",instagram:"Instagram",youtube:"YouTube",youtube_music:"YouTube Music",x:"X",threads:"Threads",snapchat:"Snapchat",spotify:"Spotify",audiomack:"Audiomack",boomplay:"Boomplay",linkedin:"LinkedIn",quora:"Quora",google:"Google",google_play:"Google Play",apple_music:"Apple Music",apple_app_store:"Apple App Store",website:"Website"};
    const platformLabel=labels[platform]||platform.replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCase());
    taskVerificationRedirect=accounts.pending.length?null:"social-accounts.html?platform="+encodeURIComponent(platform)+"&task_id="+encodeURIComponent(String(task?.id||""));
-   if(hint){hint.style.display="block";hint.textContent=accounts.pending.length?"Your "+platformLabel+" verification is pending approval. The Submit Proof button will appear after approval.":"Verify your "+platformLabel+(isWebsite?" account":" username")+" first. You can still read the task instructions; proof submission becomes available after approval.";}
+   if(banner&&!accounts.pending.length){
+    banner.href=taskVerificationRedirect;
+    const strong=banner.querySelector("strong"),small=banner.querySelector("small"),action=banner.querySelector(".nt-username-open");
+    if(strong)strong.textContent="UNLOCK SUBMISSION - VERIFY "+platformLabel.toUpperCase()+(isWebsite?"":" USERNAME");
+    if(small)small.textContent="Your "+platformLabel+" account must be verified before you can submit proof. Tap below when you are ready to verify.";
+    if(action)action.textContent="Verify "+platformLabel+" ->";
+    banner.setAttribute("aria-label","Verify "+platformLabel+" to unlock proof submission");
+   }
+   if(hint){hint.style.display="block";hint.textContent=accounts.pending.length?"Your "+platformLabel+" verification is pending approval. Proof submission will unlock after approval.":"Your proof submission is locked until your "+platformLabel+(isWebsite?" account":" username")+" is verified.";}
   }
   if(submitButton){
    submitButton.disabled=done||(!accounts.approved.length&&accounts.pending.length>0);
-   submitButton.textContent=done?"Already submitted":accounts.approved.length?"Submit proof":accounts.pending.length?"Verification Pending":"Verify "+(platform==="website"?"Website":(platform==="apple_app_store"?"App Store":(platform==="google_play"?"Google Play":(platform==="youtube_music"?"YouTube Music":platformLabel))))+(accounts.pending.length?"":" username →");
+   submitButton.textContent=done?"Already submitted":accounts.approved.length?"Submit proof":accounts.pending.length?"LOCKED - AWAITING APPROVAL":"LOCKED - VERIFY "+(platform==="website"?"Website":(platform==="apple_app_store"?"App Store":(platform==="google_play"?"Google Play":(platform==="youtube_music"?"YouTube Music":platformLabel))))+" Username to Unlock";
    submitButton.classList.toggle("nt-verify-redirect",!done&&!accounts.approved.length&&!accounts.pending.length);
    submitButton.classList.toggle("nt-verification-pending",!done&&!accounts.approved.length&&accounts.pending.length>0);
   }
@@ -3470,7 +3478,10 @@ async function submitProof(){
 $("submitProofBtn").addEventListener("click", event => {
   if(taskVerificationRedirect){
     event.preventDefault();
-    location.href=taskVerificationRedirect;
+    const banner=$("usernameVerificationBanner");
+    if(banner){banner.classList.add("show");banner.scrollIntoView({behavior:"smooth",block:"center"});}
+    const hint=$("usernameMemoryHint");
+    if(hint){hint.style.display="block";hint.textContent="Submission is locked. Use the Verify link above to open Social Verification; Submit Proof unlocks after approval.";}
     return;
   }
   submitProof();
