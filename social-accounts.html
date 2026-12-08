@@ -44,7 +44,7 @@ input:focus,select:focus{outline:3px solid #b8e62e55;border-color:#148644}
 .requested-platform-brand{display:flex;align-items:center;gap:13px;margin:17px 0 18px;padding:14px 15px;border:1px solid #dcebd7;border-radius:16px;background:linear-gradient(110deg,#f2f9ef,#fff);box-shadow:0 5px 14px #173e1d08}.requested-platform-logo{flex:0 0 48px;width:48px;height:48px;display:grid;place-items:center;padding:9px;border:1px solid #e3ede0;border-radius:14px;background:#fff}.requested-platform-logo img{width:100%;height:100%;object-fit:contain}.requested-platform-logo b{font-size:22px;color:#14572c}.requested-platform-copy{display:flex;min-width:0;flex:1;flex-direction:column;gap:4px}.requested-platform-copy strong{font-size:17px;line-height:1.2;font-weight:950;color:#123e27}.requested-platform-copy small{font-size:9px;letter-spacing:.14em;font-weight:900;color:#718477}.requested-platform-tag{padding:7px 9px;border-radius:9px;background:#e4f3dd;color:#14572c;font-size:9px;letter-spacing:.06em;font-weight:950;white-space:nowrap}@media(max-width:390px){.requested-platform-brand{gap:10px;padding:12px}.requested-platform-logo{flex-basis:43px;width:43px;height:43px}.requested-platform-copy strong{font-size:15px}.requested-platform-tag{font-size:8px;padding:6px}}
 @media(max-width:560px){.platform-group{grid-template-columns:1fr}.wrap{padding:14px 13px 34px}.brand-lockup{font-size:14px}.brand-lockup img{width:40px;height:40px}.hero-panel{padding:22px 19px;border-radius:20px;margin:17px 0}.hero-mark{width:72px;height:72px;padding:6px;border-radius:17px}.hero-mark img{border-radius:12px}.hero-panel p{font-size:12px}.card{padding:17px;border-radius:17px}.profile-list{grid-template-columns:1fr}.profile-row{min-height:82px}.section-heading{align-items:flex-start}.section-heading h2{font-size:19px}.refresh-btn{padding:10px 11px;font-size:11px}}
 @media(max-width:370px){.hero-mark{display:none}.back-link{padding:9px 10px;font-size:11px}.summary-item{padding:12px 5px}.summary-item strong{font-size:21px}}
-</style>
+.requirement-guide{display:flex;gap:11px;align-items:flex-start;margin:13px 0;padding:13px 14px;border:1px solid #dcebd7;border-radius:14px;background:#f3f9ef}.requirement-guide strong{display:block;color:#124c2b;font-size:13px;font-weight:950}.requirement-guide p{margin:4px 0 0;color:#53675a;font-size:12px;line-height:1.55}.requirement-guide .requirement-icon{flex:0 0 30px;width:30px;height:30px;display:grid;place-items:center;border-radius:9px;background:#e2f1dc;color:#14572c;font-weight:950;font-size:16px}</style>
 
 </head>
 <body><main class="wrap">
@@ -67,6 +67,7 @@ input:focus,select:focus{outline:3px solid #b8e62e55;border-color:#148644}
 <optgroup label="Apps & stores"><option value="google_play">Google Play</option><option value="apple_app_store">Apple App Store</option></optgroup>
 <optgroup label="Websites"><option value="website">Website</option></optgroup>
 </select>
+<div id="requirementGuide" class="requirement-guide" aria-live="polite"><span class="requirement-icon">i</span><div><strong id="requirementTitle">Choose a platform to see what is required</strong><p id="requirementText">NAIJA TASK will clearly tell you whether to enter a username, paste a profile link, or provide a Gmail address.</p></div></div>
 <div id="socialFields">
 <label id="identifierLabel" for="identifier">Username / handle</label><input id="identifier" maxlength="200" placeholder="Enter your username, without @" autocomplete="off">
 <div id="profileLinkWrap" class="hidden"><label for="profileLink">Profile link</label><input id="profileLink" type="url" maxlength="500" placeholder="Paste your full profile link, starting with https://"></div>
@@ -105,6 +106,11 @@ function platformChanged(){
  const gmailPlatforms=new Set(["apple_music","apple_app_store","google_play","website"]);
  const linkPlatforms=new Set(["audiomack","boomplay","facebook","linkedin","quora","spotify"]);
  const isWebsite=platform==="website",needsGmail=gmailPlatforms.has(platform),needsLink=linkPlatforms.has(platform);
+ const requirementTitle=needsGmail?(isWebsite?"WEBSITE URL + GMAIL + SCREENSHOT":"GMAIL ADDRESS + SCREENSHOT"):needsLink?"PROFILE LINK + SCREENSHOT":"USERNAME + SCREENSHOT";
+ const requirementText=needsGmail?(isWebsite?"Enter your website URL and a Gmail address, then upload a screenshot showing that Gmail address.":"Enter the Gmail address connected to this service and upload a screenshot showing the same address.") :needsLink?"Paste the full public profile link (https://...) for this account and upload a screenshot of that same profile. Do not enter only the username.":platform==="telegram"?"Enter your Telegram username, with or without @, and upload a screenshot showing it. A profile link is not required.":platform?"Enter the exact username or handle for this account and upload a screenshot clearly showing the same username. Do not paste a profile link.":"Choose a platform to see exactly what information and screenshot are needed.";
+ $("requirementTitle").textContent=requirementTitle;
+ $("requirementText").textContent=requirementText;
+ $("requestedPlatformBrand").querySelector("small").textContent=needsGmail?(isWebsite?"WEBSITE & GMAIL CHECK"):needsLink?"PROFILE LINK VERIFICATION":"USERNAME VERIFICATION";
  $("socialFields").classList.remove("hidden");$("websiteFields").classList.toggle("hidden",!isWebsite);
  $("identifier").classList.toggle("hidden",needsGmail||needsLink);$("identifierLabel").classList.toggle("hidden",needsGmail||needsLink);
   $("identifierLabel").textContent=platform==="telegram"?"Telegram username":"Username / handle";
@@ -215,7 +221,7 @@ if(requestedPlatform && Array.from($("platform").options).some(option=>option.va
  const formTitle=$("addAccountCard").querySelector("h2");
  const formIntro=$("addAccountCard").querySelector("p.muted");
  if(formTitle)formTitle.textContent="Verify your "+platformName+" account";
- if(formIntro)formIntro.textContent="You came here from a "+platformName+" task. Enter the exact account you use for this task and upload a clear screenshot showing the username. Once approved, you can use it for your tasks.";
+ if(formIntro){const gmail=["apple_music","apple_app_store","google_play","website"].includes(requestedPlatform),link=["audiomack","boomplay","facebook","linkedin","quora","spotify"].includes(requestedPlatform);formIntro.textContent="You came here from a "+platformName+" task. "+(gmail?(requestedPlatform==="website"?"Enter your website URL and Gmail address, then upload a screenshot showing the Gmail address.":"Enter your Gmail address and upload a screenshot showing the same address."):link?"Paste the full profile link and upload a screenshot of that same profile.":"Enter your exact username and upload a screenshot showing it. A profile link is not required.");}
  $("addBtn").textContent="Submit "+platformName+" for verification";
  requestAnimationFrame(()=>$("addAccountCard").scrollIntoView({behavior:"smooth",block:"start"}));
 }
