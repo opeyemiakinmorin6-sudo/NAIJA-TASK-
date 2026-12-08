@@ -138,7 +138,7 @@ Deno.serve(async(req:Request)=>{
    const proofType=String(b.proof_type||"username");
    const websiteUrl=String(b.profile_url||"").trim();
    const gmail=String(b.website_email||(proofType==="gmail"?entered:"")).trim().toLowerCase();
-   const isGmailProof=proofType==="gmail"||proofType==="website"||platform==="website"||platform==="apple_music"||platform==="apple_app_store"||platform==="google_play";
+   const isGmailProof=proofType==="gmail"||proofType==="website"||platform==="website";
    if(isGmailProof&&!/^[a-z0-9._%+-]+@gmail\.com$/i.test(gmail))return json({error:"Enter a valid Gmail address ending in @gmail.com."},400);
    if(!isGmailProof&&(entered.length<2||entered.length>120||/\s/.test(entered)))return json({error:"Enter a valid username or account handle without spaces."},400);
    const domain=platform==="website"?domainOf(websiteUrl):null;
