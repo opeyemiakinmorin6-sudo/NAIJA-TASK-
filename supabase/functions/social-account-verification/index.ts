@@ -7,6 +7,18 @@ const accountTypes:Record<string,string>={website:"website",instagram:"social",t
 const clean=(v:string)=>v.trim().replace(/^@+/,"").toLowerCase().replace(/\s+/g,"");
 async function sha256(v:string){const d=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v));return [...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,"0")).join("");}
 function profileUrlFor(platform:string,username:string){const u=encodeURIComponent(username);const routes:Record<string,string>={instagram:"https://www.instagram.com/"+u+"/",tiktok:"https://www.tiktok.com/@"+u,x:"https://x.com/"+u,threads:"https://www.threads.net/@"+u,youtube:"https://www.youtube.com/@"+u,facebook:"https://www.facebook.com/"+u,linkedin:"https://www.linkedin.com/in/"+u+"/",snapchat:"https://www.snapchat.com/add/"+u,telegram:"https://t.me/"+u,quora:"https://www.quora.com/profile/"+u,pinterest:"https://www.pinterest.com/"+u+"/",twitch:"https://www.twitch.tv/"+u};return routes[platform]||null;}
+function profileLinkIsValid(platform:string,value:string,identifier:string){
+ try{
+  const u=new URL(value);if(u.protocol!=="https:"||u.username||u.password)return false;
+  const host=u.hostname.toLowerCase().replace(/^www\./,"");
+  const domains:Record<string,string[]>={facebook:["facebook.com","fb.com"],linkedin:["linkedin.com"],quora:["quora.com"],spotify:["spotify.com"],audiomack:["audiomack.com"],boomplay:["boomplay.com","boomplaymusic.com"]};
+  const allowed=domains[platform]||[];if(!allowed.some(d=>host===d||host.endsWith("."+d)))return false;
+  const parts=u.pathname.split("/").filter(Boolean);let candidate=parts.pop()||"";
+  if(platform==="facebook"&&candidate.toLowerCase()==="profile.php")candidate=u.searchParams.get("id")||"";
+  try{candidate=decodeURIComponent(candidate);}catch{}
+  return candidate.replace(/^@+/,"").toLowerCase()===identifier.replace(/^@+/,"").toLowerCase();
+ }catch{return false;}
+}
 function domainOf(v:string){try{const u=new URL(v);if(u.protocol!=="https:"||u.username||u.password)return null;const d=u.hostname.toLowerCase().replace(/^www\./,"");if(!/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(d))return null;return d;}catch{return null;}}
 async function readProfileProofUsername(admin:any,proofPath:string,mime:string,fileName:string,username:string){
  const apiKey=Deno.env.get("OCR_SPACE_API_KEY");
@@ -144,7 +156,8 @@ Deno.serve(async(req:Request)=>{
    if(!isGmailProof&&(entered.length<2||entered.length>120||/\s/.test(entered)))return json({error:"Enter a valid username or account handle without spaces."},400);
    const domain=platform==="website"?domainOf(websiteUrl):null;
    if(platform==="website"&&!domain)return json({error:"Enter a valid secure HTTPS website URL."},400);
-   if((proofType==="profile_link"||platform==="website")){try{const u=new URL(websiteUrl);if(u.protocol!=="https:"||u.username||u.password)throw new Error();}catch{return json({error:"Enter a valid secure HTTPS profile or website link."},400);}}
+   if(proofType==="profile_link"&&!profileLinkIsValid(platform,websiteUrl,entered))return json({error:"The profile link does not match the selected platform or submitted account name. Check the link and try again."},400);
+   if(platform==="website"){try{const u=new URL(websiteUrl);if(u.protocol!=="https:"||u.username||u.password)throw new Error();}catch{return json({error:"Enter a valid secure HTTPS website link."},400);}}
    const normalized=platform==="website"?"website:"+domain:entered.toLowerCase();
    const username=platform==="website"?domain:entered;
    const publicProfileUrl=platform==="website"?websiteUrl:(websiteUrl||profileUrlFor(platform,entered));
