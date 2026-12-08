@@ -4806,20 +4806,24 @@ function initAdminTurnstile() {
 
     const script = document.createElement("script");
     script.id = "nt-admin-cloudflare-api";
-    script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+    script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=ntAdminTurnstileApiReady";
     script.async = true;
     script.defer = true;
     script.setAttribute("data-cfasync", "false");
     let settled = false;
-    const timer = window.setTimeout(() => {
-      finish(new Error("Cloudflare verification did not load within 15 seconds. Check your connection or browser content blocker, then tap Retry security check."));
-    }, 15000);
+    let pollCount = 0;
+    let pollTimer = null;
     const finish = (error) => {
       if (settled) return;
+      if (!error && (!window.turnstile || typeof window.turnstile.render !== "function")) {
+        return;
+      }
       settled = true;
       clearTimeout(timer);
+      if (pollTimer) clearInterval(pollTimer);
       script.onload = null;
       script.onerror = null;
+      window.ntAdminTurnstileApiReady = null;
       if (error) {
         script.remove();
         reject(error);
@@ -4827,8 +4831,23 @@ function initAdminTurnstile() {
         renderWidget();
       }
     };
-    script.onload = () => finish();
-    script.onerror = () => finish(new Error("Cloudflare verification script was blocked or could not load. Check your connection, browser content blockers and Cloudflare script access."));
+    window.ntAdminTurnstileApiReady = () => finish();
+    const timer = window.setTimeout(() => {
+      finish(new Error("Cloudflare verification did not load. Check your internet connection or browser content blocker, then tap Retry security check."));
+    }, 18000);
+    script.onload = () => {
+      // Some browsers fire onload before Turnstile exposes its render API.
+      pollTimer = window.setInterval(() => {
+        pollCount += 1;
+        if (window.turnstile && typeof window.turnstile.render === "function") {
+          finish();
+        } else if (pollCount >= 20) {
+          finish(new Error("Cloudflare loaded but the verification box could not start. Tap Retry security check."));
+        }
+      }, 250);
+      if (window.turnstile && typeof window.turnstile.render === "function") finish();
+    };
+    script.onerror = () => finish(new Error("Cloudflare verification script was blocked or could not load. Check your connection or browser content blockers, then tap Retry security check."));
     document.head.appendChild(script);
   }).catch((error) => {
     ntAdminTurnstilePromise = null;
