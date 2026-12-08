@@ -617,7 +617,7 @@
       }
 
     `;
-    style.textContent += \`
+    style.textContent += `
       /* NAIJA TASK Christmas 2026/27 — unified premium finish */
       body.nt-season-active{
         --nt-xmas-evergreen:#073b28;--nt-xmas-green:#08783c;--nt-xmas-red:#a51f36;
@@ -786,7 +786,7 @@
       @media(prefers-reduced-motion:reduce){
         body.nt-season-active #nt-seasonal-snow .nt-snowflake{animation-duration:32s!important}
       }
-    \`;
+    `;
     /* Keep the seasonal campaign, but make authentication-page actions role-specific.
        A Poster screen must never promote the Tasker signup action, or vice versa. */
     const isPosterAuth = /^(poster-login|poster-signup)\.html$/i.test(page);
