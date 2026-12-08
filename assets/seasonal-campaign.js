@@ -786,6 +786,101 @@
       @media(prefers-reduced-motion:reduce){
         body.nt-season-active #nt-seasonal-snow .nt-snowflake{animation-duration:32s!important}
       }
+
+      /* NAIJA TASK unified Christmas finish: remove mismatched green/gold underline strips
+         and give every page one consistent, calm festive component system. */
+      body.nt-season-active{background-color:#fff8ed!important;color:#173b29!important}
+      body.nt-season-active:before{opacity:.075!important}
+      body.nt-season-active .section-heading h2:after,
+      body.nt-season-active .sectionhead h2:after,
+      body.nt-season-active .section-title:after,
+      body.nt-season-active .section-heading:after{display:none!important;content:none!important}
+      body.nt-season-active .card:not(.business-create),
+      body.nt-season-active .panel,
+      body.nt-season-active .section-card,
+      body.nt-season-active .task-card,
+      body.nt-season-active .content-card,
+      body.nt-season-active .summary-card,
+      body.nt-season-active .stat-card,
+      body.nt-season-active .stat,
+      body.nt-season-active .task-item,
+      body.nt-season-active .transaction-item,
+      body.nt-season-active .nt-quick-card,
+      body.nt-season-active .nt-feature-row,
+      body.nt-season-active .form-card,
+      body.nt-season-active .settings-card,
+      body.nt-season-active .profile-top,
+      body.nt-season-active .faq-item,
+      body.nt-season-active .question,
+      body.nt-season-active .answer{
+        background:linear-gradient(145deg,#fffefa 0%,#fffaf1 100%)!important;
+        border:1px solid #e8ddc6!important;
+        border-radius:17px!important;
+        box-shadow:0 7px 20px rgba(49,57,34,.065)!important;
+      }
+      body.nt-season-active .stat-card:nth-child(3n+1),
+      body.nt-season-active .nt-quick-card:nth-child(3n+1),
+      body.nt-season-active .task-card:nth-child(3n+1){border-top:3px solid #0b713b!important}
+      body.nt-season-active .stat-card:nth-child(3n+2),
+      body.nt-season-active .nt-quick-card:nth-child(3n+2),
+      body.nt-season-active .task-card:nth-child(3n+2){border-top:3px solid #a51f36!important}
+      body.nt-season-active .stat-card:nth-child(3n),
+      body.nt-season-active .nt-quick-card:nth-child(3n),
+      body.nt-season-active .task-card:nth-child(3n){border-top:3px solid #d6b45b!important}
+      body.nt-season-active .section-heading h2,
+      body.nt-season-active .sectionhead,
+      body.nt-season-active h1,body.nt-season-active h2,
+      body.nt-season-active h3{color:#17452a!important}
+      body.nt-season-active p,
+      body.nt-season-active small,
+      body.nt-season-active .muted,
+      body.nt-season-active .description,
+      body.nt-season-active .subtitle{color:#667568}
+      body.nt-season-active button,
+      body.nt-season-active .btn,
+      body.nt-season-active .button,
+      body.nt-season-active [type=submit],
+      body.nt-season-active .primary,
+      body.nt-season-active .action-btn{
+        background:linear-gradient(110deg,#07552f 0%,#0b8f45 70%,#941e35 100%)!important;
+        color:#fff!important;border:1px solid #d6b45b!important;
+        border-radius:12px!important;box-shadow:0 4px 11px rgba(7,59,36,.13)!important;
+      }
+      body.nt-season-active .secondary,
+      body.nt-season-active .cancel,
+      body.nt-season-active .btn.start,
+      body.nt-season-active .btn-lime{
+        background:linear-gradient(110deg,#fff0c8,#f8e8df)!important;
+        color:#17452a!important;border:1px solid #ddc98f!important;
+      }
+      body.nt-season-active .bottom-nav,
+      body.nt-season-active .bottomnav,
+      body.nt-season-active .nav{
+        background:linear-gradient(105deg,#073b24 0%,#08783c 62%,#941e35 100%)!important;
+        border-top:2px solid #d6b45b!important;
+      }
+      body.nt-season-active .bottom-nav a,
+      body.nt-season-active .bottomnav a,
+      body.nt-season-active .nav a{color:#fff!important}
+      body.nt-season-active .bottom-nav .active,
+      body.nt-season-active .bottomnav .active,
+      body.nt-season-active .nav .active{
+        background:#f5dfaa!important;color:#17452a!important;
+      }
+      body.nt-season-active input:not([type=checkbox]):not([type=radio]),
+      body.nt-season-active select,body.nt-season-active textarea{
+        background:#fffefa!important;border:1px solid #dfd2b4!important;color:#173b29!important;
+      }
+      body.nt-season-active .task-item .start-task,
+      body.nt-season-active .task-card .start-task,
+      body.nt-season-active .task-item .start,
+      body.nt-season-active .task-card .start{box-shadow:none!important;filter:none!important}
+      @media(max-width:650px){
+        body.nt-season-active .card,body.nt-season-active .panel,
+        body.nt-season-active .task-card,body.nt-season-active .stat-card{
+          border-radius:15px!important;box-shadow:0 5px 15px rgba(49,57,34,.055)!important
+        }
+      }
     `;
     /* Keep the seasonal campaign, but make authentication-page actions role-specific.
        A Poster screen must never promote the Tasker signup action, or vice versa. */
