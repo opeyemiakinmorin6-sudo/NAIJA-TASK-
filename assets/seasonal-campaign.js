@@ -841,7 +841,7 @@
     if (actions.childElementCount) copy.append(kicker,title,desc,actions,countdown);
     else copy.append(kicker,title,desc,countdown);
     section.append(copy,art);
-    if (isHome || isTaskerAreaPage || isPosterAreaPage || isAuthPage || page === 'poster-payment.html') {
+    if (!/^(auth-callback|yandex_c2a77bf75d610e9f)\.html$/i.test(page)) {
       const homeHero = document.querySelector('.nt-legacy-hero');
       if (homeHero && !document.getElementById('nt-home-santa-flight')) {
         homeHero.style.position = 'relative';
@@ -871,7 +871,7 @@
         const snow = document.createElement('div');
         snow.id = 'nt-seasonal-snow';
         snow.setAttribute('aria-hidden','true');
-        const flakeCount = window.matchMedia('(max-width: 600px)').matches ? 38 : 68;
+        const flakeCount = window.matchMedia('(max-width: 600px)').matches ? 26 : 44;
         for (let i = 0; i < flakeCount; i++) {
           const flake = document.createElement('i');
           flake.className = 'nt-snowflake';
@@ -880,7 +880,7 @@
           flake.style.setProperty('--size', size + 'px');
           flake.style.setProperty('--opacity', (0.35 + Math.random() * 0.6).toFixed(2));
           flake.style.setProperty('--blur', (size > 5 ? 1.1 : Math.random() * .45) + 'px');
-          flake.style.setProperty('--duration', (9 + Math.random() * 13) + 's');
+          flake.style.setProperty('--duration', (14 + Math.random() * 13) + 's');
           flake.style.setProperty('--delay', (-Math.random() * 20) + 's');
           flake.style.setProperty('--sway', (12 + Math.random() * 35) + 'px');
           snow.append(flake);
