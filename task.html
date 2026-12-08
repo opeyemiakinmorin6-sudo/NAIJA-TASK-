@@ -3264,14 +3264,45 @@ async function recordNaijaTaskSecuritySignal(submissionId=null){
 
 function getRequiredSocialAccountPlatform(task){
   if(String(task?.task_kind||"").startsWith("business_")||String(task?.task_type||"").startsWith("business_"))return null;
-  const s=[task?.platform,task?.service_key,task?.task_type,task?.title,task?.description,task?.task_link,task?.post_link].filter(Boolean).join(" ").toLowerCase();
+  const values=[task?.platform,task?.service_key,task?.task_type,task?.title,task?.description,task?.task_link,task?.post_link].filter(Boolean);
+  const urls=[task?.task_link,task?.post_link,task?.url].filter(Boolean);
+  // Prefer the actual destination URL over a stale or generic platform field.
+  for(const raw of urls){
+    try{
+      const u=new URL(String(raw)),host=u.hostname.toLowerCase().replace(/^www\./,"");
+      if(host==="t.me"||host==="telegram.me"||host==="telegram.org")return "telegram";
+      if(host==="wa.me"||host.endsWith("whatsapp.com"))return "whatsapp";
+      if(host==="music.youtube.com")return "youtube_music";
+      if(host==="youtube.com"||host==="youtu.be"||host.endsWith(".youtube.com"))return "youtube";
+      if(host==="instagram.com"||host==="instagr.am")return "instagram";
+      if(host==="facebook.com"||host==="fb.com"||host==="m.facebook.com")return "facebook";
+      if(host==="tiktok.com"||host==="vm.tiktok.com")return "tiktok";
+      if(host==="x.com"||host==="twitter.com")return "x";
+      if(host==="threads.net")return "threads";
+      if(host==="spotify.com"||host==="open.spotify.com")return "spotify";
+      if(host==="snapchat.com")return "snapchat";
+      if(host==="linkedin.com")return "linkedin";
+      if(host==="quora.com")return "quora";
+      if(host==="audiomack.com")return "audiomack";
+      if(host==="boomplay.com"||host==="boomplaymusic.com")return "boomplay";
+      if(host==="play.google.com")return "google_play";
+      if(host==="apps.apple.com")return "apple_app_store";
+      if(host==="music.apple.com")return "apple_music";
+    }catch(_){}
+  }
+  const explicit=String(task?.platform||task?.service_key||"").trim().toLowerCase().replace(/[ -]+/g,"_");
+  const aliases={playstore:"google_play",googleplay:"google_play",appstore:"apple_app_store",apple_store:"apple_app_store",twitter:"x",yt:"youtube"};
+  const normalized=aliases[explicit]||explicit;
+  const supported=new Set(["youtube_music","youtube","whatsapp","tiktok","instagram","facebook","telegram","threads","spotify","snapchat","google_play","apple_app_store","apple_music","audiomack","boomplay","linkedin","x","quora","google","website"]);
+  if(supported.has(normalized))return normalized;
+  const s=values.join(" ").toLowerCase();
   if(/youtube\s*music/.test(s))return "youtube_music";
   if(/youtube|\byt\b/.test(s))return "youtube";
   if(/whatsapp/.test(s))return "whatsapp";
   if(/tiktok|tik\s*tok/.test(s))return "tiktok";
   if(/instagram/.test(s))return "instagram";
   if(/facebook/.test(s))return "facebook";
-  if(/telegram/.test(s))return "telegram";
+  if(/telegram|t\.me|telegram\.me/.test(s))return "telegram";
   if(/threads/.test(s))return "threads";
   if(/spotify/.test(s))return "spotify";
   if(/snapchat/.test(s))return "snapchat";
