@@ -1675,7 +1675,9 @@ body.nt-tasker-dashboard main.container .filters .chip svg::after{
 </style>
 
 <style id="nt-username-select-gate-final">
-#overlay #verifiedUsernameSelect{
+/* Never expose the username selector unless the account lookup confirms approval. */
+#overlay #verifiedUsernameSelect{display:none!important}
+#overlay #verifiedUsernameSelect.nt-username-approved{
  display:block!important;width:100%!important;min-height:52px!important;
  padding:12px 42px 12px 14px!important;border:2px solid #9ab9a1!important;
  border-radius:11px!important;background:#fff!important;color:#173326!important;
@@ -1683,7 +1685,7 @@ body.nt-tasker-dashboard main.container .filters .chip svg::after{
  cursor:pointer!important;pointer-events:auto!important;box-shadow:none!important;filter:none!important;
 }
 #overlay #verifiedUsernameSelect.nt-username-locked{
- border:2px solid #c59a32!important;background:#fff8e5!important;color:#705000!important;
+ display:none!important;border:2px solid #c59a32!important;background:#fff8e5!important;color:#705000!important;
 }
 #overlay #verifiedUsernameSelect:disabled{opacity:1!important;cursor:pointer!important}
 </style>
@@ -2868,7 +2870,7 @@ async function applyTaskUsernameGate(task){
  // Fail closed immediately: hide username entry while approved-account lookup runs.
  const proofInput=$("proofText");
  if(proofInput){proofInput.value="";proofInput.readOnly=true;proofInput.style.display="none";}
- if(select){select.value="";select.disabled=true;select.style.display="none";select.classList.add("nt-username-locked");}
+ if(select){select.value="";select.disabled=true;select.style.display="none";select.classList.remove("nt-username-approved");select.classList.add("nt-username-locked");}
  if(label)label.style.display="none";
  if(hint){hint.style.display="block";hint.textContent="Checking your approved username…";}
  if(!currentUser?.id){
@@ -2886,7 +2888,7 @@ async function applyTaskUsernameGate(task){
   if(select){select.style.display="none";select.disabled=true;select.classList.add("nt-username-locked");select.onclick=null;}
   if(accounts.approved.length){
    taskVerificationRedirect=null;
-   if(select){select.style.display="block";select.disabled=false;select.classList.remove("nt-username-locked");}
+   if(select){select.style.display="block";select.disabled=false;select.classList.remove("nt-username-locked");select.classList.add("nt-username-approved");}
    if(banner)banner.classList.remove("show");
    const preferred=accounts.approved.find(x=>x.value.toLowerCase().replace(/^@+/,"")===String(verifiedSocialUsername||"").toLowerCase().replace(/^@+/,""))||accounts.approved[0];
    if(select){select.value=preferred.value;select.onchange=()=>{if(!select.value)return;$("proofText").value=select.value;verifiedSocialUsername=select.value;};}
