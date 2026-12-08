@@ -105,13 +105,14 @@ Deno.serve(async(req:Request)=>{
    if(!supplied||supplied.length<40)return json({error:"Unauthorized monitor request."},401);
    const {data:tokenRow,error:tokenError}=await admin.from("social_monitor_tokens").select("token_hash,active").eq("id",1).maybeSingle();
    if(tokenError||!tokenRow?.active||await sha256(supplied)!==tokenRow.token_hash)return json({error:"Unauthorized monitor request."},401);
-   const {data:accounts,error:accountsError}=await admin.from("social_accounts").select("id,user_id,platform,username,profile_url,normalized_identifier,verification_details").neq("platform","website").eq("verification_status","verified").eq("reverify_required",false).order("last_checked_at",{ascending:true,nullsFirst:true}).limit(5);
+   // Select only accounts whose six-hour monitoring window is due. Filtering in SQL
+   // prevents recently checked accounts from occupying every batch and starving others.
+   const cutoff=new Date(Date.now()-6*60*60*1000).toISOString();
+   const {data:accounts,error:accountsError}=await admin.from("social_accounts").select("id,user_id,platform,username,profile_url,normalized_identifier,verification_details").neq("platform","website").eq("verification_status","verified").eq("reverify_required",false).or("last_checked_at.is.null,last_checked_at.lt."+cutoff).order("last_checked_at",{ascending:true,nullsFirst:true}).limit(5);
    if(accountsError)throw accountsError;
    const results:any[]=[];
    for(const account of (accounts||[])){
     const details=account.verification_details||{};
-    const checkedAt=details.public_profile_checked_at||null;
-    if(checkedAt&&Date.now()-new Date(checkedAt).getTime()<6*60*60*1000)continue;
     const check=await inspectPublicProfile(account.platform,account.username,account.profile_url||profileUrlFor(account.platform,account.username));
     const now=check.checked_at;
     const bad=check.status==="private"||check.status==="unavailable";
