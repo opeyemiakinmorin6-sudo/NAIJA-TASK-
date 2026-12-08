@@ -7,12 +7,13 @@
 
   const SUPABASE_URL = 'https://jwakveeiynpakunwjzkj.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_iT-y7ZOr_7g_SOx6ZPzR2A_ZjjnLZ6D';
-  const EXCLUDED = /^(admin(?:-.*)?|auth-callback)\.html$/i;
+  const EXCLUDED = /^(auth-callback|yandex_c2a77bf75d610e9f)\.html$/i;
   const page = location.pathname.split('/').pop() || 'index.html';
   const isTaskerAreaPage = /^(dashboard|task|proof|proofs|wallet|withdrawal|transactions|activation|retry|approved|cancelled|applied-jobs|completed-jobs|social-accounts|referrals|reviews|vip|support|support-centre|announcements|appeals|security|marketplace|marketplace-chat|community|airtime-data|notification-settings|notifications|games|naija-games|arena|brain-battle|starlife|starlife-3d|ai-assistant|ai-care|notifications|notification-settings|profile|more|promote|private-chat)\.html$/i.test(page);
   const isPosterAreaPage = /^(poster-dashboard|poster-job|post-job|post-business)\.html$/i.test(page);
+  const isAdminAreaPage = /^admin(?:-.*)?\.html$/i.test(page);
   const isAuthPage = /^(login|signup|poster-login|poster-signup|forgot-password|reset-password|auth-callback)\.html$/i.test(page);
-  const hideCampaignBanner = isAuthPage || /^poster-payment\.html$/i.test(page);
+  const hideCampaignBanner = isAuthPage || isAdminAreaPage || /^poster-payment\.html$/i.test(page);
   const fallbackCampaignEnd = new Date('2027-01-03T00:00:00+01:00').getTime();
   /* Apply the Tasker page's festive base theme immediately; do not wait for Supabase. */
   if (isTaskerAreaPage && document.body) document.body.classList.add('nt-tasker-dashboard');
@@ -143,6 +144,7 @@
     document.body.classList.add('nt-season-active');
     if (isTaskerAreaPage) document.body.classList.add('nt-tasker-dashboard');
     if (isPosterAreaPage) document.body.classList.add('nt-poster-area');
+    if (isAdminAreaPage) document.body.classList.add('nt-admin-area');
     if (isAuthPage) document.body.classList.add('nt-auth-area');
     const style = document.createElement('style');
     style.id = 'nt-seasonal-campaign-style';
@@ -615,6 +617,176 @@
       }
 
     `;
+    style.textContent += \`
+      /* NAIJA TASK Christmas 2026/27 — unified premium finish */
+      body.nt-season-active{
+        --nt-xmas-evergreen:#073b28;--nt-xmas-green:#08783c;--nt-xmas-red:#a51f36;
+        --nt-xmas-gold:#d7b45e;--nt-xmas-cream:#fff8eb;--nt-xmas-paper:#fffefa;
+        --nt-xmas-ink:#183b29;--nt-xmas-muted:#68766c;
+      }
+      body.nt-season-active main,body.nt-season-active .container,body.nt-season-active .wrap,
+      body.nt-season-active .shell,body.nt-season-active .content,body.nt-season-active .page-content{
+        isolation:isolate;
+      }
+      body.nt-season-active .card,body.nt-season-active .panel,body.nt-season-active .section-card,
+      body.nt-season-active .content-card,body.nt-season-active .summary-card,
+      body.nt-season-active .task-card,body.nt-season-active .nt-task-card,
+      body.nt-season-active .stat,body.nt-season-active .stat-card,
+      body.nt-season-active .form-card,body.nt-season-active .settings-card,
+      body.nt-season-active .profile-card,body.nt-season-active .proof-card,
+      body.nt-season-active .wallet-panel,body.nt-season-active .job,
+      body.nt-season-active .item,body.nt-season-active .product-card{
+        border:1px solid #dfc98f!important;border-radius:17px!important;
+        box-shadow:0 9px 26px rgba(45,57,35,.075)!important;
+      }
+      body.nt-season-active .card,body.nt-season-active .panel,
+      body.nt-season-active .section-card,body.nt-season-active .content-card,
+      body.nt-season-active .summary-card,body.nt-season-active .task-card,
+      body.nt-season-active .nt-task-card,body.nt-season-active .stat,
+      body.nt-season-active .stat-card,body.nt-season-active .form-card,
+      body.nt-season-active .settings-card,body.nt-season-active .profile-card,
+      body.nt-season-active .proof-card,body.nt-season-active .job,
+      body.nt-season-active .item,body.nt-season-active .product-card{
+        background:linear-gradient(145deg,#fffefa 0%,#fff9ec 72%,#fff2ed 100%)!important;
+      }
+      body.nt-season-active header,body.nt-season-active .topbar,
+      body.nt-season-active .site-header,body.nt-season-active .header,
+      body.nt-season-active .header-row,body.nt-season-active .top{
+        background:linear-gradient(108deg,#063b28 0%,#08783c 57%,#941e35 100%)!important;
+        color:#fff!important;border-bottom:3px solid #d7b45e!important;
+        box-shadow:0 8px 22px rgba(28,48,30,.16)!important;
+      }
+      body.nt-season-active header a,body.nt-season-active .topbar a,
+      body.nt-season-active .site-header a,body.nt-season-active .header a,
+      body.nt-season-active .header-row a,body.nt-season-active .top a{
+        color:#fff!important;
+      }
+      body.nt-season-active h1,body.nt-season-active h2,body.nt-season-active h3,
+      body.nt-season-active .page-title,body.nt-season-active .section-title,
+      body.nt-season-active .section-heading,body.nt-season-active .heading{
+        color:#17452d;
+      }
+      body.nt-season-active p,body.nt-season-active .muted,
+      body.nt-season-active .description,body.nt-season-active .subtitle{
+        color:#657568;
+      }
+      body.nt-season-active input:not([type=checkbox]):not([type=radio]),
+      body.nt-season-active select,body.nt-season-active textarea{
+        background:#fffefa!important;border-color:#ddc98f!important;color:#183b29!important;
+        border-radius:11px!important;box-shadow:inset 0 1px 2px rgba(22,48,30,.025)!important;
+      }
+      body.nt-season-active input:focus,body.nt-season-active select:focus,
+      body.nt-season-active textarea:focus{
+        border-color:#0b8f3c!important;box-shadow:0 0 0 3px rgba(11,143,60,.12)!important;
+      }
+      body.nt-season-active button,body.nt-season-active .btn,
+      body.nt-season-active .button,body.nt-season-active [type=submit],
+      body.nt-season-active .primary,body.nt-season-active .action-btn{
+        border-radius:12px;
+      }
+      body.nt-season-active .primary,body.nt-season-active .btn-primary,
+      body.nt-season-active .btn-green,body.nt-season-active .action-btn.primary,
+      body.nt-season-active button[type=submit]{
+        background:linear-gradient(105deg,#075a32 0%,#0b8f3c 58%,#9b2037 100%)!important;
+        border:1px solid #d7b45e!important;color:#fff!important;
+        box-shadow:0 6px 15px rgba(7,59,40,.17)!important;
+      }
+      body.nt-season-active .secondary,body.nt-season-active .btn-secondary,
+      body.nt-season-active .outline-btn{
+        background:linear-gradient(110deg,#fff1c9,#fffefa)!important;
+        border:1px solid #d7b45e!important;color:#17452d!important;
+      }
+      body.nt-season-active .badge,body.nt-season-active .pill,
+      body.nt-season-active .chip,body.nt-season-active .status,
+      body.nt-season-active .live-pill{
+        border-color:#dfc783!important;
+      }
+      body.nt-season-active footer,body.nt-season-active .footer{
+        background:linear-gradient(105deg,#063b28,#08783c 62%,#8f1d33)!important;
+        color:#fff2ce!important;border-top:3px solid #d7b45e!important;
+      }
+      body.nt-season-active footer a,body.nt-season-active .footer a{color:#fff2ce!important}
+      body.nt-season-active .bottom-nav,body.nt-season-active .bottomnav,
+      body.nt-season-active .bottom-nav-bar,body.nt-season-active .nav{
+        background:linear-gradient(100deg,#063b28 0%,#08783c 62%,#8f1d33 100%)!important;
+        border-top:3px solid #d7b45e!important;box-shadow:0 -7px 22px rgba(45,35,20,.12)!important;
+      }
+      body.nt-season-active .bottom-nav a,body.nt-season-active .bottomnav a,
+      body.nt-season-active .bottom-nav-bar a,body.nt-season-active .nav a{
+        color:#fff!important;
+      }
+      body.nt-season-active .bottom-nav a.active,body.nt-season-active .bottomnav a.active,
+      body.nt-season-active .bottom-nav-bar a.active,body.nt-season-active .nav a.active{
+        background:linear-gradient(135deg,#ffe6a2,#f4d477)!important;color:#17452d!important;
+        border:1px solid #fff0c3!important;border-radius:11px!important;
+      }
+      #nt-seasonal-campaign{
+        border:1px solid rgba(255,226,160,.8)!important;border-bottom:3px solid #d7b45e!important;
+        border-radius:0 0 22px 22px!important;
+        box-shadow:0 14px 32px rgba(21,44,28,.2)!important;
+      }
+      #nt-seasonal-campaign .nt-campaign-kicker{
+        background:linear-gradient(100deg,rgba(255,238,191,.18),rgba(255,255,255,.08))!important;
+        border-color:rgba(255,225,151,.65)!important;color:#ffe6a5!important;
+      }
+      #nt-seasonal-campaign .nt-campaign-btn{
+        border-radius:999px!important;box-shadow:0 5px 13px rgba(0,0,0,.16)!important;
+      }
+      body.nt-season-active .nt-task-card{
+        background:#fffefa!important;border:1px solid #dfc98f!important;
+        border-radius:17px!important;box-shadow:0 8px 22px rgba(40,50,32,.07)!important;
+      }
+      body.nt-season-active .nt-task-card .nt-slots{
+        background:#f8edcf!important;color:#35523d!important;border-color:#e4cf9a!important;
+      }
+      /* Admin is festive too, without inserting a public campaign banner into its workspace. */
+      body.nt-admin-area .topbar{
+        background:linear-gradient(108deg,#063b28 0%,#08783c 58%,#941e35 100%)!important;
+        border-bottom:3px solid #d7b45e!important;color:#fff!important;
+      }
+      body.nt-admin-area .topbar *,body.nt-admin-area .topbar a{color:#fff!important}
+      body.nt-admin-area .sidebar{
+        background:linear-gradient(180deg,#063b28 0%,#075b35 65%,#7f1b31 100%)!important;
+        border-right:2px solid #d7b45e!important;color:#fff!important;
+      }
+      body.nt-admin-area .sidebar .nav-title,body.nt-admin-area .sidebar .nav-group-label{
+        color:#f5dfaa!important;
+      }
+      body.nt-admin-area .sidebar .nav-btn{
+        color:#fff!important;border-radius:11px!important;
+      }
+      body.nt-admin-area .sidebar .nav-btn.active{
+        background:linear-gradient(110deg,#ffe7a5,#f4d477)!important;
+        color:#17452d!important;border-left:3px solid #fff0c3!important;
+      }
+      body.nt-admin-area .main .page-header h1,
+      body.nt-admin-area .main .page-header h2{color:#17452d}
+      body.nt-admin-area .login-card{
+        background:linear-gradient(145deg,#fffefa,#fff4e2)!important;
+        border:2px solid #d7b45e!important;border-radius:22px!important;
+        box-shadow:0 18px 45px rgba(30,50,32,.16)!important;
+      }
+      body.nt-admin-area .login-card .logo{
+        background:linear-gradient(135deg,#075a32,#0b8f3c 58%,#9b2037)!important;
+        border:1px solid #d7b45e!important;color:#fff!important;
+      }
+      body.nt-admin-area .card,body.nt-admin-area .table-wrap,
+      body.nt-admin-area .stat-strip,body.nt-admin-area .stat-card{
+        border-color:#dfc98f!important;border-radius:15px!important;
+        box-shadow:0 7px 20px rgba(35,48,31,.07)!important;
+      }
+      body.nt-admin-area .card{background:linear-gradient(145deg,#fffefa,#fff8e9)!important}
+      body.nt-admin-area .primary{
+        background:linear-gradient(105deg,#075a32,#0b8f3c 58%,#9b2037)!important;
+        border:1px solid #d7b45e!important;color:#fff!important;
+      }
+      @media(max-width:650px){
+        body.nt-admin-area .sidebar{border-right:0!important;border-bottom:2px solid #d7b45e!important}
+      }
+      @media(prefers-reduced-motion:reduce){
+        body.nt-season-active #nt-seasonal-snow .nt-snowflake{animation-duration:32s!important}
+      }
+    \`;
     /* Keep the seasonal campaign, but make authentication-page actions role-specific.
        A Poster screen must never promote the Tasker signup action, or vice versa. */
     const isPosterAuth = /^(poster-login|poster-signup)\.html$/i.test(page);
