@@ -2016,6 +2016,51 @@ body.nt-tasker-dashboard .nav{
 }
 </style>
 
+<style id="nt-task-controls-fix">
+/* Compact task filters: preserve the existing portrait task-card layout. */
+body.nt-tasker-dashboard .tools{position:relative;z-index:2;display:flex;align-items:center;gap:8px;overflow:visible}
+body.nt-tasker-dashboard .tools .search{flex:1 1 auto;min-width:0}
+body.nt-tasker-dashboard .nt-task-controls{
+  position:relative;z-index:30;display:flex;align-items:flex-start;gap:8px;
+  width:100%;max-width:100%;margin:-2px 0 10px;overflow:visible;
+}
+body.nt-tasker-dashboard .nt-min-earning{display:flex;flex:1 1 145px;min-width:0;flex-direction:column;gap:4px;color:#435348;font-size:11px;font-weight:800}
+body.nt-tasker-dashboard .nt-min-earning input{
+  width:100%;min-width:0;height:40px;padding:0 10px;border:1px solid #dce7de;border-radius:10px;
+  background:#fff;color:#16301f;outline:none;font:inherit;font-size:13px;font-weight:600;
+}
+body.nt-tasker-dashboard .nt-min-earning input:focus{border-color:#0b9b45;box-shadow:0 0 0 3px rgba(11,155,69,.12)}
+body.nt-tasker-dashboard .nt-min-earning small{font-size:9px;line-height:1.25;font-weight:500;color:#718075}
+body.nt-tasker-dashboard .nt-sort-wrap{position:relative;z-index:35;flex:0 0 112px;min-width:0;padding-top:17px}
+body.nt-tasker-dashboard .nt-sort-button{
+  width:100%;height:40px;display:flex;align-items:center;justify-content:space-between;gap:5px;
+  padding:0 9px;border:1px solid #dce7de;border-radius:10px;background:#fff;color:#263b2c;
+  font-size:12px;font-weight:750;white-space:nowrap;
+}
+body.nt-tasker-dashboard .nt-sort-menu{
+  position:absolute;top:calc(100% + 5px);right:0;left:0;z-index:1000;
+  display:flex;flex-direction:column;padding:5px;border:1px solid #e0e8e1;border-radius:11px;
+  background:#fff;box-shadow:0 10px 26px rgba(15,45,25,.2);
+}
+body.nt-tasker-dashboard .nt-sort-menu[hidden]{display:none}
+body.nt-tasker-dashboard .nt-sort-menu button{
+  width:100%;min-height:39px;padding:8px 10px;border:0;border-radius:7px;background:#fff;
+  color:#263b2c;text-align:left;font-size:12px;font-weight:650;
+}
+body.nt-tasker-dashboard .nt-sort-menu button.active{background:#e8f5ec;color:#087f36}
+body.nt-tasker-dashboard .nt-clear-filters{
+  flex:0 0 auto;align-self:flex-start;margin-top:17px;height:40px;padding:0 10px;
+  border:1px solid #dce7de;border-radius:10px;background:#f1f8f2;color:#087f36;
+  font-size:11px;font-weight:850;
+}
+body.nt-tasker-dashboard .nt-sort-native{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+body.nt-tasker-dashboard .filters{position:relative;z-index:1}
+@media(max-width:360px){
+  body.nt-tasker-dashboard .nt-task-controls{gap:6px}
+  body.nt-tasker-dashboard .nt-sort-wrap{flex-basis:100px}
+  body.nt-tasker-dashboard .nt-clear-filters{padding:0 8px}
+}
+</style>
 </head>
 <body class="nt-tasker-dashboard">
 
@@ -2041,10 +2086,26 @@ body.nt-tasker-dashboard .nav{
   <div class="tools">
     <input id="taskSearch" class="search" type="search" placeholder="Search tasks..." autocomplete="off" aria-label="Search tasks">
     <button id="ntFilterToggle" class="nt-filter-toggle" type="button" aria-label="Show task filters" aria-controls="filters" aria-expanded="false">☷</button>
-    <select id="sortBy" class="sort" aria-label="Sort tasks">
-      <option value="new">Newest</option>
-      <option value="pay">Highest pay</option>
-    </select>
+  </div>
+
+  <div class="nt-task-controls">
+    <label class="nt-min-earning" for="minTaskReward">
+      <span>Min. Earning (₦)</span>
+      <input id="minTaskReward" type="number" min="0" step="0.01" inputmode="decimal" placeholder="e.g. 5" aria-describedby="minTaskRewardHelp">
+      <small id="minTaskRewardHelp">Only show tasks that pay more than this amount.</small>
+    </label>
+    <div class="nt-sort-wrap">
+      <button id="sortMenuButton" class="nt-sort-button" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="sortMenu">Sort: Newest <span aria-hidden="true">▾</span></button>
+      <div id="sortMenu" class="nt-sort-menu" role="menu" hidden>
+        <button type="button" role="menuitem" data-sort-value="new">Newest</button>
+        <button type="button" role="menuitem" data-sort-value="pay">Highest pay</button>
+      </div>
+      <select id="sortBy" class="sort nt-sort-native" aria-label="Sort tasks" tabindex="-1" aria-hidden="true">
+        <option value="new">Newest</option>
+        <option value="pay">Highest pay</option>
+      </select>
+    </div>
+    <button id="clearTaskFilters" class="nt-clear-filters" type="button">Clear</button>
   </div>
 
   <div class="filters" id="filters"></div>
@@ -2293,11 +2354,14 @@ function isTaskAvailable(task){
 
 function getFilteredTasks(){
   const q = $("taskSearch").value.trim().toLowerCase();
+  const minText = $("minTaskReward").value.trim();
+  const minReward = minText === "" ? null : Number(minText);
   let list = allTasks.filter(t => {
     if (currentSubmissionIds.has(taskId(t))) return false;
     const targetKey = taskTargetKey(t);
     if (targetKey && currentSubmissionTargets.has(targetKey)) return false;
     if (currentFilter !== "all" && getTaskCategory(t) !== currentFilter) return false;
+    if (minReward !== null && Number.isFinite(minReward) && getTaskReward(t) < minReward) return false;
     if (!q) return true;
     return [t.title,t.description,t.requirements,t.task_type,t.category,t.platform,t.uploader_username].filter(Boolean).join(" ").toLowerCase().includes(q);
   });
@@ -2893,8 +2957,44 @@ $("closeX").addEventListener("click", closeTaskDetails);
 $("overlay").addEventListener("click", e => { if (e.target === $("overlay")) closeTaskDetails(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape"){ closeConfirm(); closeTaskDetails(); } });
 $("taskSearch").addEventListener("input", renderTasks);
+$("minTaskReward").addEventListener("input", renderTasks);
 $("ntFilterToggle").addEventListener("click", () => { const filters=$("filters"); const open=filters.classList.toggle("nt-filter-open"); $("ntFilterToggle").setAttribute("aria-expanded",String(open)); });
-$("sortBy").addEventListener("change", renderTasks);
+const sortMenuButton=$("sortMenuButton"), sortMenu=$("sortMenu"), sortSelect=$("sortBy");
+function closeSortMenu(){
+  sortMenu.hidden=true;
+  sortMenuButton.setAttribute("aria-expanded","false");
+}
+function syncSortMenuLabel(){
+  sortMenuButton.innerHTML=(sortSelect.value==="pay"?"Sort: Highest pay":"Sort: Newest")+' <span aria-hidden="true">▾</span>';
+  sortMenu.querySelectorAll("[data-sort-value]").forEach(option=>option.classList.toggle("active",option.dataset.sortValue===sortSelect.value));
+}
+sortMenuButton.addEventListener("click",event=>{
+  event.stopPropagation();
+  const opening=sortMenu.hidden;
+  closeSortMenu();
+  if(opening){sortMenu.hidden=false;sortMenuButton.setAttribute("aria-expanded","true");}
+});
+sortMenu.addEventListener("click",event=>{
+  const option=event.target.closest("[data-sort-value]");
+  if(!option)return;
+  sortSelect.value=option.dataset.sortValue;
+  syncSortMenuLabel();
+  closeSortMenu();
+  renderTasks();
+});
+document.addEventListener("click",event=>{
+  if(!event.target.closest(".nt-sort-wrap"))closeSortMenu();
+});
+document.addEventListener("keydown",event=>{if(event.key==="Escape")closeSortMenu();});
+sortSelect.addEventListener("change",()=>{syncSortMenuLabel();renderTasks();});
+$("clearTaskFilters").addEventListener("click",()=>{
+  $("minTaskReward").value="";
+  $("taskSearch").value="";
+  currentFilter="all";
+  $("filters").querySelectorAll("[data-filter]").forEach(chip=>chip.classList.toggle("active",chip.dataset.filter==="all"));
+  renderTasks();
+});
+syncSortMenuLabel();
 $("refreshBtn").addEventListener("click", loadTasks);
 
 
