@@ -199,7 +199,18 @@ async function verifyEmailOtp(){if(!activeChallenge)return;const code=$("emailOt
 async function requestReview(){if(!activeChallenge)return;try{$("reviewBtn").disabled=true;const r=await call("request_review",{account_id:activeChallenge.account.id,challenge_id:activeChallenge.challenge_id||null});notice(r.message,"success");await loadAccounts();}catch(e){notice(e.message,"error");}finally{$("reviewBtn").disabled=false;}}
  $("platform").addEventListener("change",platformChanged);$("addBtn").addEventListener("click",addAccount);$("verifyEmailBtn").addEventListener("click",verifyEmailOtp);$("reviewBtn").addEventListener("click",requestReview);
 const requestedParams=new URLSearchParams(location.search);const requestedPlatform=requestedParams.get("platform")||"";
-if(requestedPlatform && Array.from($("platform").options).some(option=>option.value===requestedPlatform)){$("platform").value=requestedPlatform;platformChanged();}
+if(requestedPlatform && Array.from($("platform").options).some(option=>option.value===requestedPlatform)){
+ $("addAccountCard").classList.remove("hidden");
+ $("platform").value=requestedPlatform;
+ platformChanged();
+ const platformName=$("platform").selectedOptions[0]?.textContent?.trim()||"social";
+ const formTitle=$("addAccountCard").querySelector("h2");
+ const formIntro=$("addAccountCard").querySelector("p.muted");
+ if(formTitle)formTitle.textContent="Verify your "+platformName+" account";
+ if(formIntro)formIntro.textContent="You came here from a "+platformName+" task. Enter the exact account you use for this task and upload a clear screenshot showing the username. Once approved, you can use it for your tasks.";
+ $("addBtn").textContent="Submit "+platformName+" for verification";
+ requestAnimationFrame(()=>$("addAccountCard").scrollIntoView({behavior:"smooth",block:"start"}));
+}
 
 platformChanged();$("closeAddForm").addEventListener("click",()=>{$("addAccountCard").classList.add("hidden");});$("openAddForm").addEventListener("click",()=>{$("addAccountCard").classList.remove("hidden");$("addAccountCard").scrollIntoView({behavior:"smooth",block:"start"});});void loadAccounts();$("refreshBtn").addEventListener("click",async()=>{const btn=$("refreshBtn");btn.disabled=true;btn.textContent="Refreshing…";try{await loadAccounts();}finally{btn.disabled=false;btn.textContent="↻ Refresh now";}});
 </script>  
