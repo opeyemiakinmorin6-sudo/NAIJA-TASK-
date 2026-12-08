@@ -103,7 +103,7 @@ function platformChanged(){
  activeChallenge=null;$("challengeCard").classList.add("hidden");
  $("challengeResult").className="challenge-result";$("challengeResult").textContent="";
  const gmailPlatforms=new Set(["apple_music","apple_app_store","google_play","website"]);
- const linkPlatforms=new Set(["audiomack","boomplay","facebook","linkedin","quora","spotify","telegram"]);
+ const linkPlatforms=new Set(["audiomack","boomplay","facebook","linkedin","quora","spotify"]);
  const isWebsite=platform==="website",needsGmail=gmailPlatforms.has(platform),needsLink=linkPlatforms.has(platform);
  $("socialFields").classList.remove("hidden");$("websiteFields").classList.toggle("hidden",!isWebsite);
  $("identifier").classList.toggle("hidden",needsGmail||needsLink);$("identifierLabel").classList.toggle("hidden",needsGmail||needsLink);
@@ -134,7 +134,7 @@ async function loadAccounts(){
     const approved=state==="verified"&&!account.reverify_required;
     const pending=state==="pending"&&!account.reverify_required;
     const label=approved?"Approved":account.reverify_required?"Needs attention":pending?(key==="website"&&account.verification_details?.gmail_verified?"Gmail confirmed · review pending":"Submitted · In review"):state.replaceAll("_"," ");
-    const handle=key==="website"?(account.website_domain||account.username):(["audiomack","boomplay","facebook","linkedin","quora","spotify","telegram"].includes(key)?(account.profile_url||account.username):String(account.username||"").trim().replace(/^@+/,""));
+    const handle=key==="website"?(account.website_domain||account.username):(["audiomack","boomplay","facebook","linkedin","quora","spotify"].includes(key)?(account.profile_url||account.username):String(account.username||"").trim().replace(/^@+/,""));
     const detail=account&&(account.reverify_required||["rejected","revoked","failed"].includes(state))?(account.verification_details?.rejection_reason||account.verification_details?.reason||account.verification_details?.message||"This profile needs attention. Check the username and submit a fresh profile screenshot."):"";
     return '<div class="profile-row"><div class="profile-main"><span class="platform-logo">'+logo+'<b hidden>'+esc(name.slice(0,1))+'</b></span><div class="profile-name">'+esc(name)+'</div><div class="profile-handle">'+esc(handle||"Username not available")+'</div><div class="profile-state">'+esc(label)+'</div>'+(detail?'<div class="profile-error">'+esc(detail)+'</div>':"")+'</div><button class="btn secondary profile-action" type="button" data-edit-platform="'+key+'">Manage</button></div>';
    }).join(""):'<div class="profile-row"><div class="profile-main"><span class="platform-logo">'+logo+'<b hidden>'+esc(name.slice(0,1))+'</b></span><div class="profile-name">'+esc(name)+'</div><div class="profile-handle">Not connected yet</div><div class="profile-state">Not added</div></div><button class="btn primary profile-action" type="button" data-edit-platform="'+key+'">Connect</button></div>';
@@ -168,7 +168,7 @@ async function addAccount(){
  const btn=$("addBtn"),platform=$("platform").value;
  if(!platform){notice("Choose the platform you use for this task.","error");return;}
  const gmailPlatforms=new Set(["apple_music","apple_app_store","google_play","website"]);
- const linkPlatforms=new Set(["audiomack","boomplay","facebook","linkedin","quora","spotify","telegram"]);
+ const linkPlatforms=new Set(["audiomack","boomplay","facebook","linkedin","quora","spotify"]);
  const isWebsite=platform==="website",needsGmail=gmailPlatforms.has(platform),needsLink=linkPlatforms.has(platform);
  const gmail=needsGmail?$("gmailAddress").value.trim().toLowerCase():"";
  const websiteUrl=isWebsite?$("websiteUrl").value.trim():"";
