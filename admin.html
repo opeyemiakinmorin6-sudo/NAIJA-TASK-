@@ -5434,8 +5434,6 @@ async function login() {
   }
 
   console.log("[NAIJA TASK ADMIN] login start");
-  setLoading(true, "Signing in...");
-
   const operation = (async () => {
     const client = await ensureAdminSupabase();
     if (timedOut || attemptId !== adminLoginAttemptId) return;
@@ -5466,8 +5464,9 @@ async function login() {
     });
   })();
 
+  let loginTimeoutId;
   const timeout = new Promise((_, reject) => {
-    window.setTimeout(() => {
+    loginTimeoutId = window.setTimeout(() => {
       timedOut = true;
       reject(new Error("Login timed out, please try again."));
     }, 10000);
@@ -5490,6 +5489,7 @@ async function login() {
     console.error("[NAIJA TASK ADMIN] login error:", error);
     showLoginError(message);
   } finally {
+    window.clearTimeout(loginTimeoutId);
     adminLoginInFlight = false;
     if (loginButton) {
       loginButton.disabled = false;
