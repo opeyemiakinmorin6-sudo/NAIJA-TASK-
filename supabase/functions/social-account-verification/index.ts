@@ -156,7 +156,9 @@ Deno.serve(async(req:Request)=>{
    if(!isGmailProof&&(entered.length<2||entered.length>120||/\s/.test(entered)))return json({error:"Enter a valid username or account handle without spaces."},400);
    const domain=platform==="website"?domainOf(websiteUrl):null;
    if(platform==="website"&&!domain)return json({error:"Enter a valid secure HTTPS website URL."},400);
-   if(proofType==="profile_link"&&!profileLinkIsValid(platform,websiteUrl,entered))return json({error:"The profile link does not match the selected platform or submitted account name. Check the link and try again."},400);
+   const requiresProfileLink=new Set(["audiomack","boomplay","facebook","linkedin","quora","spotify"]).has(platform);
+   if(requiresProfileLink&&!profileLinkIsValid(platform,websiteUrl,entered))return json({error:"A valid "+platform+" profile link matching the submitted account name is required."},400);
+   if(proofType==="profile_link"&&!requiresProfileLink)return json({error:"This platform uses username verification, not profile-link verification."},400);
    if(platform==="website"){try{const u=new URL(websiteUrl);if(u.protocol!=="https:"||u.username||u.password)throw new Error();}catch{return json({error:"Enter a valid secure HTTPS website link."},400);}}
    const normalized=platform==="website"?"website:"+domain:entered.toLowerCase();
    const username=platform==="website"?domain:entered;
