@@ -103,23 +103,23 @@ function platformChanged(){
  const platform=$("platform").value;
  activeChallenge=null;$("challengeCard").classList.add("hidden");
  $("challengeResult").className="challenge-result";$("challengeResult").textContent="";
- const isWebsite=platform==="website",needsGmail=false,needsLink=false;
- const requirementTitle=isWebsite?"WEBSITE URL + GMAIL + SCREENSHOT":"USERNAME / PUBLIC ACCOUNT NAME + SCREENSHOT";
- const requirementText=isWebsite?"Enter your website URL and a Gmail address, then upload a screenshot showing that Gmail address.":platform==="telegram"?"Enter your Telegram username, with or without @, and upload a screenshot showing it.":"Enter the username or public account name shown on your "+(platform||"selected platform")+" profile, then upload a screenshot clearly showing the same name. No profile link or Gmail address is needed.";
+ const isWebsite=platform==="website",needsGmail=false,needsLink=new Set(["audiomack","boomplay","facebook","linkedin","quora","spotify"]).has(platform);
+ const requirementTitle=isWebsite?"WEBSITE LINK + GMAIL VERIFICATION":needsLink?"PROFILE LINK + PICTURE VERIFICATION":"USERNAME + PICTURE VERIFICATION";
+ const requirementText=isWebsite?"Enter your website link and Gmail address to verify website ownership.":needsLink?"Paste the full public profile link and upload a picture showing that same profile.":"Enter your "+(platform==="telegram"?"Telegram username":"username")+" and upload a picture clearly showing it.";
  $("requirementTitle").textContent=requirementTitle;
  $("requirementText").textContent=requirementText;
- $("requestedPlatformBrand").querySelector("small").textContent=isWebsite?"WEBSITE & GMAIL CHECK":"USERNAME VERIFICATION";
+ $("requestedPlatformBrand").querySelector("small").textContent=isWebsite?"WEBSITE & GMAIL CHECK":needsLink?"PROFILE LINK VERIFICATION":"USERNAME VERIFICATION";
  $("socialFields").classList.remove("hidden");$("websiteFields").classList.toggle("hidden",!isWebsite);
  $("identifier").classList.toggle("hidden",needsGmail||needsLink);$("identifierLabel").classList.toggle("hidden",needsGmail||needsLink);
   $("identifierLabel").textContent=platform==="telegram"?"Telegram username":"Username / public account name";
   $("identifier").placeholder=platform==="telegram"?"Enter your Telegram username, with or without @":"Enter your username or public profile name";
  $("gmailWrap").classList.toggle("hidden",!needsGmail);$("profileLinkWrap").classList.toggle("hidden",!needsLink);
- $("proofLabel").textContent=isWebsite?"Screenshot proof showing the Gmail address":platform==="telegram"?"Telegram profile screenshot showing your username":"Profile screenshot showing the username or public account name";
- $("proofHelp").textContent=isWebsite?"Upload a clear screenshot that visibly shows the same Gmail address you entered.":platform==="telegram"?"Upload a clear screenshot of your Telegram profile showing the same username you entered.":"Upload one clear screenshot showing the exact username or public account name you entered.";
- $("methodHint").textContent=isWebsite?"Enter your website URL and Gmail address, then upload a screenshot showing the Gmail address.":platform==="telegram"?"Enter your Telegram username (with or without @) and upload a screenshot showing it.":"Enter the username or public account name shown on your profile and upload one clear screenshot showing the same name. A profile link is not required.";
+ $("proofLabel").textContent=isWebsite?"Screenshot showing your Gmail address":needsLink?"Picture showing the linked profile":"Picture showing your username";
+ $("proofHelp").textContent=isWebsite?"Upload a clear screenshot showing the Gmail address you entered.":needsLink?"Upload a clear screenshot of the same public profile from your link.":"Upload a clear screenshot showing the exact username you entered.";
+ $("methodHint").textContent=isWebsite?"Enter your website link and Gmail address, then upload a screenshot showing the Gmail address.":needsLink?"Paste your full public profile link and upload a picture showing the same profile.":"Enter your username and upload a picture showing the same username.";
  $("addBtn").textContent="Submit for verification";
- $("verificationInfoTitle").textContent=isWebsite?"Website and Gmail verification":platform==="telegram"?"Telegram username and screenshot verification":"One-time username verification";
- $("verificationInfoText").textContent=isWebsite?"Your website URL and Gmail screenshot are submitted for verification.":platform==="telegram"?"Your Telegram username and screenshot are checked together. No Telegram profile link is needed.":"Your username or public account name and screenshot are checked together. Unchanged approved accounts stay verified.";
+ $("verificationInfoTitle").textContent=isWebsite?"Website and Gmail verification":needsLink?"Profile link and picture verification":"Username and picture verification";
+ $("verificationInfoText").textContent=isWebsite?"Your website link and Gmail details are checked for ownership.":needsLink?"Your profile link and picture are checked together. Unchanged approved profiles stay verified.":"Your username and picture are checked together. Unchanged approved usernames stay verified.";
 }
 
 async function loadAccounts(){
@@ -173,7 +173,7 @@ function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&l
 async function addAccount(){
  const btn=$("addBtn"),platform=$("platform").value;
  if(!platform){notice("Choose the platform you use for this task.","error");return;}
- const isWebsite=platform==="website",needsGmail=false,needsLink=false;
+ const isWebsite=platform==="website",needsGmail=false,needsLink=new Set(["audiomack","boomplay","facebook","linkedin","quora","spotify"]).has(platform);
  const gmail=needsGmail?$("gmailAddress").value.trim().toLowerCase():"";
  const websiteUrl=isWebsite?$("websiteUrl").value.trim():"";
  const profileUrl=needsLink?$("profileLink").value.trim():isWebsite?websiteUrl:"";
