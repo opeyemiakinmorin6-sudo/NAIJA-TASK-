@@ -232,6 +232,9 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}a{color:inherit;
 #submitProofBtn:active{transform:translateY(1px);filter:brightness(.94)}
 #submitProofBtn:focus-visible{outline:4px solid #b7ef43;outline-offset:3px}
 #submitProofBtn:disabled{opacity:.65;box-shadow:none}
+#submitProofBtn.nt-verify-redirect{background:linear-gradient(110deg,#075b35,#0b8f3c);border-color:#064d25;box-shadow:0 7px 18px rgba(6,77,37,.2)}
+#submitProofBtn.nt-verification-pending{background:#eef4ef;border:2px solid #aebcaf;color:#526657;box-shadow:none;opacity:1;cursor:wait}
+
 .username-hint{margin:7px 2px 0;color:#617468;font-size:11px;line-height:1.5}.nt-username-required-banner{display:none;align-items:flex-start;gap:10px;margin:0 0 12px;padding:13px 14px;border:2px solid #d7a817;border-left:7px solid #b77900;border-radius:13px;background:#fff7d8;color:#654600;font-size:13px;line-height:1.45;font-weight:900}.nt-username-required-banner.show{display:flex}.nt-username-required-banner .nt-lock-icon{font-size:21px;line-height:1}.nt-username-required-banner strong{display:block;font-size:14px;font-weight:1000;letter-spacing:.15px}.nt-username-required-banner small{display:block;margin-top:3px;font-size:11px;font-weight:750;color:#785b18}
 .form-control.username-entry{display:block;width:100%;height:48px;min-height:48px;padding:11px 13px;resize:none;overflow:hidden;border:1px solid #cbd9ce;border-radius:10px;line-height:24px;background:#fff}
 .drop.has-preview{align-items:stretch;justify-content:flex-start;min-height:0;padding:10px;gap:10px;overflow:hidden}
@@ -2309,6 +2312,7 @@ let currentUser = null, allTasks = [], currentFilter = "all", selectedTask = nul
 let currentSubmissionIds = new Set();
 let currentSubmissionTargets = new Set();
 let verifiedSocialUsername = null;
+let taskVerificationRedirect = null;
 
 /* Brand logos (inline SVG, no external images) */
 const LOGOS = {
@@ -2859,7 +2863,8 @@ async function applyTaskUsernameGate(task){
  }
  const isWebsite=platform==="website";
  if(!currentUser?.id){
-  if(submitButton){submitButton.disabled=false;submitButton.textContent="Submit proof";}
+  taskVerificationRedirect=null;
+  if(submitButton){submitButton.disabled=false;submitButton.textContent="Submit proof";submitButton.classList.remove("nt-verify-redirect","nt-verification-pending");}
   // Keep task instructions accessible; authentication/verification prompts belong at submission.
   if(banner)banner.classList.remove("show");
   if(hint){hint.style.display="block";hint.textContent="You can complete the task normally. Sign in when you are ready to submit your proof.";}
@@ -2871,6 +2876,7 @@ async function applyTaskUsernameGate(task){
   const target=taskTargetKey(task),done=currentSubmissionIds.has(taskId(task))||!!(target&&currentSubmissionTargets.has(target));
   if(select){select.style.display="block";select.disabled=false;select.classList.remove("nt-username-locked");select.onclick=null;}
   if(accounts.approved.length){
+   taskVerificationRedirect=null;
    if(banner)banner.classList.remove("show");
    const preferred=accounts.approved.find(x=>x.value.toLowerCase().replace(/^@+/,"")===String(verifiedSocialUsername||"").toLowerCase().replace(/^@+/,""))||accounts.approved[0];
    if(select){select.value=preferred.value;select.onchange=()=>{if(!select.value)return;$("proofText").value=select.value;verifiedSocialUsername=select.value;};}
@@ -2881,18 +2887,18 @@ async function applyTaskUsernameGate(task){
   }else{
    if(select){select.innerHTML='<option value="">Verification required before proof submission</option>';select.value="";select.disabled=true;select.classList.add("nt-username-locked");}
    $("proofText").value="";
-   if(banner){
-    if(accounts.pending.length){
-     banner.classList.remove("show");
-     if(hint){hint.style.display="block";hint.textContent="Your verification has been submitted and is awaiting review. You do not need to submit it again. You can submit task proof after approval.";}
-    }else{
-     // Do not interrupt task instructions. Reveal verification only when Submit Proof is tapped.
-     banner.classList.remove("show");
-     if(hint){hint.style.display="block";hint.textContent="You can complete the task normally. If this account needs verification, the form will prompt you when you submit proof.";}
-    }
-   }
+   if(banner)banner.classList.remove("show");
+   const labels={facebook:"Facebook",telegram:"Telegram",whatsapp:"WhatsApp",tiktok:"TikTok",instagram:"Instagram",youtube:"YouTube",youtube_music:"YouTube Music",x:"X",threads:"Threads",snapchat:"Snapchat",spotify:"Spotify",audiomack:"Audiomack",boomplay:"Boomplay",linkedin:"LinkedIn",quora:"Quora",google:"Google",google_play:"Google Play",apple_music:"Apple Music",apple_app_store:"Apple App Store",website:"Website"};
+   const platformLabel=labels[platform]||platform.replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCase());
+   taskVerificationRedirect=accounts.pending.length?null:"social-accounts.html?platform="+encodeURIComponent(platform)+"&task_id="+encodeURIComponent(String(task?.id||""));
+   if(hint){hint.style.display="block";hint.textContent=accounts.pending.length?"Your "+platformLabel+" verification is pending approval. The Submit Proof button will appear after approval.":"Verify your "+platformLabel+(isWebsite?" account":" username")+" first. You can still read the task instructions; proof submission becomes available after approval.";}
   }
-  if(submitButton){submitButton.disabled=done;submitButton.textContent=done?"Already submitted":"Submit proof";}
+  if(submitButton){
+   submitButton.disabled=done||(!accounts.approved.length&&accounts.pending.length>0);
+   submitButton.textContent=done?"Already submitted":accounts.approved.length?"Submit proof":accounts.pending.length?"Verification Pending":"Verify "+(platform==="website"?"Website":(platform==="apple_app_store"?"App Store":(platform==="google_play"?"Google Play":(platform==="youtube_music"?"YouTube Music":platformLabel))))+(accounts.pending.length?"":" username →");
+   submitButton.classList.toggle("nt-verify-redirect",!done&&!accounts.approved.length&&!accounts.pending.length);
+   submitButton.classList.toggle("nt-verification-pending",!done&&!accounts.approved.length&&accounts.pending.length>0);
+  }
   hideNotice();
   void recordTaskStarted(task);
  }catch(error){
@@ -3458,7 +3464,14 @@ async function submitProof(){
     if (!currentSubmissionIds.has(id)){ button.disabled = false; button.textContent = "Submit proof"; }
   }
 }
-$("submitProofBtn").addEventListener("click", submitProof);
+$("submitProofBtn").addEventListener("click", event => {
+  if(taskVerificationRedirect){
+    event.preventDefault();
+    location.href=taskVerificationRedirect;
+    return;
+  }
+  submitProof();
+});
 
 /* Hard stop for any unexpected page-side stall: never leave the task list spinning forever. */
 let ntTaskLoadFinished = false;
