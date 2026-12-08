@@ -2884,13 +2884,9 @@ async function applyTaskUsernameGate(task){
      banner.classList.remove("show");
      if(hint){hint.style.display="block";hint.textContent="Your verification has been submitted and is awaiting review. You do not need to submit it again. You can submit task proof after approval.";}
     }else{
-     banner.classList.add("show");
-     banner.href="social-accounts.html?platform="+encodeURIComponent(platform)+"&task_id="+encodeURIComponent(String(task?.id||""));
-     const strong=banner.querySelector("strong"),small=banner.querySelector("small"),action=banner.querySelector(".nt-username-open");
-     if(strong)strong.textContent=isWebsite?"VERIFY YOUR WEBSITE":"VERIFY YOUR "+platform.replace(/_/g," ").toUpperCase()+" USERNAME";
-     if(small)small.textContent="Submit your username and one clear profile screenshot here before submitting task proof.";
-     if(action)action.textContent="Verify →";
-     if(hint){hint.style.display="block";hint.textContent="Your task can be started normally. Submit account verification before sending your task proof.";}
+     // Do not interrupt task instructions. Reveal verification only when Submit Proof is tapped.
+     banner.classList.remove("show");
+     if(hint){hint.style.display="block";hint.textContent="You can complete the task normally. If this account needs verification, the form will prompt you when you submit proof.";}
     }
    }
   }
@@ -2900,7 +2896,8 @@ async function applyTaskUsernameGate(task){
  }catch(error){
   if(selectedTask!==task)return;
   if(submitButton){submitButton.disabled=false;submitButton.textContent="Submit proof";}
-  if(banner){banner.classList.add("show");banner.href="social-accounts.html?platform="+encodeURIComponent(platform);const strong=banner.querySelector("strong"),small=banner.querySelector("small");if(strong)strong.textContent="CHECK YOUR SOCIAL VERIFICATION";if(small)small.textContent="We could not load your saved account status. Open verification to check it, then retry.";}
+  if(banner)banner.classList.remove("show");
+  if(hint){hint.style.display="block";hint.textContent="Task access is available. We will check your saved username when you submit proof.";}
   if(hint){hint.style.display="block";hint.textContent="Task access is not blocked. We will check the approved username again when you submit proof.";}
   console.warn("Task account lookup failed:",error?.message||error);
  }
