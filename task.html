@@ -2863,7 +2863,6 @@ async function applyTaskUsernameGate(task){
 function openTask(task, verifiedSocialAccount=null){
   selectedTask = task;
   hideNotice();
-  void recordTaskStarted(task);
   const cat = getTaskCategory(task);
   const safeUrl = getSafeHttpUrl(task.task_link || task.post_link || task.url || "");
   const taskTarget = taskTargetKey(task);
@@ -3030,13 +3029,45 @@ function openTask(task, verifiedSocialAccount=null){
 }
 
 let pendingTask = null;
-function askStart(task){
+async function askStart(task){
   if (currentSubmissionIds.has(taskId(task))){ openTask(task); return; }
   const isBusinessTask=String(task?.task_kind||"").startsWith("business_")||String(task?.task_type||"").startsWith("business_");
-  const isSocialTask=!isBusinessTask&&(["social","social_task","social_media"].includes(String(task?.task_type||"").toLowerCase())||!!getRequiredSocialAccountPlatform(task));
-  if(isSocialTask&&!getRequiredSocialAccountPlatform(task)){
-    showNotice("TASK SETUP ISSUE — This social task does not identify its platform (for example, TikTok, Instagram, YouTube or Telegram). This is not a username-verification failure. The poster or admin must correct the task before anyone can start it.","error");
+  const requiredPlatform=getRequiredSocialAccountPlatform(task);
+  const isSocialTask=!isBusinessTask&&(["social","social_task","social_media"].includes(String(task?.task_type||"").toLowerCase())||!!requiredPlatform);
+  if(isSocialTask&&!requiredPlatform){
+    showNotice("TASK SETUP ISSUE — This social task does not identify its platform. The poster or admin must correct the task before anyone can start it.","error");
     return;
+  }
+  if(isSocialTask){
+    try{
+      const isWebsite=requiredPlatform==="website";
+      let accountQuery=db.from("social_accounts").select("id")
+        .eq("user_id",currentUser.id).eq("platform",requiredPlatform)
+        .eq("verification_status","verified").eq("reverify_required",false);
+      if(isWebsite)accountQuery=accountQuery.not("ownership_verified_at","is",null);
+      const {data:approvedAccounts,error:accountError}=await accountQuery.limit(1);
+      if(accountError)throw accountError;
+      if(!approvedAccounts?.length){
+        const {data:pendingAccounts,error:pendingError}=await db.from("social_accounts").select("id")
+          .eq("user_id",currentUser.id).eq("platform",requiredPlatform)
+          .eq("verification_status","pending").eq("reverify_required",false).limit(1);
+        if(pendingError)throw pendingError;
+        showNotice(pendingAccounts?.length
+          ?"Your username is awaiting approval. You cannot start this task until it is approved."
+          :"Verify your "+requiredPlatform+" username and upload its profile screenshot before starting this task.","error");
+        const n=$("notice");
+        const link=document.createElement("a");
+        link.href="social-accounts.html?platform="+encodeURIComponent(requiredPlatform)+"&task_id="+encodeURIComponent(String(task?.id||""));
+        link.textContent=pendingAccounts?.length?"View verification status →":"Verify username now →";
+        link.style.cssText="display:inline-flex;margin:7px 0 0;color:#991b1b;font-weight:900;text-decoration:underline";
+        n.appendChild(document.createElement("br"));n.appendChild(link);
+        return;
+      }
+    }catch(error){
+      console.error("Task-start username gate failed:",error);
+      showNotice("We could not confirm your approved username. The task is locked for safety. Please retry.","error");
+      return;
+    }
   }
   pendingTask = task;
   const cat = getTaskCategory(task);
