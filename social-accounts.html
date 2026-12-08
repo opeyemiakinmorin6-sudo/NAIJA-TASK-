@@ -101,6 +101,7 @@ async function session(){const {data,error}=await sb.auth.getSession();if(error|
 async function call(action,payload={}){const s=await session();if(!s)return null;const {data,error}=await sb.functions.invoke("social-account-verification",{body:{action,...payload}});if(error){let message=data?.error||"";let responseBody=data||{};const context=error.context;if(context){try{responseBody=await context.clone().json();message=message||responseBody?.error||responseBody?.message||"";}catch{try{message=message||(await context.clone().text()).slice(0,300);}catch{}}}const err=new Error(message||error.message||"The verification service could not complete this request. Please try again.");err.code=responseBody?.code||"";throw err;}if(data?.error)throw new Error(data.error);return data;}
 function platformChanged(){
  const platform=$("platform").value;
+ updatePlatformBrand(platform);
  activeChallenge=null;$("challengeCard").classList.add("hidden");
  $("challengeResult").className="challenge-result";$("challengeResult").textContent="";
  const isWebsite=platform==="website",needsGmail=false,needsLink=new Set(["audiomack","boomplay","facebook","linkedin","quora","spotify"]).has(platform);
@@ -120,6 +121,25 @@ function platformChanged(){
  $("addBtn").textContent="Submit for verification";
  $("verificationInfoTitle").textContent=isWebsite?"Website and Gmail verification":needsLink?"Profile link and picture verification":"Username and picture verification";
  $("verificationInfoText").textContent=isWebsite?"Your website link and Gmail details are checked for ownership.":needsLink?"Your profile link and picture are checked together. Unchanged approved profiles stay verified.":"Your username and picture are checked together. Unchanged approved usernames stay verified.";
+}
+
+
+function updatePlatformBrand(platform){
+ const data={
+  facebook:["Facebook","facebook","0866FF"],instagram:["Instagram","instagram","E4405F"],tiktok:["TikTok","tiktok","111111"],x:["X","x","111111"],threads:["Threads","threads","111111"],linkedin:["LinkedIn","linkedin","0A66C2"],snapchat:["Snapchat","snapchat","F5C518"],quora:["Quora","quora","B92B27"],pinterest:["Pinterest","pinterest","BD081C"],twitch:["Twitch","twitch","9146FF"],whatsapp:["WhatsApp","whatsapp","25D366"],telegram:["Telegram","telegram","229ED9"],youtube:["YouTube","youtube","FF0033"],spotify:["Spotify","spotify","1ED760"],audiomack:["Audiomack","audiomack","FFA200"],boomplay:["Boomplay","boomplay","F15A24"],apple_music:["Apple Music","applemusic","FA243C"],youtube_music:["YouTube Music","youtubemusic","FF0033"],google_play:["Google Play","googleplay","34A853"],apple_app_store:["Apple App Store","appstore","111111"],website:["Website","globe","0B8F3C"]
+ };
+ const box=$("requestedPlatformBrand");
+ if(!box)return;
+ if(!platform){box.classList.add("hidden");return;}
+ const item=data[platform];if(!item){box.classList.add("hidden");return;}
+ box.classList.remove("hidden");
+ $("requestedPlatformName").textContent=item[0];
+ const logo=$("requestedPlatformLogo"),fallback=$("requestedPlatformFallback");
+ fallback.textContent=item[0].slice(0,1);
+ if(item[1]==="globe"){logo.hidden=true;fallback.hidden=false;}
+ else{logo.hidden=false;fallback.hidden=true;logo.onerror=()=>{logo.hidden=true;fallback.hidden=false;};logo.src="https://cdn.simpleicons.org/"+item[1]+"/"+item[2];}
+ const isLink=["audiomack","boomplay","facebook","linkedin","quora","spotify"].includes(platform);
+ box.querySelector("small").textContent=platform==="website"?"WEBSITE & GMAIL CHECK":isLink?"PROFILE LINK VERIFICATION":"USERNAME VERIFICATION";
 }
 
 async function loadAccounts(){
@@ -205,8 +225,10 @@ async function verifyEmailOtp(){if(!activeChallenge)return;const code=$("emailOt
 async function requestReview(){if(!activeChallenge)return;try{$("reviewBtn").disabled=true;const r=await call("request_review",{account_id:activeChallenge.account.id,challenge_id:activeChallenge.challenge_id||null});notice(r.message,"success");await loadAccounts();}catch(e){notice(e.message,"error");}finally{$("reviewBtn").disabled=false;}}
  $("platform").addEventListener("change",platformChanged);$("addBtn").addEventListener("click",addAccount);$("verifyEmailBtn").addEventListener("click",verifyEmailOtp);$("reviewBtn").addEventListener("click",requestReview);
 const requestedParams=new URLSearchParams(location.search);const requestedPlatform=requestedParams.get("platform")||"";
+const taskContext=!!requestedParams.get("task_id");
 if(requestedPlatform && Array.from($("platform").options).some(option=>option.value===requestedPlatform)){
  $("addAccountCard").classList.remove("hidden");
+ if(taskContext){const platformLabel=document.querySelector('label[for="platform"]');if(platformLabel)platformLabel.classList.add("hidden");$("platform").classList.add("hidden");}
  $("platform").value=requestedPlatform;
  platformChanged();
  const platformName=$("platform").selectedOptions[0]?.textContent?.trim()||"social";
