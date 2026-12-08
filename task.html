@@ -2851,12 +2851,15 @@ function resetProofForm(){
 }
 
 async function applyTaskUsernameGate(task){
+ taskVerificationRedirect=null;
  const platform=getRequiredSocialAccountPlatform(task);
  const submitButton=$("submitProofBtn"),select=$("verifiedUsernameSelect");
  const banner=$("usernameVerificationBanner");
  const hint=$("usernameMemoryHint");
  const label=document.querySelector('label[for="proofText"]');
  if(!platform){
+  taskVerificationRedirect=null;
+  if(submitButton)submitButton.classList.remove("nt-verify-redirect","nt-verification-pending");
   if(banner)banner.classList.remove("show");
   if(submitButton){const target=taskTargetKey(task),done=currentSubmissionIds.has(taskId(task))||!!(target&&currentSubmissionTargets.has(target));submitButton.disabled=done;submitButton.textContent=done?"Already submitted":"Submit proof";}
   void recordTaskStarted(task);return;
