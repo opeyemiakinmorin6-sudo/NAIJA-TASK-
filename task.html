@@ -2847,18 +2847,63 @@ function resetProofForm(){
 }
 
 async function applyTaskUsernameGate(task){
- const platform=getRequiredSocialAccountPlatform(task);if(!platform){void recordTaskStarted(task);return;}
- const isWebsite=platform==="website",submitButton=$("submitProofBtn"),select=$("verifiedUsernameSelect"),targetLink=document.querySelector("#selectedTaskDetails .linkrow a.btn.p");
- if(!currentUser?.id){if(submitButton){submitButton.disabled=true;submitButton.textContent="Sign in required";}showNotice("Please sign in again to load your saved account.","error");return;}
- if(submitButton){submitButton.disabled=true;submitButton.textContent="Preparing task…";}hideNotice();
+ const platform=getRequiredSocialAccountPlatform(task);
+ const submitButton=$("submitProofBtn"),select=$("verifiedUsernameSelect");
+ const banner=$("usernameVerificationBanner");
+ const hint=$("usernameMemoryHint");
+ const label=document.querySelector('label[for="proofText"]');
+ if(!platform){
+  if(banner)banner.classList.remove("show");
+  if(submitButton){const target=taskTargetKey(task),done=currentSubmissionIds.has(taskId(task))||!!(target&&currentSubmissionTargets.has(target));submitButton.disabled=done;submitButton.textContent=done?"Already submitted":"Submit proof";}
+  void recordTaskStarted(task);return;
+ }
+ const isWebsite=platform==="website";
+ if(!currentUser?.id){
+  if(submitButton){submitButton.disabled=false;submitButton.textContent="Submit proof";}
+  if(banner){banner.classList.add("show");banner.querySelector("strong").textContent="SIGN IN TO VERIFY YOUR ACCOUNT";banner.querySelector("small").textContent="Sign in to submit your username verification and task proof.";}
+  void recordTaskStarted(task);return;
+ }
  try{
-  const accounts=await renderSavedUsernameSuggestions(task);if(selectedTask!==task)return;
-  if(!accounts.approved.length){showNotice(accounts.pending.length?"Your username has been submitted and is awaiting approval. You can use it here as soon as it is approved.":(isWebsite?"Website verification is required before this task can be submitted.":"No username has been registered for this platform yet. Add your first username in Social Verification."),"error");const n=$("sheetNotice"),link=document.createElement("a");link.href="social-accounts.html?platform="+encodeURIComponent(platform)+"&task_id="+encodeURIComponent(String(task?.id||""));link.textContent=isWebsite?"Open Website Verification →":"Open Social Verification →";link.style.cssText="display:inline-flex;margin:9px 0 0;color:#991b1b;font-weight:900;text-decoration:underline";n.appendChild(document.createElement("br"));n.appendChild(link);if(select){select.style.display="block";select.value="";select.disabled=false;select.classList.add("nt-username-locked");select.onclick=()=>{window.location.href="social-accounts.html?platform="+encodeURIComponent(platform)+"&task_id="+encodeURIComponent(String(task?.id||""));};select.onchange=null;}if(submitButton){submitButton.disabled=true;submitButton.textContent=accounts.pending.length?"Awaiting approval":"Verify account first";}return;}
-  if(targetLink){targetLink.href=targetLink.dataset.originalHref||targetLink.getAttribute("href")||"";targetLink.removeAttribute("aria-disabled");targetLink.style.pointerEvents="";targetLink.style.opacity="";}
-  select.style.display="block";select.disabled=false;select.classList.remove("nt-username-locked");select.onclick=null;const preferred=accounts.approved.find(x=>x.value.toLowerCase().replace(/^@+/,"")===String(verifiedSocialUsername||"").toLowerCase().replace(/^@+/,""))||accounts.approved[0];select.value=preferred.value;$("proofText").value=preferred.value;verifiedSocialUsername=preferred.value;select.onchange=()=>{if(!select.value)return;$("proofText").value=select.value;verifiedSocialUsername=select.value;};
-  const label=document.querySelector('label[for="proofText"]');if(label)label.textContent=isWebsite?"Your verified website":"Your Social Media Username";const hint=$("usernameMemoryHint");if(hint)hint.textContent=accounts.approved.length>1?"Choose the verified account you used for this task. Add additional usernames in Social Verification.":"Your verified username is selected automatically. You can add another username in Social Verification.";
-  const target=taskTargetKey(task),done=currentSubmissionIds.has(taskId(task))||!!(target&&currentSubmissionTargets.has(target));if(submitButton){submitButton.disabled=done;submitButton.textContent=done?"Already submitted":"Submit proof";}hideNotice();void recordTaskStarted(task);
- }catch(error){if(selectedTask!==task)return;showNotice("We couldn't load your saved usernames. Please retry.","error");const n=$("sheetNotice"),retry=document.createElement("button");retry.type="button";retry.textContent="Retry account load";retry.style.cssText="display:inline-flex;margin:9px 0 0;padding:9px 12px;border:0;border-radius:8px;background:#087f36;color:#fff;font-weight:800";retry.addEventListener("click",()=>{retry.disabled=true;void applyTaskUsernameGate(task);});n.appendChild(document.createElement("br"));n.appendChild(retry);if(submitButton){submitButton.disabled=true;submitButton.textContent="Retry account load";}console.warn("Task account lookup failed:",error?.message||error);}
+  const accounts=await renderSavedUsernameSuggestions(task);
+  if(selectedTask!==task)return;
+  const target=taskTargetKey(task),done=currentSubmissionIds.has(taskId(task))||!!(target&&currentSubmissionTargets.has(target));
+  if(select){select.style.display="block";select.disabled=false;select.classList.remove("nt-username-locked");select.onclick=null;}
+  if(accounts.approved.length){
+   if(banner)banner.classList.remove("show");
+   const preferred=accounts.approved.find(x=>x.value.toLowerCase().replace(/^@+/,"")===String(verifiedSocialUsername||"").toLowerCase().replace(/^@+/,""))||accounts.approved[0];
+   if(select){select.value=preferred.value;select.onchange=()=>{if(!select.value)return;$("proofText").value=select.value;verifiedSocialUsername=select.value;};}
+   $("proofText").value=preferred.value;verifiedSocialUsername=preferred.value;
+   $("proofText").style.display="none";
+   if(label)label.textContent=isWebsite?"Your verified website":"Your verified social username";
+   if(hint){hint.style.display="block";hint.textContent=accounts.approved.length>1?"Choose the approved account you used for this task.":"Your approved username is selected automatically.";}
+  }else{
+   if(select){select.innerHTML='<option value="">Verification required before proof submission</option>';select.value="";select.disabled=true;select.classList.add("nt-username-locked");}
+   $("proofText").value="";
+   if(banner){
+    if(accounts.pending.length){
+     banner.classList.remove("show");
+     if(hint){hint.style.display="block";hint.textContent="Your verification has been submitted and is awaiting review. You do not need to submit it again. You can submit task proof after approval.";}
+    }else{
+     banner.classList.add("show");
+     banner.href="social-accounts.html?platform="+encodeURIComponent(platform)+"&task_id="+encodeURIComponent(String(task?.id||""));
+     const strong=banner.querySelector("strong"),small=banner.querySelector("small"),action=banner.querySelector(".nt-username-open");
+     if(strong)strong.textContent=isWebsite?"VERIFY YOUR WEBSITE":"VERIFY YOUR "+platform.replace(/_/g," ").toUpperCase()+" USERNAME";
+     if(small)small.textContent="Submit your username and one clear profile screenshot here before submitting task proof.";
+     if(action)action.textContent="Verify →";
+     if(hint){hint.style.display="block";hint.textContent="Your task can be started normally. Submit account verification before sending your task proof.";}
+    }
+   }
+  }
+  if(submitButton){submitButton.disabled=done;submitButton.textContent=done?"Already submitted":"Submit proof";}
+  hideNotice();
+  void recordTaskStarted(task);
+ }catch(error){
+  if(selectedTask!==task)return;
+  if(submitButton){submitButton.disabled=false;submitButton.textContent="Submit proof";}
+  if(banner){banner.classList.add("show");banner.href="social-accounts.html?platform="+encodeURIComponent(platform);const strong=banner.querySelector("strong"),small=banner.querySelector("small");if(strong)strong.textContent="CHECK YOUR SOCIAL VERIFICATION";if(small)small.textContent="We could not load your saved account status. Open verification to check it, then retry.";}
+  if(hint){hint.style.display="block";hint.textContent="Task access is not blocked. We will check the approved username again when you submit proof.";}
+  console.warn("Task account lookup failed:",error?.message||error);
+ }
 }
 function openTask(task, verifiedSocialAccount=null){
   selectedTask = task;
@@ -2963,9 +3008,7 @@ function openTask(task, verifiedSocialAccount=null){
   $("proofText").style.display="";
   const usernameSelectControl=$("verifiedUsernameSelect");
   if(usernameSelectControl){usernameSelectControl.style.display="none";usernameSelectControl.disabled=true;usernameSelectControl.innerHTML='<option value="">Select Username</option>';}
-  // Username registration happens once in My Social & Website Accounts.
-  // Never show the legacy save banner on every task; the gate below only links
-  // to registration when no approved account exists for this platform.
+  // Keep the inline verification prompt inside this form; show it only at proof stage.
   if(usernameVerificationBanner) usernameVerificationBanner.classList.remove("show");
   if (isPrivateFeedback) {
     $("proofText").classList.remove("username-entry");
@@ -3032,43 +3075,7 @@ let pendingTask = null;
 async function askStart(task){
   if (currentSubmissionIds.has(taskId(task))){ openTask(task); return; }
   const isBusinessTask=String(task?.task_kind||"").startsWith("business_")||String(task?.task_type||"").startsWith("business_");
-  const requiredPlatform=getRequiredSocialAccountPlatform(task);
-  const isSocialTask=!isBusinessTask&&(["social","social_task","social_media"].includes(String(task?.task_type||"").toLowerCase())||!!requiredPlatform);
-  if(isSocialTask&&!requiredPlatform){
-    showNotice("TASK SETUP ISSUE — This social task does not identify its platform. The poster or admin must correct the task before anyone can start it.","error");
-    return;
-  }
-  if(isSocialTask){
-    try{
-      const isWebsite=requiredPlatform==="website";
-      let accountQuery=db.from("social_accounts").select("id")
-        .eq("user_id",currentUser.id).eq("platform",requiredPlatform)
-        .eq("verification_status","verified").eq("reverify_required",false);
-      if(isWebsite)accountQuery=accountQuery.not("ownership_verified_at","is",null);
-      const {data:approvedAccounts,error:accountError}=await accountQuery.limit(1);
-      if(accountError)throw accountError;
-      if(!approvedAccounts?.length){
-        const {data:pendingAccounts,error:pendingError}=await db.from("social_accounts").select("id")
-          .eq("user_id",currentUser.id).eq("platform",requiredPlatform)
-          .eq("verification_status","pending").eq("reverify_required",false).limit(1);
-        if(pendingError)throw pendingError;
-        showNotice(pendingAccounts?.length
-          ?"Your username is awaiting approval. You cannot start this task until it is approved."
-          :"Verify your "+requiredPlatform+" username and upload its profile screenshot before starting this task.","error");
-        const n=$("notice");
-        const link=document.createElement("a");
-        link.href="social-accounts.html?platform="+encodeURIComponent(requiredPlatform)+"&task_id="+encodeURIComponent(String(task?.id||""));
-        link.textContent=pendingAccounts?.length?"View verification status →":"Verify username now →";
-        link.style.cssText="display:inline-flex;margin:7px 0 0;color:#991b1b;font-weight:900;text-decoration:underline";
-        n.appendChild(document.createElement("br"));n.appendChild(link);
-        return;
-      }
-    }catch(error){
-      console.error("Task-start username gate failed:",error);
-      showNotice("We could not confirm your approved username. The task is locked for safety. Please retry.","error");
-      return;
-    }
-  }
+
   pendingTask = task;
   const cat = getTaskCategory(task);
   $("confirmText").innerHTML = cat === "other"
@@ -3308,16 +3315,26 @@ async function submitProof(){
       return (isWebsiteTask?Boolean(account.profile_url):Boolean(accountValue)) && accountValue===selectedUsername;
     });
     if (!eligibleAccount) {
-      showNotice(isWebsiteTask
-        ? "Select your approved website account before submitting this task."
-        : "Select an approved username from the dropdown. Pending usernames cannot be used until approved.", "error");
-      const notice = $("sheetNotice");
-      const link = document.createElement("a");
-      link.href = "social-accounts.html";
-      link.textContent = isWebsiteTask ? "Open Website Verification →" : "Open Saved Social Accounts →";
-      link.style.cssText = "display:inline-flex;margin:8px 0 0;color:#991b1b;font-weight:900;text-decoration:underline";
-      notice.appendChild(document.createElement("br"));
-      notice.appendChild(link);
+      const pendingLookup = await db.from("social_accounts").select("id")
+        .eq("user_id",currentUser.id).eq("platform",requiredPlatform)
+        .eq("verification_status","pending").eq("reverify_required",false).limit(1);
+      const banner=$("usernameVerificationBanner");
+      if (banner && !pendingLookup.data?.length) {
+        banner.classList.add("show");
+        banner.href="social-accounts.html?platform="+encodeURIComponent(requiredPlatform)+"&task_id="+encodeURIComponent(String(selectedTask?.id||""));
+        const strong=banner.querySelector("strong"),small=banner.querySelector("small"),action=banner.querySelector(".nt-username-open");
+        if(strong)strong.textContent=isWebsiteTask?"VERIFY YOUR WEBSITE":"VERIFY YOUR "+requiredPlatform.replace(/_/g," ").toUpperCase()+" USERNAME";
+        if(small)small.textContent="Submit your username and one clear profile screenshot before sending this task proof.";
+        if(action)action.textContent="Verify →";
+        banner.scrollIntoView({behavior:"smooth",block:"center"});
+      } else if (banner) {
+        banner.classList.remove("show");
+        const hint=$("usernameMemoryHint");
+        if(hint){hint.style.display="block";hint.textContent="Your username verification is awaiting review. You do not need to submit it again; task proof can be submitted after approval.";}
+      }
+      showNotice(pendingLookup.data?.length
+        ? "Your username verification is already submitted and is awaiting approval. You do not need to submit it again."
+        : "Submit your username verification in this form before submitting task proof.", "error");
       return;
     }
     verifiedSubmissionUsername = isWebsiteTask
