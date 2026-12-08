@@ -19,9 +19,29 @@ async function load(){
   const proofBlock='<p class="muted">'+(isWebsite?'Website account':'Account')+': '+esc(a.profile_url||"Not supplied")+proofMeta+'</p>'+(isBioAuto?'<div class="warning"><strong>Username bio-verification code:</strong><br><code>'+esc(a.challenge_token)+'</code><p>Open the claimed public profile and confirm this exact code is visible in the profile bio before approving.</p></div>':'')+(proofUrl?'<p><strong>Submitted screenshot / profile picture proof</strong></p><a href="'+esc(proofUrl)+'" target="_blank" rel="noopener"><img class="proof" src="'+esc(proofUrl)+'" alt="Submitted account verification proof"></a><p class="muted">Open the image to inspect it at full size. Confirm the screenshot matches the entered Gmail or claimed account before approval.</p>':(isBioAuto?'':'<p class="warning">No valid screenshot or profile picture proof is attached. Do not approve this account. Ask the tasker to resubmit proof.</p>'));
   cards.push('<article class="item"><h3>'+esc(title)+' · '+esc(a.username||"")+'</h3><p class="muted">User: '+esc(a.full_name||a.user_id)+' · Status: '+esc(a.verification_status)+' · Method: '+esc(a.verification_method)+'</p>'+(a.profile_url?'<p><a href="'+esc(a.profile_url)+'" target="_blank" rel="noopener">Open claimed public profile / website</a></p>':'')+proofBlock+'<label>Review note<br><input data-note="'+esc(a.id)+'" placeholder="Evidence checked / reason"></label><div class="actions"><button class="btn yes" data-approve="'+esc(a.id)+'" '+(!canApprove?'disabled title="Required ownership proof is missing"':'')+'>Approve ownership</button><button class="btn no" data-reject="'+esc(a.id)+'">Reject</button></div></article>');
  }
+ const {data:claimRows,error:claimError}=await sb.rpc("admin_get_social_account_claims");
+ if(claimError){
+   cards.push('<section class="card"><h2>Username ownership claims</h2><p class="warning">Could not load ownership claims: '+esc(claimError.message)+'</p></section>');
+ } else {
+   const claims=claimRows||[];
+   cards.push('<section class="card"><h2>Username ownership claims</h2><p class="muted">'+claims.length+' pending ownership claim(s). Check the exact code on the public profile before approving.</p></section>');
+   for(const c of claims){
+     cards.push('<article class="item"><h3>'+esc(c.platform)+' · '+esc(c.username||c.normalized_identifier||'')+'</h3><p class="muted">Claimant: '+esc(c.claimant_name||c.claimant_email||c.claimant_user_id)+' · Submitted: '+esc(new Date(c.created_at).toLocaleString())+'</p>'+(c.profile_url?'<p><a href="'+esc(c.profile_url)+'" target="_blank" rel="noopener">Open claimed public profile</a></p>':'')+'<div class="warning"><strong>Ownership verification code:</strong><br><code>'+esc(c.challenge_token||'Code unavailable')+'</code><p>Open the public profile and confirm this exact code is visible before approving.</p></div><label>Review note<br><input data-claim-note="'+esc(c.id)+'" placeholder="Evidence checked / reason"></label><div class="actions"><button class="btn yes" data-claim-approve="'+esc(c.id)+'" '+(!c.challenge_token?'disabled':'')+'>Approve username claim</button><button class="btn no" data-claim-reject="'+esc(c.id)+'">Reject claim</button></div></article>');
+   }
+ }
  $("list").innerHTML=cards.join("");
  $("list").querySelectorAll("[data-approve]").forEach(b=>b.addEventListener("click",()=>review(b.dataset.approve,true)));
  $("list").querySelectorAll("[data-reject]").forEach(b=>b.addEventListener("click",()=>review(b.dataset.reject,false)));
+ $("list").querySelectorAll("[data-claim-approve]").forEach(b=>b.addEventListener("click",()=>reviewClaim(b.dataset.claimApprove,true)));
+ $("list").querySelectorAll("[data-claim-reject]").forEach(b=>b.addEventListener("click",()=>reviewClaim(b.dataset.claimReject,false)));
+}
+async function reviewClaim(id,approve){
+ const reason=$("list").querySelector('[data-claim-note="'+CSS.escape(id)+'"]')?.value||"";
+ if(!confirm(approve?"Confirm you opened the public profile and found the exact ownership code?":"Reject this username ownership claim?"))return;
+ const {data,error}=await sb.rpc("admin_review_social_account_claim",{p_claim_id:id,p_approve:approve,p_reason:reason});
+ if(error){alert("Claim review failed: "+error.message);return;}
+ alert("Username claim "+(data?.status|| (approve?"approved":"rejected"))+".");
+ await load();
 }
 async function review(id,approve){
  const reason=$("list").querySelector('[data-note="'+CSS.escape(id)+'"]')?.value||"";
