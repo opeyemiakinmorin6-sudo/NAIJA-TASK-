@@ -4755,7 +4755,7 @@ function initAdminTurnstile() {
       reject(new Error("Admin verification area was not found. Refresh the page."));
       return;
     }
-    target.replaceChildren();
+    while (target.firstChild) target.removeChild(target.firstChild);
     target.style.cssText += ";display:block;visibility:visible;width:100%;min-height:65px;overflow:visible";
 
     let finished = false;
@@ -4854,7 +4854,7 @@ function retryAdminTurnstile() {
   ntAdminTurnstileToken = "";
   document.getElementById("nt-admin-cloudflare-api")?.remove();
   const target = $("nt-admin-turnstile");
-  if (target) target.replaceChildren();
+  if (target) { while (target.firstChild) target.removeChild(target.firstChild); }
   setAdminCaptchaStatus("Retrying Cloudflare security check…");
   initAdminTurnstile().catch((error) => console.error("Admin Turnstile retry failed:", error));
 }
