@@ -225,7 +225,7 @@ async function verifyEmailOtp(){if(!activeChallenge)return;const code=$("emailOt
 async function requestReview(){if(!activeChallenge)return;try{$("reviewBtn").disabled=true;const r=await call("request_review",{account_id:activeChallenge.account.id,challenge_id:activeChallenge.challenge_id||null});notice(r.message,"success");await loadAccounts();}catch(e){notice(e.message,"error");}finally{$("reviewBtn").disabled=false;}}
  $("platform").addEventListener("change",platformChanged);$("addBtn").addEventListener("click",addAccount);$("verifyEmailBtn").addEventListener("click",verifyEmailOtp);$("reviewBtn").addEventListener("click",requestReview);
 const requestedParams=new URLSearchParams(location.search);const requestedPlatform=requestedParams.get("platform")||"";
-const taskContext=!!requestedParams.get("task_id");
+const taskContext=requestedParams.has("task_id");
 if(requestedPlatform && Array.from($("platform").options).some(option=>option.value===requestedPlatform)){
  $("addAccountCard").classList.remove("hidden");
  if(taskContext){const platformLabel=document.querySelector('label[for="platform"]');if(platformLabel)platformLabel.classList.add("hidden");$("platform").classList.add("hidden");}
