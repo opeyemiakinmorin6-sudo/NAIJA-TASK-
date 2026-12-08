@@ -892,7 +892,8 @@ td,th{padding:13px 11px}
       id="loginButton"
       class="primary"
       style="width:100%"
-      type="button">
+      type="button"
+      onclick="login()">
 
       Sign In
 
@@ -5477,13 +5478,14 @@ async function login() {
   } catch (error) {
     reportError("login", error);
 
-    toast(
-      errorMessage(
-        error,
-        "Unable to sign in."
-      ),
-      "danger"
-    );
+    const readableError = errorMessage(error, "Unable to sign in.");
+    const loginMessage = $("loginMessage");
+    if (loginMessage) {
+      loginMessage.textContent = readableError;
+      loginMessage.classList.remove("hidden");
+      loginMessage.style.display = "block";
+    }
+    toast(readableError, "danger");
 
   } finally {
     adminLoginInFlight = false;
