@@ -20,6 +20,25 @@ function profileLinkIsValid(platform:string,value:string,identifier:string){
  }catch{return false;}
 }
 function domainOf(v:string){try{const u=new URL(v);if(u.protocol!=="https:"||u.username||u.password)return null;const d=u.hostname.toLowerCase().replace(/^www\./,"");if(!/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(d))return null;return d;}catch{return null;}}
+function publicAvatarFromHtml(rawHtml:string,platform:string){
+ const meta=rawHtml.match(/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image|twitter:image:src)["'][^>]+content=["']([^"']+)["'][^>]*>/i)
+  ||rawHtml.match(/<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:image|twitter:image|twitter:image:src)["'][^>]*>/i);
+ if(!meta?.[1])return null;
+ try{
+  const u=new URL(meta[1].replace(/&amp;/g,"&"));
+  if(u.protocol!=="https:"||u.username||u.password)return null;
+  const host=u.hostname.toLowerCase();
+  const allowed:Record<string,string[]>={
+   instagram:["cdninstagram.com","fbcdn.net"],facebook:["fbcdn.net","facebook.com"],
+   tiktok:["tiktokcdn.com","tiktokcdn-us.com"],x:["twimg.com"],youtube:["ytimg.com","googleusercontent.com"],
+   threads:["cdninstagram.com","fbcdn.net"],linkedin:["licdn.com"],spotify:["scdn.co","spotifycdn.com"],
+   pinterest:["pinimg.com"],twitch:["ttvnw.net","jtvnw.net"],telegram:["telegram.org","t.me"]
+  };
+  const hosts=allowed[platform]||[];
+  if(!hosts.some(d=>host===d||host.endsWith("."+d)))return null;
+  return u.toString();
+ }catch{return null;}
+}
 async function readProfileProofUsername(admin:any,proofPath:string,mime:string,fileName:string,username:string){
  const apiKey=Deno.env.get("OCR_SPACE_API_KEY");
  if(!apiKey)throw new Error("OCR_SPACE_API_KEY is not configured.");
@@ -58,6 +77,7 @@ async function inspectPublicProfile(platform:string,username:string,profileUrl:s
   if(status===404||status===410)return {status:"unavailable",checked_at,http_status:status,reason:"The public profile returned a not-found response."};
   if(status===401||status===403||status===429||status>=500)return {status:"unknown",checked_at,http_status:status,reason:"The platform did not allow an automated public check."};
   const rawHtml=(await response.text()).slice(0,1200000);
+  const avatarUrl=publicAvatarFromHtml(rawHtml,platform);
   const html=rawHtml.toLowerCase();
   const wanted=String(username||"").replace(/^@+/,"").toLowerCase();
   if(platform==="tiktok"){
@@ -83,21 +103,21 @@ async function inspectPublicProfile(platform:string,username:string,profileUrl:s
       if(Array.isArray(node)){for(const value of node)if(value&&typeof value==="object")stack.push(value);continue;}
       const unique=String(node.uniqueId||node.unique_id||"").replace(/^@+/,"").toLowerCase();
       if(unique===wanted&&typeof node.privateAccount==="boolean"){
-       return {status:node.privateAccount?"private":"public",checked_at,http_status:status,reason:node.privateAccount?"TikTok's embedded profile data marks this exact username as private.":"TikTok's embedded profile data confirms this exact username and marks it public."};
+       return {status:node.privateAccount?"private":"public",checked_at,http_status:status,reason:node.privateAccount?"TikTok's embedded profile data marks this exact username as private.":"TikTok's embedded profile data confirms this exact username and marks it public.",...(avatarUrl?{avatar_url:avatarUrl}:{})};
       }
       for(const value of Object.values(node))if(value&&typeof value==="object")stack.push(value);
      }
     }catch{/* Ignore malformed or non-JSON embedded state. */}
    }
-   return {status:"unknown",checked_at,http_status:status,reason:"TikTok did not expose machine-readable privacy data for this profile. No status change was made."};
+   return {status:"unknown",checked_at,http_status:status,reason:"TikTok did not expose machine-readable privacy data for this profile. No status change was made.",...(avatarUrl?{avatar_url:avatarUrl}:{})};
   }
   const privateSignals=["this account is private","account is private","private account","this profile is private","this user is private"];
   if(privateSignals.some(x=>html.includes(x)))return {status:"private",checked_at,http_status:status,reason:"The platform page explicitly identifies this account as private."};
   const unavailableSignals=["couldn't find this account","could not find this account","account not found","user not found","this page isn't available","page isn't available","account has been disabled","account was suspended","user has been suspended","profile is unavailable"];
   if(unavailableSignals.some(x=>html.includes(x)))return {status:"unavailable",checked_at,http_status:status,reason:"The platform page explicitly indicates that this profile is unavailable."};
   const hasIdentity=!!wanted&&html.includes(wanted);
-  if(response.ok&&hasIdentity)return {status:"public",checked_at,http_status:status,reason:"The public profile page loaded and contained the submitted username."};
-  return {status:"unknown",checked_at,http_status:status,reason:"The page loaded but did not provide enough evidence to confirm public account status."};
+  if(response.ok&&hasIdentity)return {status:"public",checked_at,http_status:status,reason:"The public profile page loaded and contained the submitted username.",...(avatarUrl?{avatar_url:avatarUrl}:{})};
+  return {status:"unknown",checked_at,http_status:status,reason:"The page loaded but did not provide enough evidence to confirm public account status.",...(avatarUrl?{avatar_url:avatarUrl}:{})};
  }catch(e){
   return {status:"unknown",checked_at,reason:e instanceof Error&&e.name==="AbortError"?"The public profile check timed out.":"The platform could not be reached for an automated check."};
  }finally{clearTimeout(timeout);}
@@ -187,7 +207,7 @@ Deno.serve(async(req:Request)=>{
    }
    if(existing&&existing.user_id===uid){
     const now=new Date().toISOString();
-    const details={...(existing.verification_details||{}),task_proof_registration:false,social_ownership_proof:true,proof_type:proofType,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,submitted_gmail:isGmailProof?gmail:null,website_url:platform==="website"?websiteUrl:null,submitted_profile_url:websiteUrl||null,ownership_confirmed:!manualReview,review_method:"ocr_exact_match_auto",profile_picture_auto_approved:!manualReview,profile_picture_approved_at:manualReview?null:now,ocr_username_match:manualReview?null:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,public_profile_checked_at:initialProfileCheck.checked_at};
+    const details={...(existing.verification_details||{}),task_proof_registration:false,social_ownership_proof:true,proof_type:proofType,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,submitted_gmail:isGmailProof?gmail:null,website_url:platform==="website"?websiteUrl:null,submitted_profile_url:websiteUrl||null,ownership_confirmed:!manualReview,review_method:"ocr_exact_match_auto",profile_picture_auto_approved:!manualReview,profile_picture_approved_at:manualReview?null:now,ocr_username_match:manualReview?null:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,profile_avatar_url:initialProfileCheck.avatar_url||null,public_profile_checked_at:initialProfileCheck.checked_at};
     const {error}=await admin.from("social_accounts").update({username,profile_url:publicProfileUrl||null,website_domain:domain,verification_status:manualReview?"pending":"verified",verification_method:"manual",verified_at:manualReview?null:now,ownership_verified_at:manualReview?null:now,last_checked_at:now,reverify_required:false,verification_details:details,updated_at:now}).eq("id",existing.id).eq("user_id",uid);
     if(error)throw error;
     await admin.from("social_account_events").insert({user_id:uid,social_account_id:existing.id,platform,event_type:"proof_ocr_auto_approved",old_identifier:normalized,new_identifier:normalized,details:{proof_path:proofPath,ocr_username_match:true,approved_at:manualReview?null:now,proof_type:proofType}});
@@ -198,7 +218,7 @@ Deno.serve(async(req:Request)=>{
    // prevents another member from registering the same social identity.
    const now=new Date().toISOString();
    const profileUrl=publicProfileUrl;
-   const details={task_proof_registration:false,social_ownership_proof:true,proof_type:proofType,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,submitted_gmail:isGmailProof?gmail:null,website_url:platform==="website"?websiteUrl:null,submitted_profile_url:websiteUrl||null,ownership_confirmed:!manualReview,review_method:"ocr_exact_match_auto",profile_picture_auto_approved:!manualReview,profile_picture_approved_at:manualReview?null:now,ocr_username_match:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,public_profile_checked_at:initialProfileCheck.checked_at};
+   const details={task_proof_registration:false,social_ownership_proof:true,proof_type:proofType,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,submitted_gmail:isGmailProof?gmail:null,website_url:platform==="website"?websiteUrl:null,submitted_profile_url:websiteUrl||null,ownership_confirmed:!manualReview,review_method:"ocr_exact_match_auto",profile_picture_auto_approved:!manualReview,profile_picture_approved_at:manualReview?null:now,ocr_username_match:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,profile_avatar_url:initialProfileCheck.avatar_url||null,public_profile_checked_at:initialProfileCheck.checked_at};
    const {data:account,error:createError}=await admin.from("social_accounts").insert({user_id:uid,platform,platform_user_id:normalized,username,normalized_identifier:normalized,profile_url:profileUrl||null,website_domain:domain,account_type:accountTypes[platform]||"other",verification_method:"manual",verification_status:manualReview?"pending":"verified",verified_at:manualReview?null:now,ownership_verified_at:manualReview?null:now,last_checked_at:now,reverify_required:false,verification_details:details}).select("id,platform,username,profile_url,verification_status,verification_method,reverify_required,created_at,updated_at,normalized_identifier,verification_details").single();
    if(createError)throw createError;
    await admin.from("social_account_events").insert({user_id:uid,social_account_id:account.id,platform,event_type:"proof_ocr_auto_approved",new_identifier:normalized,details:{proof_path:proofPath,ocr_username_match:true,approved_at:now}});
