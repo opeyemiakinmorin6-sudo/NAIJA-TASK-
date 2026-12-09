@@ -127,7 +127,7 @@ begin
  if v_sub.status<>'pending' then raise exception 'Submission has already been reviewed'; end if;
  if p_decision='approved' then
   if v_sub.proof2_path is null or v_sub.proof3_path is null or v_sub.proof2_submitted_at< v_sub.proof1_submitted_at+interval '24 hours' then raise exception 'All three proofs are required and proof 2 must be at least 24 hours after proof 1'; end if;
-  select reward into v_reward from public.whatsapp_status_tasks where id=v_sub.task_id and status<>'deleted';
+  select reward into v_reward from public.whatsapp_status_tasks where id=v_sub.task_id;
   if v_reward is null then raise exception 'Task reward is unavailable'; end if;
   select coalesce(balance,0) into v_before from public.profiles where id=v_sub.user_id for update;
   update public.profiles set balance=coalesce(balance,0)+v_reward where id=v_sub.user_id;
