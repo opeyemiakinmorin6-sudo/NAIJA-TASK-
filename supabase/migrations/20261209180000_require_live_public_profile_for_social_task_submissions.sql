@@ -1,5 +1,5 @@
--- Require exact screenshot username proof AND a confirmed live public profile before social task submission.
--- Mirrors the verified production task guard so unknown profiles cannot pass.
+-- Social task submissions require screenshot OCR proof and an exact live public profile.
+-- Website/Gmail verification retains its separate ownership check.
 
 CREATE OR REPLACE FUNCTION public.nt_enforce_verified_task_account()
  RETURNS trigger
@@ -93,10 +93,7 @@ begin
             and nullif(sa.verification_details->>'proof_path','') is not null
             and coalesce(sa.verification_details->'public_profile_check'->>'status','') = 'public'
           )
-          or (
-            sa.ownership_verified_at is not null
-            and coalesce(sa.verification_details->'public_profile_check'->>'status','') = 'public'
-          )
+
         )
         and (
           lower(regexp_replace(btrim(coalesce(nullif(sa.normalized_identifier,''),sa.username,'')),'^@+','')) = v_submitted_normalized
@@ -118,4 +115,5 @@ begin
 
   return new;
 end
-$function$;
+$function$
+;
