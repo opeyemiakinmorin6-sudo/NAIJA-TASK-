@@ -2861,6 +2861,8 @@ async function applyTaskUsernameGate(task){
  const label=document.querySelector('label[for="proofText"]');
  if(!platform){
   taskVerificationRedirect=null;
+  if(label){label.setAttribute("for","proofText");label.textContent="Your Task Response";}
+  if(select){select.style.display="none";select.classList.remove("nt-username-approved","nt-username-locked");}
   if(submitButton)submitButton.classList.remove("nt-verify-redirect","nt-verification-pending","nt-proof-locked");
   if(banner)banner.classList.remove("show");
   if(submitButton){const target=taskTargetKey(task),done=currentSubmissionIds.has(taskId(task))||!!(target&&currentSubmissionTargets.has(target));submitButton.disabled=done;submitButton.textContent=done?"Already submitted":"Submit Task";}
@@ -2902,7 +2904,7 @@ async function applyTaskUsernameGate(task){
    $("proofText").value="";
    verifiedSocialUsername=null;
    $("proofText").style.display="none";
-   if(label){label.style.display="block";label.textContent=isWebsite?"Your Verified Website":"Your Social Media Username";}
+   if(label){label.setAttribute("for","verifiedUsernameSelect");label.style.display="block";label.textContent=isWebsite?"Your Verified Website":"Your Social Media Username";}
    if(hint){hint.style.display="block";hint.textContent="Select the saved verified username you used to complete this task.";}
   }else{
    if(select){select.innerHTML='<option value="">Verification required before proof submission</option>';select.value="";select.disabled=true;select.classList.add("nt-username-locked");select.style.display="none";}
@@ -2934,7 +2936,7 @@ async function applyTaskUsernameGate(task){
   void recordTaskStarted(task);
  }catch(error){
   if(selectedTask!==task)return;
-  if(submitButton){submitButton.disabled=false;submitButton.textContent="Submit proof";}
+  if(submitButton){submitButton.disabled=false;submitButton.textContent="Submit Task";}
   if(banner)banner.classList.remove("show");
   if(hint){hint.style.display="block";hint.textContent="Task access is available. We will check your saved username when you submit proof.";}
   if(hint){hint.style.display="block";hint.textContent="Task access is not blocked. We will check the approved username again when you submit proof.";}
