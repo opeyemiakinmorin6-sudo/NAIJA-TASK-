@@ -43,16 +43,16 @@
      The campaign renderer applies the festive theme when it is ready. */
   document.documentElement.classList.remove('nt-season-pending');
 </script>
-<style>
-  html,body{min-height:100%;background:#fff}
-  /* Task area stays clean white; Christmas colour is reserved for the header and navigation. */
-  html body.nt-tasker-dashboard,html body.nt-tasker-dashboard.nt-season-active{background:#fff!important;background-image:none!important}
-  html body.nt-tasker-dashboard .hero,html body.nt-tasker-dashboard.nt-season-active .hero{background:#075b35!important;border-bottom:4px solid #a51f36!important}
-  html body.nt-tasker-dashboard .stats,html body.nt-tasker-dashboard .task,html body.nt-tasker-dashboard .state{background:#fff!important;border-color:#dfc985!important;box-shadow:none!important}
-  html body.nt-tasker-dashboard .nav{background:#073b24!important;border-top:3px solid #d6b45b!important}
-  html body.nt-tasker-dashboard .nav a{color:#f8edcf!important}
-  html body.nt-tasker-dashboard .nav a.active{color:#ffe8a6!important}
-  html body.nt-tasker-dashboard.nt-season-active:before{display:none!important}
+<style id="nt-no-white-flash">
+  html,body{min-height:100%;background:#064d25}
+  html{background-color:#064d25!important;overscroll-behavior-y:none}
+  body.nt-tasker-dashboard{background-color:#064d25}
+  body.nt-tasker-dashboard .nt-task-card,body.nt-tasker-dashboard .state{background:#fff}
+  body.nt-tasker-dashboard .nt-task-loading{background:#064d25;color:#fff}
+  body.nt-tasker-dashboard .nt-task-loading .nt-spinner{border-color:#ffffff55;border-top-color:#b7ef43}
+  .nt-spinner{display:inline-block;width:17px;height:17px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:ntSpin .7s linear infinite;vertical-align:-3px}
+  @keyframes ntSpin{to{transform:rotate(360deg)}}
+  @media(prefers-reduced-motion:reduce){.nt-spinner{animation:none}}
 </style>
 
 <title>Tasks | NAIJA TASK</title>
@@ -2509,8 +2509,14 @@ function renderTasks(){
     </article>`;
   }).join("");
   list.querySelectorAll("[data-task-id]").forEach(b => b.addEventListener("click", () => {
+    if(b.disabled)return;
     const t = allTasks.find(i => taskId(i) === b.dataset.taskId);
-    if (t) askStart(t);
+    if (!t) return;
+    b.disabled=true;
+    b.innerHTML='<span class="nt-spinner" aria-hidden="true"></span> Opening...';
+    Promise.resolve(askStart(t)).finally(()=>setTimeout(()=>{
+      if(b.isConnected){b.disabled=false;b.textContent="Start Task";}
+    },350));
   }));
   renderTaskPagination(tasks.length, pageCount);
 }
@@ -2533,8 +2539,9 @@ function renderSkeleton(){
 }
 
 function renderLoadError(message){
-  $("taskCount").textContent = "Tasks could not be loaded";
-  $("taskList").innerHTML = `<div class="state"><div class="ico">⚠️</div><h3>Unable to load tasks</h3><p>${escapeHtml(message)}</p><br><button class="btn p" type="button" id="retryLoadBtn">Try again</button></div>`;
+  console.warn("Task list is still reconnecting:", message);
+  $("taskCount").textContent = "Connecting to tasks...";
+  $("taskList").innerHTML = '<div class="state nt-task-loading"><span class="nt-spinner" aria-hidden="true"></span><h3>Loading your tasks</h3><p>Your connection may be slow. Please keep this page open; we are retrying automatically.</p><button class="btn p" type="button" id="retryLoadBtn">Retry now</button></div>';
   $("retryLoadBtn").addEventListener("click", () => { if (!db) window.location.reload(); else loadTasks(); });
 }
 
@@ -2571,6 +2578,18 @@ async function attachSlotCounts(list){
 let ntTaskLoadRun = 0;
 async function loadTasks(){
   const runId = ++ntTaskLoadRun;
+  const retryQuery = async (makeRequest, label, attempts=3) => {
+    let lastError=null;
+    for(let attempt=1;attempt<=attempts;attempt++){
+      try{
+        const result=await withTaskTimeout(makeRequest(),label,25000);
+        if(!result?.error)return result;
+        lastError=result.error;
+      }catch(error){lastError=error;}
+      if(attempt<attempts) await new Promise(resolve=>setTimeout(resolve,900*attempt));
+    }
+    return {data:null,error:lastError||new Error(label+" is temporarily unavailable.")};
+  };
   hideNotice();
   $("taskCount").textContent = "Loading tasks...";
   renderSkeleton();
@@ -2591,13 +2610,13 @@ async function loadTasks(){
     if(!["tasker","user"].includes(accountRole)){await db.auth.signOut();window.location.replace("login.html");return;}
     let tasks = null, rpcError = null, usedRpc = false;
     let rpc;
-    try { rpc = await withTaskTimeout(db.rpc("get_available_tasks_for_tasker"),"Available task list",12000); }
+    try { rpc = await retryQuery(()=>db.rpc("get_available_tasks_for_tasker"),"Available task list",3); }
     catch(timeoutError){ rpc = {data:null,error:timeoutError}; }
     if (!rpc.error && Array.isArray(rpc.data)){ tasks = rpc.data; usedRpc = true; } else rpcError = rpc.error;
 
     if (!tasks){
       let q;
-      try { q = await withTaskTimeout(db.rpc("get_tasker_tasks"),"Backup task list",12000); }
+      try { q = await retryQuery(()=>db.rpc("get_tasker_tasks"),"Backup task list",3); }
       catch(timeoutError){ q = {data:null,error:timeoutError}; }
       if (q.error){
         console.error("Task loading error:", q.error, "RPC error:", rpcError);
@@ -3549,9 +3568,10 @@ $("submitProofBtn").addEventListener("click", event => {
 let ntTaskLoadFinished = false;
 const ntTaskLoadWatchdog = window.setTimeout(() => {
   if (!ntTaskLoadFinished && $("taskCount")?.textContent === "Loading tasks...") {
-    renderLoadError("The task page did not finish rendering. Tap Try again to reload the task list.");
+    $("taskCount").textContent = "Still connecting...";
+    $("taskList").innerHTML = '<div class="state nt-task-loading"><span class="nt-spinner" aria-hidden="true"></span><h3>Still loading your tasks</h3><p>This connection is taking longer than usual. We are keeping the page open so it can finish.</p></div>';
   }
-}, 25000);
+}, 90000);
 loadTasks().finally(() => {
   ntTaskLoadFinished = true;
   window.clearTimeout(ntTaskLoadWatchdog);
