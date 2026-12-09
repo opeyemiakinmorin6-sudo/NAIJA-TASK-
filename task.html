@@ -2259,7 +2259,7 @@ body.nt-season-active.nt-tasker-dashboard .nt-task-card .btn.start{background:#f
         </section>
         <section class="field nt-perform-field nt-proof-field">
           <a id="usernameVerificationBanner" class="nt-username-required-banner" href="social-accounts.html" aria-label="Open username registration"><span class="nt-lock-icon">👤</span><span><strong>SAVE YOUR USERNAME</strong><small>Save the username you will use for this platform. It must match the username submitted with your screenshot.</small></span><span class="nt-username-open">Save →</span></a>
-          <label class="lab" for="proofText">Your Social Username / Task Response</label>
+          <label class="lab" for="proofText">Your Social Media Username</label>
           <select id="verifiedUsernameSelect" class="form-control username-entry" aria-label="Select your verified social username" style="display:none">
             <option value="">Select Username</option>
           </select>
@@ -2270,7 +2270,7 @@ body.nt-season-active.nt-tasker-dashboard .nt-task-card .btn.start{background:#f
     </div>
 
     <footer class="nt-perform-footer">
-      <button id="submitProofBtn" type="button">Submit Proof</button>
+      <button id="submitProofBtn" type="button">Submit Task</button>
       <button id="cancelTaskAttemptBtn" type="button">Cancel Task</button>
       <p class="note">Reward will be added to your wallet after successful verification.</p>
     </footer>
@@ -2798,7 +2798,7 @@ async function renderSavedUsernameSuggestions(task){
  for(const row of data||[]){if(isWebsite&&!row.ownership_verified_at)continue;const raw=String(isWebsite?(row.profile_url||""):(row.normalized_identifier||row.username||"")).trim();const value=isWebsite?raw.replace(/\/+$/,""):raw.replace(/^@+/,"");const key=value.toLowerCase().replace(/^@+/,"");if(!value||seen.has(key))continue;seen.add(key);const item={value,label:isWebsite?value:String(row.username||row.normalized_identifier||"").replace(/^@+/,"@")};if(row.verification_status==="verified")approved.push(item);else pending.push(item);}
  select.innerHTML="";
  if(approved.length){
-  const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Select verified username";select.appendChild(placeholder);
+  const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Select Username";select.appendChild(placeholder);
   for(const item of approved){const o=document.createElement("option");o.value=item.value;o.textContent=item.label;select.appendChild(o);}
   for(const item of pending){const o=document.createElement("option");o.value="";o.disabled=true;o.textContent=item.label+" · Pending approval";select.appendChild(o);}
   select.disabled=false;select.classList.remove("nt-username-locked");
@@ -2863,7 +2863,7 @@ async function applyTaskUsernameGate(task){
   taskVerificationRedirect=null;
   if(submitButton)submitButton.classList.remove("nt-verify-redirect","nt-verification-pending","nt-proof-locked");
   if(banner)banner.classList.remove("show");
-  if(submitButton){const target=taskTargetKey(task),done=currentSubmissionIds.has(taskId(task))||!!(target&&currentSubmissionTargets.has(target));submitButton.disabled=done;submitButton.textContent=done?"Already submitted":"Submit proof";}
+  if(submitButton){const target=taskTargetKey(task),done=currentSubmissionIds.has(taskId(task))||!!(target&&currentSubmissionTargets.has(target));submitButton.disabled=done;submitButton.textContent=done?"Already submitted":"Submit Task";}
   void recordTaskStarted(task);return;
  }
  const isWebsite=platform==="website";
@@ -2875,7 +2875,7 @@ async function applyTaskUsernameGate(task){
  if(hint){hint.style.display="block";hint.textContent="Checking your approved username…";}
  if(!currentUser?.id){
   taskVerificationRedirect=null;
-  if(submitButton){submitButton.disabled=false;submitButton.textContent="Submit proof";submitButton.classList.remove("nt-verify-redirect","nt-verification-pending");}
+  if(submitButton){submitButton.disabled=false;submitButton.textContent="Submit Task";submitButton.classList.remove("nt-verify-redirect","nt-verification-pending");}
   // Keep task instructions accessible; authentication/verification prompts belong at submission.
   if(banner)banner.classList.remove("show");
   if(hint){hint.style.display="block";hint.textContent="You can complete the task normally. Sign in when you are ready to submit your proof.";}
@@ -2890,12 +2890,20 @@ async function applyTaskUsernameGate(task){
    taskVerificationRedirect=null;
    if(select){select.style.display="block";select.disabled=false;select.classList.remove("nt-username-locked");select.classList.add("nt-username-approved");}
    if(banner)banner.classList.remove("show");
-   const preferred=accounts.approved.find(x=>x.value.toLowerCase().replace(/^@+/,"")===String(verifiedSocialUsername||"").toLowerCase().replace(/^@+/,""))||accounts.approved[0];
-   if(select){select.value=preferred.value;select.onchange=()=>{if(!select.value)return;$("proofText").value=select.value;verifiedSocialUsername=select.value;};}
-   $("proofText").value=preferred.value;verifiedSocialUsername=preferred.value;
+   // Require an explicit choice; never preselect a saved account silently.
+   if(select){
+    select.value="";
+    select.onchange=()=>{
+     const chosen=String(select.value||"").trim();
+     $("proofText").value=chosen;
+     verifiedSocialUsername=chosen||null;
+    };
+   }
+   $("proofText").value="";
+   verifiedSocialUsername=null;
    $("proofText").style.display="none";
-   if(label){label.style.display="block";label.textContent=isWebsite?"Your verified website":"Your verified social username";}
-   if(hint){hint.style.display="block";hint.textContent=accounts.approved.length>1?"Choose the approved account you used for this task.":"Your approved username is selected automatically.";}
+   if(label){label.style.display="block";label.textContent=isWebsite?"Your Verified Website":"Your Social Media Username";}
+   if(hint){hint.style.display="block";hint.textContent="Select the saved verified username you used to complete this task.";}
   }else{
    if(select){select.innerHTML='<option value="">Verification required before proof submission</option>';select.value="";select.disabled=true;select.classList.add("nt-username-locked");select.style.display="none";}
    $("proofText").value="";
@@ -2917,7 +2925,7 @@ async function applyTaskUsernameGate(task){
   }
   if(submitButton){
    submitButton.disabled=done||(!accounts.approved.length&&accounts.pending.length>0);
-   submitButton.textContent=done?"Already submitted":accounts.approved.length?"Submit Proof":accounts.pending.length?"🔒 Awaiting Approval":"🔒 Verify Username First";
+   submitButton.textContent=done?"Already submitted":accounts.approved.length?"Submit Task":accounts.pending.length?"🔒 Awaiting Approval":"🔒 Verify Username First";
    submitButton.classList.toggle("nt-proof-locked",!done&&!accounts.approved.length);
    submitButton.classList.toggle("nt-verify-redirect",!done&&!accounts.approved.length&&!accounts.pending.length);
    submitButton.classList.toggle("nt-verification-pending",!done&&!accounts.approved.length&&accounts.pending.length>0);
@@ -3076,7 +3084,7 @@ function openTask(task, verifiedSocialAccount=null){
   resetProofForm();
   $("photoReq").textContent = "REQUIRED";
   $("submitProofBtn").disabled = submitted;
-  $("submitProofBtn").textContent = submitted ? "Already submitted" : "Submit proof";
+  $("submitProofBtn").textContent = submitted ? "Already submitted" : "Submit Task";
   $("overlay").classList.add("show");
   document.body.classList.add("lock");
   void applyTaskUsernameGate(task);
@@ -3350,15 +3358,20 @@ async function submitProof(){
     return;
   }
 
-  const proofText = $("proofText").value.trim();
+  const requiredPlatform = getRequiredSocialAccountPlatform(selectedTask);
+  const selectedSavedUsername = requiredPlatform ? String($("verifiedUsernameSelect")?.value || "").trim() : "";
+  const proofText = requiredPlatform ? selectedSavedUsername : $("proofText").value.trim();
   const proofFile = $("proofPhoto").files?.[0];
 
-  // Use the already-verified account saved in the user's profile as the
-  // identity proof. The task response/comment remains separate and untouched.
+  // Social tasks use the explicitly selected, already-verified saved account.
   let verifiedSubmissionUsername = null;
-  const requiredPlatform = getRequiredSocialAccountPlatform(selectedTask);
   if (requiredPlatform) {
     const isWebsiteTask = requiredPlatform === "website";
+    if (!selectedSavedUsername) {
+      showNotice("Select your saved verified username before submitting this task.", "error");
+      $("verifiedUsernameSelect")?.focus();
+      return;
+    }
     let accountQuery = db.from("social_accounts")
       .select("id,username,normalized_identifier,profile_url,verification_details")
       .eq("user_id", currentUser.id)
@@ -3368,7 +3381,7 @@ async function submitProof(){
     if (isWebsiteTask) accountQuery = accountQuery.not("ownership_verified_at", "is", null);
     const { data: registeredAccounts, error: accountError } = await accountQuery.limit(20);
     if (accountError) { showNotice("We could not check your saved username. Please try again.", "error"); return; }
-    const selectedUsername=String(proofText||"").trim().replace(/^@+/,"").toLowerCase();
+    const selectedUsername=String(selectedSavedUsername||"").trim().replace(/^@+/,"").toLowerCase();
     const eligibleAccount = (registeredAccounts || []).find(account => {
       const accountValue=String(isWebsiteTask?(account.profile_url||""):(account.normalized_identifier||account.username||"")).trim().replace(isWebsiteTask?/\/+$/:/^@+/g,isWebsiteTask?"":"").toLowerCase();
       return (isWebsiteTask?Boolean(account.profile_url):Boolean(accountValue)) && accountValue===selectedUsername;
@@ -3512,10 +3525,10 @@ async function submitProof(){
     console.error("Proof submission failed:", e);
     showNotice(e.message || "Could not submit proof. Try again.", "error");
     button.disabled = false;
-    button.textContent = "Submit proof";
+    button.textContent = "Submit Task";
   }finally{
     isSubmitting = false;
-    if (!currentSubmissionIds.has(id)){ button.disabled = false; button.textContent = "Submit proof"; }
+    if (!currentSubmissionIds.has(id)){ button.disabled = false; button.textContent = "Submit Task"; }
   }
 }
 $("submitProofBtn").addEventListener("click", event => {
