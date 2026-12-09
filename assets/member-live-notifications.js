@@ -161,8 +161,8 @@ function updatePushPrompt(message){
     return;
   }
   card.classList.remove("nt-push-enabled");
-  if(status)status.textContent=message||(Notification.permission==="denied"?"Notifications are blocked. Allow naijatask.com.ng in Chrome Site settings → Notifications, then return here.":Notification.permission==="granted"?"Chrome permission is on. Finish registering this phone for background alerts.":"One-time setup. Chrome will ask you to allow notifications.");
-  if(button)button.textContent=Notification.permission==="denied"?"How to allow notifications":Notification.permission==="granted"?"Finish phone setup":"Enable Phone Notifications";
+  if(status)status.textContent=message||(Notification.permission==="denied"?"Notifications are blocked. Allow naijatask.com.ng in Chrome Site settings → Notifications, then return here.":Notification.permission==="granted"?"Chrome permission is already allowed. NAIJA TASK is restoring this phone's background-alert registration; you do not need to approve permission again.":"One-time setup. Chrome will ask you to allow notifications.");
+  if(button)button.textContent=Notification.permission==="denied"?"How to allow notifications":Notification.permission==="granted"?"Retry phone setup":"Enable Phone Notifications";
 }
 function bindPushPromptDismiss(card){
   var close=card&&card.querySelector(".nt-push-dismiss");
