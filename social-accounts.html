@@ -204,13 +204,14 @@ async function loadAccounts(){
     const approved=state==="verified"&&!account.reverify_required&&(key==="website"||pictureProof||checkStatus==="public");
     const needsAttention=account.reverify_required||["rejected","revoked","failed"].includes(state)||(state==="verified"&&key!=="website"&&!pictureProof&&checkStatus!=="public");
     const reason=String(check.reason||account.verification_details?.reason||"");
-    let signal="unknown",signalLabel="⚠ Status unknown";
+    let signal="unknown",signalLabel=pictureProof?"ℹ Live profile status unavailable":"⚠ Status unknown";
     if(checkStatus==="public"){signal="active";signalLabel="✓ Active";}
     else if(checkStatus==="private"){signal="private";signalLabel="🔒 Private";}
     else if(checkStatus==="unavailable"&&/suspend|disabled|ban/i.test(reason)){signal="banned";signalLabel="⛔ Suspended / restricted";}
     else if(checkStatus==="unavailable"){signal="deleted";signalLabel="✕ Deleted / unavailable";}
     else if(checkStatus==="changed"||account.reverify_required&&/changed|different username|username mismatch/i.test(reason)){signal="changed";signalLabel="↻ Username changed";}
     else if(pending){signal="pending";signalLabel="◷ Verification pending";}
+    if(pictureProof&&checkStatus==="unknown"){signal="proof";signalLabel="✓ Screenshot verified · live status unavailable";}
     const label=approved?(key==="website"?"✓ Website verified":pictureProof?"✓ Screenshot + username verified":"✓ Verified · profile active"):needsAttention?"Needs attention":pending?(key==="website"&&account.verification_details?.gmail_verified?"Gmail confirmed · review pending":"Submitted · In review"):state.replaceAll("_"," ");
     const handle=key==="website"?(account.website_domain||account.username):String(account.username||"").trim().replace(/^@+/,"");
     const detail=account&&(needsAttention)?(account.verification_details?.rejection_reason||reason||(checkStatus!=="public"?"The current public profile could not be confirmed. Check the username and refresh or submit updated proof.":"")||account.verification_details?.message||"This profile needs attention. Check the username and submit a fresh profile screenshot."):"";
