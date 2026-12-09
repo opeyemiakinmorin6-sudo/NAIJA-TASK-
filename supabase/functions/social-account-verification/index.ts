@@ -28,11 +28,30 @@ function publicAvatarFromHtml(rawHtml:string,platform:string){
   const u=new URL(meta[1].replace(/&amp;/g,"&"));
   if(u.protocol!=="https:"||u.username||u.password)return null;
   const host=u.hostname.toLowerCase();
+  // Only accept HTTPS image hosts known to belong to the selected platform.
+  // A platform may hide its avatar or block server-side requests; in that case
+  // return null and let the UI keep its normal platform logo.
   const allowed:Record<string,string[]>={
-   instagram:["cdninstagram.com","fbcdn.net"],facebook:["fbcdn.net","facebook.com"],
-   tiktok:["tiktokcdn.com","tiktokcdn-us.com"],x:["twimg.com"],youtube:["ytimg.com","googleusercontent.com"],
-   threads:["cdninstagram.com","fbcdn.net"],linkedin:["licdn.com"],spotify:["scdn.co","spotifycdn.com"],
-   pinterest:["pinimg.com"],twitch:["ttvnw.net","jtvnw.net"],telegram:["telegram.org","t.me"]
+   instagram:["cdninstagram.com","fbcdn.net"],
+   facebook:["fbcdn.net","facebook.com"],
+   tiktok:["tiktokcdn.com","tiktokcdn-us.com"],
+   x:["twimg.com"],
+   youtube:["ytimg.com","googleusercontent.com","ggpht.com"],
+   threads:["cdninstagram.com","fbcdn.net"],
+   linkedin:["licdn.com"],
+   spotify:["scdn.co","spotifycdn.com"],
+   audiomack:["audiomack.com"],
+   boomplay:["boomplaymusic.com","boomplay.com"],
+   apple_music:["mzstatic.com","apple.com"],
+   youtube_music:["ytimg.com","googleusercontent.com","ggpht.com"],
+   google_play:["googleusercontent.com","ggpht.com","gstatic.com"],
+   apple_app_store:["mzstatic.com","apple.com"],
+   snapchat:["sc-cdn.net","snapchat.com"],
+   quora:["quoracdn.net"],
+   pinterest:["pinimg.com"],
+   twitch:["ttvnw.net","jtvnw.net"],
+   telegram:["telegram.org","t.me","telegram-cdn.org"],
+   whatsapp:["whatsapp.net","whatsapp.com"]
   };
   const hosts=allowed[platform]||[];
   if(!hosts.some(d=>host===d||host.endsWith("."+d)))return null;
