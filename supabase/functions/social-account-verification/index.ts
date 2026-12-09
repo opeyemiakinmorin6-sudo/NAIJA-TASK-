@@ -167,7 +167,7 @@ Deno.serve(async(req:Request)=>{
     const check=await inspectPublicProfile(account.platform,account.username,account.profile_url||profileUrlFor(account.platform,account.username));
     const now=check.checked_at;
     const bad=check.status==="private"||check.status==="unavailable";
-    const nextDetails={...details,public_profile_check:check,public_profile_checked_at:now,background_monitor_checked_at:now};
+    const nextDetails={...details,public_profile_check:check,public_profile_checked_at:now,background_monitor_checked_at:now,...(check.avatar_url?{profile_avatar_url:check.avatar_url}:{})};
     const patch={verification_details:nextDetails,last_checked_at:now,updated_at:now,...(bad?{verification_status:"revoked",reverify_required:true}:{})};
     const {error:updateError}=await admin.from("social_accounts").update(patch).eq("id",account.id).eq("user_id",account.user_id);
     if(updateError)throw updateError;
@@ -265,6 +265,31 @@ Deno.serve(async(req:Request)=>{
    if(updateError)throw updateError;
    await admin.from("social_account_events").insert({user_id:uid,social_account_id:a.id,platform:a.platform,event_type:"profile_picture_ocr_rechecked",details:{ocr_username_match:ocr.matched,ocr_provider:ocr.provider,checked_at:now}});
    return json({checked:true,username_match:ocr.matched,provider:ocr.provider,checked_at:now,message:ocr.matched?"The saved picture clearly contains the submitted username. The account remains pending its ownership review.":"The saved picture did not show a readable exact match for the submitted username. Upload a clearer picture."});
+  }
+  if(action==="refresh_profile_avatars"){
+   // User-triggered refresh: revisit every saved social/app account for this user.
+   // Profile images are saved only when the platform publicly exposes a trusted HTTPS avatar.
+   const {data:accounts,error:accountsError}=await admin.from("social_accounts")
+    .select("id,user_id,platform,username,profile_url,verification_details")
+    .eq("user_id",uid).neq("platform","website")
+    .not("verification_status","in","(rejected,revoked,failed)");
+   if(accountsError)throw accountsError;
+   const results:any[]=[];
+   const batchSize=6;
+   for(let i=0;i<(accounts||[]).length;i+=batchSize){
+    const batch=accounts!.slice(i,i+batchSize);
+    const checked=await Promise.all(batch.map(async(account:any)=>{
+     const details=account.verification_details||{};
+     const check=await inspectPublicProfile(account.platform,account.username,account.profile_url||profileUrlFor(account.platform,account.username));
+     const now=check.checked_at||new Date().toISOString();
+     const nextDetails={...details,public_profile_check:check,public_profile_checked_at:now,...(check.avatar_url?{profile_avatar_url:check.avatar_url}:{})};
+     const {error:updateError}=await admin.from("social_accounts").update({verification_details:nextDetails,last_checked_at:now,updated_at:now}).eq("id",account.id).eq("user_id",uid);
+     if(updateError)throw updateError;
+     return {account_id:account.id,platform:account.platform,avatar_found:!!check.avatar_url,status:check.status};
+    }));
+    results.push(...checked);
+   }
+   return json({ok:true,checked:results.length,avatars_found:results.filter(x=>x.avatar_found).length,results,checked_at:new Date().toISOString()});
   }
   if(action==="list"){
    const {data:accounts,error}=await admin.from("social_accounts").select("id,platform,username,profile_url,account_type,verification_method,verification_status,verified_at,ownership_verified_at,reverify_required,website_domain,verification_details,created_at,updated_at,normalized_identifier").eq("user_id",uid).order("created_at",{ascending:false});
