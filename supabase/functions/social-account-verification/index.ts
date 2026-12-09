@@ -119,6 +119,10 @@ async function inspectPublicProfile(platform:string,username:string,profileUrl:s
   const avatarUrl=publicAvatarFromHtml(rawHtml,platform);
   const html=rawHtml.toLowerCase();
   if(platform==="tiktok"){
+   const unavailableSignals=["couldn't find this account","could not find this account","account not found","user not found","this account doesn't exist","this account does not exist","profile isn't available","profile is unavailable","page not found"];
+   if(unavailableSignals.some(x=>html.includes(x)))return {status:"unavailable",checked_at,http_status:status,reason:"TikTok explicitly reported that this account/profile could not be found."};
+   const suspendedSignals=["account has been suspended","account was suspended","account is suspended","account has been disabled","account was disabled","account is deactivated","account has been deactivated"];
+   if(suspendedSignals.some(x=>html.includes(x)))return {status:"suspended",checked_at,http_status:status,reason:"TikTok explicitly indicates that this account is suspended or disabled."};
    const scriptBodies:string[]=[];
    for(const id of ["__UNIVERSAL_DATA_FOR_REHYDRATION__","SIGI_STATE"]){
     const marker='id="'+id+'"';
@@ -202,9 +206,9 @@ Deno.serve(async(req:Request)=>{
      const check=await inspectPublicProfile(account.platform,account.username,account.profile_url||profileUrlFor(account.platform,account.username));
      const now=check.checked_at||new Date().toISOString();
      const bad=["private","unavailable","suspended","changed"].includes(check.status);
-     const revoke=bad&&details.profile_proof_verified!==true;
-     const nextDetails={...details,public_profile_check:check,public_profile_checked_at:now,background_monitor_checked_at:now,...(check.avatar_url?{profile_avatar_url:check.avatar_url}:{})};
-     const patch={verification_details:nextDetails,last_checked_at:now,updated_at:now,...(revoke?{verification_status:"revoked",reverify_required:true}:{})};
+     const revoke=bad;
+     const nextDetails={...details,public_profile_check:check,public_profile_checked_at:now,background_monitor_checked_at:now,...(revoke?{profile_proof_verified:false,profile_picture_auto_approved:false,verification_status_reason:"The latest platform check no longer confirms an eligible public profile: "+check.status}:{}),...(check.avatar_url?{profile_avatar_url:check.avatar_url}:{})};
+     const patch={verification_details:nextDetails,last_checked_at:now,updated_at:now,...(revoke?{verification_status:"revoked",reverify_required:true,verified_at:null}:{})};
      const {error:updateError}=await admin.from("social_accounts").update(patch).eq("id",account.id).eq("user_id",account.user_id);
      if(updateError)throw updateError;
      if(bad||previous?.status!==check.status){
@@ -262,8 +266,11 @@ Deno.serve(async(req:Request)=>{
    const normalized=platform==="website"?"website:"+domain:entered.toLowerCase();
    const username=platform==="website"?domain:entered;
    const publicProfileUrl=platform==="website"?websiteUrl:(websiteUrl||profileUrlFor(platform,entered));
-   const initialProfileCheck=isGmailProof?{status:"not_applicable",checked_at:new Date().toISOString(),reason:"Gmail proof is checked by OCR against the entered Gmail address."}:await inspectPublicProfile(platform,entered,publicProfileUrl);
-   // Live profile status is supplemental information only. The submitted username + profile screenshot is the verification evidence.
+   const initialProfileCheck=isGmailProof?{status:"not_applicable",checked_at:new Date().toISOString(),reason:"Gmail proof is checked by its separate Gmail verification flow."}:await inspectPublicProfile(platform,entered,publicProfileUrl);
+   // Screenshot OCR confirms visible text only; it cannot establish that the platform account exists.
+   if(!isGmailProof&&["unavailable","suspended","changed"].includes(initialProfileCheck.status)){
+    return json({error:"The platform check could not confirm this account as an eligible profile. Check the username/profile link and submit a genuine screenshot of the correct account.",code:"PROFILE_NOT_CONFIRMED",profile_status:initialProfileCheck.status,reason:initialProfileCheck.reason},422);
+   }
    const {data:rows,error:rowsError}=await admin.from("social_accounts").select("id,user_id,platform,username,normalized_identifier,verification_status,reverify_required,verification_details").eq("platform",platform);
    if(rowsError)throw rowsError;
    const existing=(rows||[]).find((r:any)=>String(r.normalized_identifier||r.username||"").replace(/^@+/,"").toLowerCase()===normalized);
@@ -277,31 +284,30 @@ Deno.serve(async(req:Request)=>{
    if(storageError)throw storageError;
    const proof=(files||[]).find((f:any)=>f.name===fileName),mime=String(proof?.metadata?.mimetype||"").toLowerCase(),size=Number(proof?.metadata?.size||0);
    if(!proof||!mime.startsWith("image/")||size<=0||size>5*1024*1024)return json({error:"The uploaded profile picture could not be confirmed. Upload a JPG, PNG or WebP picture under 5 MB again."},400);
-   // Social accounts are verified by the submitted username + profile screenshot.
-   // Website accounts keep their separate Gmail/website review flow.
-   const manualReview=platform==="website";
    let ocrResult:any={matched:false,extracted:"",provider:"ocr.space",checked_at:new Date().toISOString()};
    try{ocrResult=await readProfileProofUsername(admin,proofPath,mime,fileName,entered);}
    catch(e){console.error("social proof OCR",e);return json({error:e instanceof Error?e.message:"The username could not be read. Upload a clearer profile picture."},422);}
    if(!ocrResult.matched)return json({error:"The username reader could not find the exact submitted username in this picture. Upload a clear profile screenshot where the username is visible.",code:"USERNAME_IMAGE_MISMATCH",ocr_checked:true},422);
+   const profileConfirmed=isGmailProof||initialProfileCheck.status==="public";
+   const manualReview=platform==="website"||(!isGmailProof&&!profileConfirmed);
    if(existing&&existing.user_id===uid){
     const now=new Date().toISOString();
-    const details={...(existing.verification_details||{}),task_proof_registration:false,social_ownership_proof:true,proof_type:proofType,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,submitted_gmail:isGmailProof?gmail:null,website_url:platform==="website"?websiteUrl:null,submitted_profile_url:websiteUrl||null,ownership_confirmed:false,profile_proof_verified:!manualReview,...(!manualReview?{profile_proof_verified_at:now}:{}),profile_identity_match_confirmed:initialProfileCheck.status==="public",review_method:manualReview?"ocr_precheck_pending_ownership":"profile_picture_username_ocr",profile_picture_auto_approved:!manualReview,profile_picture_approved_at:manualReview?null:now,ocr_username_match:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,profile_avatar_url:initialProfileCheck.avatar_url||null,public_profile_checked_at:initialProfileCheck.checked_at};
+    const details={...(existing.verification_details||{}),task_proof_registration:false,social_ownership_proof:true,proof_type:proofType,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,submitted_gmail:isGmailProof?gmail:null,website_url:platform==="website"?websiteUrl:null,submitted_profile_url:websiteUrl||null,ownership_confirmed:false,profile_proof_verified:!manualReview,...(!manualReview?{profile_proof_verified_at:now}:{}),profile_identity_match_confirmed:initialProfileCheck.status==="public",verification_hold_reason:manualReview&&platform!=="website"?"The screenshot username matched, but the platform did not confirm an eligible public profile.":null,review_method:manualReview?"platform_profile_confirmation_pending":"profile_picture_username_ocr",profile_picture_auto_approved:!manualReview,profile_picture_approved_at:manualReview?null:now,ocr_username_match:ocrResult.matched,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,profile_avatar_url:initialProfileCheck.avatar_url||null,public_profile_checked_at:initialProfileCheck.checked_at};
     const {error}=await admin.from("social_accounts").update({username,profile_url:publicProfileUrl||null,website_domain:domain,verification_status:manualReview?"pending":"verified",verification_method:"manual",verified_at:manualReview?null:now,ownership_verified_at:manualReview?null:null,last_checked_at:now,reverify_required:false,verification_details:details,updated_at:now}).eq("id",existing.id).eq("user_id",uid);
     if(error)throw error;
     await admin.from("social_account_events").insert({user_id:uid,social_account_id:existing.id,platform,event_type:"profile_picture_username_verified",old_identifier:normalized,new_identifier:normalized,details:{proof_path:proofPath,ocr_username_match:true,proof_verified_at:now,proof_type:proofType,live_profile_status:initialProfileCheck.status}});
-    return json(manualReview?{submitted:true,verified:false,approved:false,pending:true,message:"Your website screenshot was received. Complete the separate Gmail verification to finish website verification."}:{submitted:true,verified:true,approved:true,pending:false,message:"Your profile screenshot and username matched. Your NAIJA TASK picture-and-username verification is approved."});
+    return json(manualReview?{submitted:true,verified:false,approved:false,pending:true,profile_status:initialProfileCheck.status,message:platform==="website"?"Your website screenshot was received. Complete the separate Gmail verification to finish website verification.":"Your screenshot username matched, but the platform has not confirmed that this account exists and is eligible. It is not approved for tasks yet."}:{submitted:true,verified:true,approved:true,pending:false,profile_status:initialProfileCheck.status,message:"The exact public profile and screenshot username matched. Your NAIJA TASK picture-and-username verification is approved."});
    }
    // Keep existing verified usernames intact. A member may own multiple
    // distinct accounts on the same platform; the unique platform/account key
    // prevents another member from registering the same social identity.
    const now=new Date().toISOString();
    const profileUrl=publicProfileUrl;
-   const details={task_proof_registration:false,social_ownership_proof:true,proof_type:proofType,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,submitted_gmail:isGmailProof?gmail:null,website_url:platform==="website"?websiteUrl:null,submitted_profile_url:websiteUrl||null,ownership_confirmed:false,profile_proof_verified:!manualReview,...(!manualReview?{profile_proof_verified_at:now}:{}),profile_identity_match_confirmed:initialProfileCheck.status==="public",review_method:manualReview?"ocr_precheck_pending_ownership":"profile_picture_username_ocr",profile_picture_auto_approved:!manualReview,profile_picture_approved_at:manualReview?null:now,ocr_username_match:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,profile_avatar_url:initialProfileCheck.avatar_url||null,public_profile_checked_at:initialProfileCheck.checked_at};
+   const details={task_proof_registration:false,social_ownership_proof:true,proof_type:proofType,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,submitted_gmail:isGmailProof?gmail:null,website_url:platform==="website"?websiteUrl:null,submitted_profile_url:websiteUrl||null,ownership_confirmed:false,profile_proof_verified:!manualReview,...(!manualReview?{profile_proof_verified_at:now}:{}),profile_identity_match_confirmed:initialProfileCheck.status==="public",verification_hold_reason:manualReview&&platform!=="website"?"The screenshot username matched, but the platform did not confirm an eligible public profile.":null,review_method:manualReview?"platform_profile_confirmation_pending":"profile_picture_username_ocr",profile_picture_auto_approved:!manualReview,profile_picture_approved_at:manualReview?null:now,ocr_username_match:ocrResult.matched,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,profile_avatar_url:initialProfileCheck.avatar_url||null,public_profile_checked_at:initialProfileCheck.checked_at};
    const {data:account,error:createError}=await admin.from("social_accounts").insert({user_id:uid,platform,platform_user_id:normalized,username,normalized_identifier:normalized,profile_url:profileUrl||null,website_domain:domain,account_type:accountTypes[platform]||"other",verification_method:"manual",verification_status:manualReview?"pending":"verified",verified_at:manualReview?null:now,ownership_verified_at:null,last_checked_at:now,reverify_required:false,verification_details:details}).select("id,platform,username,profile_url,verification_status,verification_method,reverify_required,created_at,updated_at,normalized_identifier,verification_details").single();
    if(createError)throw createError;
    await admin.from("social_account_events").insert({user_id:uid,social_account_id:account.id,platform,event_type:"profile_picture_username_verified",new_identifier:normalized,details:{proof_path:proofPath,ocr_username_match:true,proof_verified_at:now,live_profile_status:initialProfileCheck.status}});
-   return json({account,submitted:true,verified:!manualReview,approved:!manualReview,pending:manualReview,message:manualReview?"Your website screenshot was received. Complete the separate Gmail verification to finish website verification.":"Your profile screenshot and username matched. Your NAIJA TASK picture-and-username verification is approved."});
+   return json({account,submitted:true,verified:!manualReview,approved:!manualReview,pending:manualReview,profile_status:initialProfileCheck.status,message:manualReview?(platform==="website"?"Your website screenshot was received. Complete the separate Gmail verification to finish website verification.":"Your screenshot username matched, but the platform has not confirmed that this account exists and is eligible. It is not approved for tasks yet."):"The exact public profile and screenshot username matched. Your NAIJA TASK picture-and-username verification is approved."});
   }
   if(action==="recheck_profile_proof"){
    const accountId=String(b.account_id||"");
