@@ -44,7 +44,7 @@ input:focus,select:focus{outline:3px solid #b8e62e55;border-color:#148644}
 .requested-platform-brand{display:flex;align-items:center;gap:13px;margin:17px 0 18px;padding:14px 15px;border:1px solid #dcebd7;border-radius:16px;background:linear-gradient(110deg,#f2f9ef,#fff);box-shadow:0 5px 14px #173e1d08}.requested-platform-logo{flex:0 0 48px;width:48px;height:48px;display:grid;place-items:center;padding:9px;border:1px solid #e3ede0;border-radius:14px;background:#fff}.requested-platform-logo img{width:100%;height:100%;object-fit:contain}.requested-platform-logo b{font-size:22px;color:#14572c}.requested-platform-copy{display:flex;min-width:0;flex:1;flex-direction:column;gap:4px}.requested-platform-copy strong{font-size:17px;line-height:1.2;font-weight:950;color:#123e27}.requested-platform-copy small{font-size:9px;letter-spacing:.14em;font-weight:900;color:#718477}.requested-platform-tag{padding:7px 9px;border-radius:9px;background:#e4f3dd;color:#14572c;font-size:9px;letter-spacing:.06em;font-weight:950;white-space:nowrap}@media(max-width:390px){.requested-platform-brand{gap:10px;padding:12px}.requested-platform-logo{flex-basis:43px;width:43px;height:43px}.requested-platform-copy strong{font-size:15px}.requested-platform-tag{font-size:8px;padding:6px}}
 @media(max-width:560px){.platform-group{grid-template-columns:1fr}.wrap{padding:14px 13px 34px}.brand-lockup{font-size:14px}.brand-lockup img{width:40px;height:40px}.hero-panel{padding:22px 19px;border-radius:20px;margin:17px 0}.hero-mark{width:72px;height:72px;padding:6px;border-radius:17px}.hero-mark img{border-radius:12px}.hero-panel p{font-size:12px}.card{padding:17px;border-radius:17px}.profile-list{grid-template-columns:1fr}.profile-row{min-height:82px}.section-heading{align-items:flex-start}.section-heading h2{font-size:19px}.refresh-btn{padding:10px 11px;font-size:11px}}
 @media(max-width:370px){.hero-mark{display:none}.back-link{padding:9px 10px;font-size:11px}.summary-item{padding:12px 5px}.summary-item strong{font-size:21px}}
-.requirement-guide{display:flex;gap:11px;align-items:flex-start;margin:13px 0;padding:13px 14px;border:1px solid #dcebd7;border-radius:14px;background:#f3f9ef}.requirement-guide strong{display:block;color:#124c2b;font-size:13px;font-weight:950}.requirement-guide p{margin:4px 0 0;color:#53675a;font-size:12px;line-height:1.55}.requirement-guide .requirement-icon{flex:0 0 30px;width:30px;height:30px;display:grid;place-items:center;border-radius:9px;background:#e2f1dc;color:#14572c;font-weight:950;font-size:16px}</style>
+.profile-preview{display:flex;align-items:center;gap:12px;margin:12px 0;padding:12px;border:1px solid #dcebd7;border-radius:14px;background:#f7fbf4}.profile-preview img{width:48px;height:48px;flex:0 0 48px;object-fit:cover;border-radius:50%;background:#e8f1e5}.profile-preview-copy{min-width:0;flex:1}.profile-preview-copy strong{display:block;font-size:13px;color:#164b2c}.profile-preview-copy small{display:block;margin-top:3px;color:#66786b;font-size:11px;overflow-wrap:anywhere}.profile-preview a{display:inline-block;margin-top:5px;font-size:12px;font-weight:900;color:#087b37}.profile-preview .preview-fallback{display:grid;place-items:center;width:48px;height:48px;flex:0 0 48px;border-radius:50%;background:#e4f2df;color:#14572c;font-weight:900}.requirement-guide{display:flex;gap:11px;align-items:flex-start;margin:13px 0;padding:13px 14px;border:1px solid #dcebd7;border-radius:14px;background:#f3f9ef}.requirement-guide strong{display:block;color:#124c2b;font-size:13px;font-weight:950}.requirement-guide p{margin:4px 0 0;color:#53675a;font-size:12px;line-height:1.55}.requirement-guide .requirement-icon{flex:0 0 30px;width:30px;height:30px;display:grid;place-items:center;border-radius:9px;background:#e2f1dc;color:#14572c;font-weight:950;font-size:16px}</style>
 
 </head>
 <body><main class="wrap">
@@ -72,6 +72,7 @@ input:focus,select:focus{outline:3px solid #b8e62e55;border-color:#148644}
 <label id="identifierLabel" for="identifier">Username / handle</label><input id="identifier" maxlength="200" placeholder="Enter your username, without @" autocomplete="off">
 <div id="profileLinkWrap" class="hidden"><label for="profileLink">Profile link</label><input id="profileLink" type="url" maxlength="500" placeholder="Paste your full profile link, starting with https://"></div>
 <div id="gmailWrap" class="hidden"><label for="gmailAddress">Gmail address</label><input id="gmailAddress" type="email" maxlength="254" placeholder="yourname@gmail.com" autocomplete="email"></div>
+<div id="profilePreview" class="profile-preview hidden" aria-live="polite"><img id="profilePreviewAvatar" class="hidden" alt="Social profile picture"><span id="profilePreviewFallback" class="preview-fallback">↗</span><div class="profile-preview-copy"><strong id="profilePreviewTitle">Profile preview</strong><small id="profilePreviewUrl"></small><a id="profilePreviewLink" href="#" target="_blank" rel="noopener noreferrer">↗ View social profile</a></div></div>
 <label for="accountProof" id="proofLabel">Profile picture proof</label><input id="accountProof" type="file" accept="image/jpeg,image/png,image/webp" required><p class="muted" id="proofHelp">Upload one clear picture showing the exact username.</p>
 </div>
 <div id="websiteFields" class="hidden"><label for="websiteUrl">Website URL</label><input id="websiteUrl" type="url" maxlength="500" placeholder="https://example.com"></div>
@@ -99,6 +100,42 @@ function notice(message,type="info"){const n=$("notice");n.className="notice sho
 function showClaimHelp(platform,identifier){const box=$("claimHelp");const subject="NAIJA TASK account ownership review";const body="Hello NAIJA TASK Support,\\n\\nI am trying to verify an account that is reported as already registered. Please help me review ownership and recover access safely.\\n\\nPlatform: "+platform+"\\nUsername/domain: "+identifier+"\\n\\nI understand the account must remain unverified until ownership is confirmed."; $("claimSupport").href="mailto:naijataskofficia@gmail.com?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(body);box.classList.remove("hidden");}
 async function session(){const {data,error}=await sb.auth.getSession();if(error||!data.session){location.href="login.html?redirect=social-accounts.html";return null;}return data.session;}
 async function call(action,payload={}){const s=await session();if(!s)return null;let timer;try{const pending=sb.functions.invoke("social-account-verification",{body:{action,...payload}});const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error("Verification is taking longer than expected. Your proof may still be processing. Refresh your accounts before trying again.")),25000);});const {data,error}=await Promise.race([pending,timeout]);if(error){let message=data?.error||"";let responseBody=data||{};const context=error.context;if(context){try{responseBody=await context.clone().json();message=message||responseBody?.error||responseBody?.message||"";}catch{try{message=message||(await context.clone().text()).slice(0,300);}catch{}}}const err=new Error(message||error.message||"The verification service could not complete this request. Please try again.");err.code=responseBody?.code||"";throw err;}if(data?.error)throw new Error(data.error);if(!data)throw new Error("The verification service returned an empty response. Refresh your accounts before trying again.");return data;}finally{clearTimeout(timer);}}
+let profilePreviewTimer=null,profilePreviewSequence=0;
+const linkPlatforms=new Set(["audiomack","boomplay","facebook","linkedin","quora","spotify"]);
+function profileUrlForUi(platform,username){
+ const u=encodeURIComponent(String(username||"").trim().replace(/^@+/,""));
+ const routes={instagram:"https://www.instagram.com/"+u+"/",tiktok:"https://www.tiktok.com/@"+u,x:"https://x.com/"+u,threads:"https://www.threads.net/@"+u,youtube:"https://www.youtube.com/@"+u,snapchat:"https://www.snapchat.com/add/"+u,telegram:"https://t.me/"+u,pinterest:"https://www.pinterest.com/"+u+"/",twitch:"https://www.twitch.tv/"+u};
+ return routes[platform]||"";
+}
+function hideProfilePreview(){clearTimeout(profilePreviewTimer);profilePreviewSequence++;$("profilePreview").classList.add("hidden");$("profilePreviewAvatar").classList.add("hidden");$("profilePreviewFallback").classList.remove("hidden");$("profilePreviewAvatar").removeAttribute("src");}
+function queueProfilePreview(){
+ const platform=$("platform").value;
+ if(!platform||platform==="website"){hideProfilePreview();return;}
+ const needsLink=linkPlatforms.has(platform);
+ const identifier=needsLink?"":$("identifier").value.trim().replace(/^@+/,"");
+ const suppliedLink=needsLink?$("profileLink").value.trim():"";
+ let profileUrl="";
+ if(needsLink){try{const u=new URL(suppliedLink);if(u.protocol!=="https:"||u.username||u.password)throw new Error();profileUrl=u.toString();}catch{hideProfilePreview();return;}}
+ else profileUrl=profileUrlForUi(platform,identifier);
+ if(!profileUrl){hideProfilePreview();return;}
+ const seq=++profilePreviewSequence;
+ $("profilePreview").classList.remove("hidden");
+ $("profilePreviewTitle").textContent="Your "+$("platform").selectedOptions[0].textContent+" profile";
+ $("profilePreviewUrl").textContent=profileUrl;
+ $("profilePreviewLink").href=profileUrl;
+ $("profilePreviewLink").textContent="↗ View social profile";
+ $("profilePreviewAvatar").classList.add("hidden");
+ $("profilePreviewFallback").classList.remove("hidden");
+ clearTimeout(profilePreviewTimer);
+ profilePreviewTimer=setTimeout(async()=>{
+  try{
+   const result=await call("preview_profile",{platform,identifier:identifier||undefined,profile_url:needsLink?profileUrl:undefined});
+   if(seq!==profilePreviewSequence)return;
+   if(result?.profile_url){$("profilePreviewLink").href=result.profile_url;$("profilePreviewUrl").textContent=result.profile_url;}
+   if(result?.avatar_url){$("profilePreviewAvatar").src=result.avatar_url;$("profilePreviewAvatar").classList.remove("hidden");$("profilePreviewFallback").classList.add("hidden");}
+  }catch{/* Keep the direct profile link available if the platform blocks avatar retrieval. */}
+ },450);
+}
 function platformChanged(){
  const platform=$("platform").value;
  updatePlatformBrand(platform);
@@ -115,6 +152,7 @@ function platformChanged(){
   $("identifierLabel").textContent=platform==="telegram"?"Telegram username":"Username / public account name";
   $("identifier").placeholder=platform==="telegram"?"Enter your Telegram username, with or without @":"Enter your username or public profile name";
  $("gmailWrap").classList.toggle("hidden",!needsGmail);$("profileLinkWrap").classList.toggle("hidden",!needsLink);
+ hideProfilePreview();
  $("proofLabel").textContent=isWebsite?"Screenshot showing your Gmail address":needsLink?"Picture showing the linked profile":"Picture showing your username";
  $("proofHelp").textContent=isWebsite?"Upload a clear screenshot showing the Gmail address you entered.":needsLink?"Upload a clear screenshot of the same public profile from your link.":"Upload a clear screenshot showing the exact username you entered.";
  $("methodHint").textContent=isWebsite?"Enter your website link and Gmail address, then upload a screenshot showing the Gmail address.":needsLink?"Paste your full public profile link and upload a picture showing the same profile.":"Enter your username and upload a picture showing the same username.";
@@ -225,7 +263,7 @@ async function addAccount(){
 function challengeResult(message,type="info",support=false){const box=$("challengeResult");box.className="challenge-result show "+type;box.textContent=message;if(support){const account=activeChallenge&&activeChallenge.account||{};const platform=String(account.platform||"social account");const username=String(account.username||"the account");const body="Hello NAIJA TASK Support,\n\nI need help with a pending account ownership recovery.\nPlatform: "+platform+"\nUsername: "+username+"\n\nPlease review the pending claim. I understand it must remain unverified until ownership is independently confirmed.";const link=document.createElement("a");link.href="mailto:naijataskofficia@gmail.com?subject="+encodeURIComponent("NAIJA TASK account ownership recovery")+"&body="+encodeURIComponent(body);link.textContent="Contact ownership support";box.appendChild(document.createElement("br"));box.appendChild(link);}}
 async function verifyEmailOtp(){if(!activeChallenge)return;const code=$("emailOtp").value.trim();if(!/^\d{6}$/.test(code)){notice("Enter the 6-digit code sent to your Gmail address.","error");return;}try{$("verifyEmailBtn").disabled=true;const r=await call("verify_email",{account_id:activeChallenge.account.id,otp:code});if(r.verified){notice("Your verification request has been submitted. Its status will appear here.","success");$("challengeCard").classList.add("hidden");activeChallenge=null;$("emailOtp").value="";await loadAccounts();}else notice(r.error||"The code could not be verified.","error");}catch(e){notice(e.message,"error");}finally{$("verifyEmailBtn").disabled=false;}}
 async function requestReview(){if(!activeChallenge)return;try{$("reviewBtn").disabled=true;const r=await call("request_review",{account_id:activeChallenge.account.id,challenge_id:activeChallenge.challenge_id||null});notice(r.message,"success");await loadAccounts();}catch(e){notice(e.message,"error");}finally{$("reviewBtn").disabled=false;}}
- $("platform").addEventListener("change",platformChanged);$("addBtn").addEventListener("click",addAccount);$("verifyEmailBtn").addEventListener("click",verifyEmailOtp);$("reviewBtn").addEventListener("click",requestReview);
+ $("platform").addEventListener("change",platformChanged);$("identifier").addEventListener("input",queueProfilePreview);$("identifier").addEventListener("blur",queueProfilePreview);$("profileLink").addEventListener("input",queueProfilePreview);$("profileLink").addEventListener("blur",queueProfilePreview);$("addBtn").addEventListener("click",addAccount);$("verifyEmailBtn").addEventListener("click",verifyEmailOtp);$("reviewBtn").addEventListener("click",requestReview);
 const requestedParams=new URLSearchParams(location.search);const requestedPlatform=requestedParams.get("platform")||"";
 const taskContext=requestedParams.has("task_id");
 if(requestedPlatform && Array.from($("platform").options).some(option=>option.value===requestedPlatform)){
