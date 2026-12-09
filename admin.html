@@ -5609,6 +5609,18 @@ async function handleAdminAuthSession(session) {
   const user = session?.user;
 
   if (!user) {
+    // A delayed INITIAL_SESSION/getSession(null) from page startup must not
+    // overwrite a successful sign-in that is already being completed or shown.
+    if (adminLoginInFlight) return;
+    if (
+      currentUser &&
+      appShownForUser === currentUser.id &&
+      $("app") &&
+      !$("app").classList.contains("hidden")
+    ) {
+      setLoading(false);
+      return;
+    }
     currentUser = null;
     appShownForUser = null;
     showLogin("Sign in with an active administrator account to continue.");
@@ -5692,6 +5704,13 @@ function registerAdminAuthStateListener() {
       return handleAdminAuthSession(data?.session || null);
     })
     .catch(error => {
+      // Ignore a stale startup-session failure if the administrator has
+      // already signed in successfully while getSession() was still pending.
+      if (
+        adminLoginInFlight ||
+        (currentUser && appShownForUser === currentUser.id &&
+          $("app") && !$("app").classList.contains("hidden"))
+      ) return;
       console.error("Could not restore admin session:", error);
       showLogin("Could not restore your administrator session. Please sign in again. " + (error?.message || ""));
       setLoading(false);
