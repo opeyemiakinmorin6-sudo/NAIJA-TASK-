@@ -34,35 +34,27 @@ function publicAvatarFromHtml(rawHtml:string,platform:string){
   telegram:["telegram.org","t.me","telegram-cdn.org"], whatsapp:["whatsapp.net","whatsapp.com"]
  };
  const hosts=allowed[platform]||[];
- const decode=(value:string)=>value.replace(/&amp;/gi,"&").replace(/&#x2f;/gi,"/").replace(/\\u002f/gi,"/").replace(/\\\//g,"/");
  const trusted=(value:string)=>{
   try{
-   const u=new URL(decode(value).replace(/&quot;/gi,'"').trim());
+   const cleaned=value.replace(/&amp;/gi,"&").replace(/&quot;/gi,'"').replaceAll("\\/","/").trim();
+   const u=new URL(cleaned);
    if(u.protocol!=="https:"||u.username||u.password)return null;
    const host=u.hostname.toLowerCase();
    if(!hosts.some(d=>host===d||host.endsWith("."+d)))return null;
-   if(/^(data|blob):/i.test(u.protocol))return null;
    return u.toString();
   }catch{return null;}
  };
  const candidates:string[]=[];
- // Parse each meta tag's attributes independently: social sites vary attribute order.
- for(const tag of rawHtml.match(/<meta\\b[^>]*>/gi)||[]){
+ for(const tag of rawHtml.match(/<meta\b[^>]*>/gi)||[]){
   const attrs:Record<string,string>={};
-  for(const match of tag.matchAll(/([a-zA-Z_:.-]+)\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/g)){
+  for(const match of tag.matchAll(/([a-zA-Z_:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)){
    attrs[String(match[1]).toLowerCase()]=String(match[2]??match[3]??match[4]??"");
   }
   const key=String(attrs.property||attrs.name||"").toLowerCase();
   if(["og:image","og:image:url","twitter:image","twitter:image:src"].includes(key)&&attrs.content)candidates.push(attrs.content);
  }
- // Some platforms publish the avatar only in their embedded profile JSON.
- const avatarKeys=/(?:avatar(?:_url|url|larger|medium|thumb)?|profile_pic(?:_url)?|profile_picture|profile_image_url(?:_https)?|profilepicture)/i;
- const jsonPattern=/"(?:avatar(?:_url|url|larger|medium|thumb)?|profile_pic(?:_url)?|profile_picture|profile_image_url(?:_https)?|profilepicture)"\\s*:\\s*"((?:https?:\\\\?\\/\\\\?\\/|https?:\\/\\/)[^"]{8,1200})"/gi;
- for(const match of rawHtml.matchAll(jsonPattern))candidates.push(match[1].replace(/\\\\u002[fF]/g,"/").replace(/\\\\\\//g,"/"));
- // A final conservative scan catches JSON values with escaped slashes and common avatar keys.
- if(!candidates.length){
-  for(const match of rawHtml.matchAll(/"(?:avatar|profile_pic_url|profile_image_url|profile_image_url_https)"\\s*:\\s*"([^"]{8,1200})"/gi))candidates.push(match[1]);
- }
+ const jsonPattern=/"(?:avatar(?:_url|url|larger|medium|thumb)?|profile_pic(?:_url)?|profile_picture|profile_image_url(?:_https)?|profilepicture)"\s*:\s*"([^"]{8,1200})"/gi;
+ for(const match of rawHtml.matchAll(jsonPattern))candidates.push(match[1]);
  for(const candidate of candidates){
   const image=trusted(candidate);
   if(image)return image;
