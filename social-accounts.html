@@ -72,7 +72,7 @@ input:focus,select:focus{outline:3px solid #b8e62e55;border-color:#148644}
 <label id="identifierLabel" for="identifier">Username / handle</label><input id="identifier" maxlength="200" placeholder="Enter your username, without @" autocomplete="off">
 <div id="profileLinkWrap" class="hidden"><label for="profileLink">Profile link</label><input id="profileLink" type="url" maxlength="500" placeholder="Paste your full profile link, starting with https://"></div>
 <div id="gmailWrap" class="hidden"><label for="gmailAddress">Gmail address</label><input id="gmailAddress" type="email" maxlength="254" placeholder="yourname@gmail.com" autocomplete="email"></div>
-<div id="profilePreview" class="profile-preview hidden" aria-live="polite"><img id="profilePreviewAvatar" class="hidden" alt="Social profile picture"><span id="profilePreviewFallback" class="preview-fallback">↗</span><div class="profile-preview-copy"><strong id="profilePreviewTitle">Profile preview</strong><small id="profilePreviewUrl"></small><a id="profilePreviewLink" href="#" target="_blank" rel="noopener noreferrer">↗ View social profile</a></div></div>
+<div id="profilePreview" class="profile-preview hidden" aria-live="polite"><img id="profilePreviewAvatar" class="hidden" alt="Social profile picture"><span id="profilePreviewFallback" class="preview-fallback">↗</span><div class="profile-preview-copy"><strong id="profilePreviewTitle">Profile preview</strong><small id="profilePreviewUrl"></small><a id="profilePreviewLink" href="#" target="_blank" rel="noopener noreferrer">↗ Open profile</a><a id="profilePreviewBrowserLink" class="hidden" href="#" target="_blank" rel="noopener noreferrer">Open in browser if TikTok Lite does not show it</a></div></div>
 <label for="accountProof" id="proofLabel">Profile picture proof</label><input id="accountProof" type="file" accept="image/jpeg,image/png,image/webp" required><p class="muted" id="proofHelp">Upload one clear picture showing the exact username.</p>
 </div>
 <div id="websiteFields" class="hidden"><label for="websiteUrl">Website URL</label><input id="websiteUrl" type="url" maxlength="500" placeholder="https://example.com"></div>
@@ -107,7 +107,7 @@ function profileUrlForUi(platform,username){
  const routes={instagram:"https://www.instagram.com/"+u+"/",tiktok:"https://www.tiktok.com/@"+u,x:"https://x.com/"+u,threads:"https://www.threads.net/@"+u,youtube:"https://www.youtube.com/@"+u,snapchat:"https://www.snapchat.com/add/"+u,telegram:"https://t.me/"+u,pinterest:"https://www.pinterest.com/"+u+"/",twitch:"https://www.twitch.tv/"+u};
  return routes[platform]||"";
 }
-function hideProfilePreview(){clearTimeout(profilePreviewTimer);profilePreviewSequence++;$("profilePreview").classList.add("hidden");$("profilePreviewAvatar").classList.add("hidden");$("profilePreviewFallback").classList.remove("hidden");$("profilePreviewAvatar").removeAttribute("src");}
+function hideProfilePreview(){clearTimeout(profilePreviewTimer);profilePreviewSequence++;$("profilePreview").classList.add("hidden");$("profilePreviewBrowserLink")?.classList.add("hidden");$("profilePreviewAvatar").classList.add("hidden");$("profilePreviewFallback").classList.remove("hidden");$("profilePreviewAvatar").removeAttribute("src");}
 function queueProfilePreview(){
  const platform=$("platform").value;
  if(!platform||platform==="website"){hideProfilePreview();return;}
@@ -123,7 +123,9 @@ function queueProfilePreview(){
  $("profilePreviewTitle").textContent="Your "+$("platform").selectedOptions[0].textContent+" profile";
  $("profilePreviewUrl").textContent=profileUrl;
  $("profilePreviewLink").href=profileUrl;
- $("profilePreviewLink").textContent="↗ View social profile";
+ $("profilePreviewLink").textContent=platform==="tiktok"?"↗ Open TikTok profile":"↗ Open profile";
+ const browserFallback=$("profilePreviewBrowserLink");
+ if(browserFallback){browserFallback.href=profileUrl;browserFallback.classList.toggle("hidden",platform!=="tiktok");}
  $("profilePreviewAvatar").classList.add("hidden");
  $("profilePreviewFallback").classList.remove("hidden");
  clearTimeout(profilePreviewTimer);
