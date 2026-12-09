@@ -132,7 +132,7 @@ function queueProfilePreview(){
    const result=await call("preview_profile",{platform,identifier:identifier||undefined,profile_url:needsLink?profileUrl:undefined});
    if(seq!==profilePreviewSequence)return;
    if(result?.profile_url){$("profilePreviewLink").href=result.profile_url;$("profilePreviewUrl").textContent=result.profile_url;}
-   if(result?.avatar_url){$("profilePreviewAvatar").src=result.avatar_url;$("profilePreviewAvatar").classList.remove("hidden");$("profilePreviewFallback").classList.add("hidden");}
+   if(result?.avatar_url){$("profilePreviewAvatar").onerror=()=>{$("profilePreviewAvatar").classList.add("hidden");$("profilePreviewFallback").classList.remove("hidden");};$("profilePreviewAvatar").src=result.avatar_url;$("profilePreviewAvatar").classList.remove("hidden");$("profilePreviewFallback").classList.add("hidden");}
   }catch{/* Keep the direct profile link available if the platform blocks avatar retrieval. */}
  },450);
 }
