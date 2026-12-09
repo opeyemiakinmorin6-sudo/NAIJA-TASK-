@@ -4326,11 +4326,31 @@ td,th{padding:13px 11px}
           <option value="other">
             Other
           </option>
+          <option value="whatsapp_status">
+            WhatsApp Status (24 Hours)
+          </option>
 
         </select>
 
       </div>
 
+      <div class="field full" id="adminWhatsAppStatusFields" style="display:none;border:1px solid #cfe5d3;border-radius:12px;padding:13px;background:#f5fff7">
+        <strong style="display:block;color:#14552c;margin-bottom:9px">🟢 WhatsApp Status Campaign Details</strong>
+        <div class="field">
+          <label for="adminWhatsAppPoster">Poster Image</label>
+          <input id="adminWhatsAppPoster" type="file" accept="image/jpeg,image/png,image/webp">
+          <small class="small">Upload the campaign image Taskers must post. JPG, PNG or WebP; maximum 50MB.</small>
+        </div>
+        <div class="field" style="margin-top:10px">
+          <label for="adminWhatsAppCaption">Caption to Post (include the link)</label>
+          <textarea id="adminWhatsAppCaption" rows="4" placeholder="Enter the exact caption and link Taskers must copy to their WhatsApp Status"></textarea>
+        </div>
+        <div class="field" style="margin-top:10px">
+          <label>Duration</label>
+          <input value="24 Hours" readonly>
+          <small class="small">Proof 2 becomes available 24 hours after Proof 1.</small>
+        </div>
+      </div>
 
       <div class="field full" id="adminSocialPlatformFields" style="display:none">
         <label for="adminTaskPlatform">Social Platform</label>
@@ -6752,10 +6772,18 @@ function renderAdminTaskServiceOptions(selectedKey = "") {
 function syncAdminTaskPlatformFields(platform = "", serviceKey = "") {
   const type = $("taskType")?.value || "social";
   const visible = type === "social";
+  const whatsapp = type === "whatsapp_status";
   const platformFields = $("adminSocialPlatformFields");
   const serviceField = $("adminSocialServiceField");
+  const whatsappFields = $("adminWhatsAppStatusFields");
   if (platformFields) platformFields.style.display = visible ? "" : "none";
   if (serviceField) serviceField.style.display = visible ? "" : "none";
+  if (whatsappFields) whatsappFields.style.display = whatsapp ? "" : "none";
+  const standardOnlyIds = ["taskSlots","taskLink","taskExpiry","taskCopyText","taskRequirements","taskUsernameRequired","taskUrlRequired","taskTextRequired","taskReferenceRequired","taskWatchTimer","taskAudience"];
+  standardOnlyIds.forEach(id => { const el=$(id); if(el && el.closest(".field")) el.closest(".field").style.display = whatsapp ? "none" : ""; });
+  const suggestion = $("adminCommentSuggestionNotice");
+  if (suggestion) suggestion.style.display = whatsapp ? "none" : (visible ? "" : "none");
+  if (whatsapp && $("adminWhatsAppCaption")) $("adminWhatsAppCaption").required = true;
   if (!visible) return;
   if ($("adminTaskPlatform")) $("adminTaskPlatform").value = platform || "";
   renderAdminTaskServiceOptions(serviceKey);
@@ -6797,6 +6825,8 @@ function openTaskModal(taskId = null) {
     ""
   );
   syncAdminTaskPlatformFields(savedPlatform, savedService);
+  if ($("adminWhatsAppCaption")) $("adminWhatsAppCaption").value = "";
+  if ($("adminWhatsAppPoster")) $("adminWhatsAppPoster").value = "";
   const taskTypeControl = $("taskType");
   if (taskTypeControl && !taskTypeControl.dataset.ntPlatformBound) {
     taskTypeControl.dataset.ntPlatformBound = "1";
@@ -6986,6 +7016,46 @@ async function saveTask() {
 
     const requirements =
       collectTaskRequirements().filter(value => !/^Platform: /.test(String(value)) && !/^Task action: /.test(String(value)));
+    if (taskType === "whatsapp_status") {
+      if (id) {
+        toast("Edit WhatsApp Status tasks from the WhatsApp Status manager so the campaign and proof records stay connected.", "warning");
+        return;
+      }
+      const caption = String($("adminWhatsAppCaption")?.value || "").trim();
+      const posterFile = $("adminWhatsAppPoster")?.files?.[0] || null;
+      if (!title) { toast("Task title is required.", "warning"); return; }
+      if (!description) { toast("Task description is required.", "warning"); return; }
+      if (!caption) { toast("Enter the exact caption and link Taskers must post.", "warning"); return; }
+      if (!Number.isFinite(reward) || reward <= 0) { toast("Enter a valid task reward.", "warning"); return; }
+      if (!posterFile) { toast("Upload the WhatsApp Status poster image.", "warning"); return; }
+      if (!/^image\\/(jpeg|png|webp)$/i.test(posterFile.type) || posterFile.size > 50*1024*1024) {
+        toast("Poster must be JPG, PNG or WebP and no larger than 50MB.", "warning"); return;
+      }
+      setLoading(true, "Creating WhatsApp Status task...");
+      try {
+        const extension = (posterFile.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+        const posterPath = currentUser.id + "/" + crypto.randomUUID() + "." + extension;
+        const uploadResult = await supabaseClient.storage.from("whatsapp-status-proofs").upload(posterPath, posterFile, {upsert:false,contentType:posterFile.type});
+        if (uploadResult.error) throw uploadResult.error;
+        const insertResult = await supabaseClient.from("whatsapp_status_tasks").insert({
+          title, category:"WhatsApp Status", poster_path:posterPath, description, caption,
+          duration_hours:24, reward, status:active ? "active" : "paused", created_by:currentUser.id
+        }).select("id").single();
+        if (insertResult.error) {
+          await supabaseClient.storage.from("whatsapp-status-proofs").remove([posterPath]);
+          throw insertResult.error;
+        }
+        await writeAudit("whatsapp_status_task_created", insertResult.data.id, {title,reward,duration_hours:24});
+        closeModal("taskModal");
+        toast("WhatsApp Status task created successfully.", "success");
+        await loadTasks();
+        await loadOverview();
+        return;
+      } finally {
+        setLoading(false);
+      }
+    }
+
     const selectedPlatform = taskType === "social" ? String($("adminTaskPlatform")?.value || "").trim() : "";
     const selectedServiceKey = taskType === "social" ? String($("adminTaskService")?.value || "").trim() : "";
     const selectedService = taskType === "social"
