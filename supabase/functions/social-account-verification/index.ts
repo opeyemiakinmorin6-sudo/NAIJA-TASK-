@@ -183,6 +183,27 @@ Deno.serve(async(req:Request)=>{
   const userClient=createClient(url,Deno.env.get("SUPABASE_ANON_KEY")||key,{global:{headers:{Authorization:auth}}});
   const {data:ud,error:ue}=await userClient.auth.getUser();if(ue||!ud.user)return json({error:"Your session has expired. Sign in again."},401);
   const uid=ud.user.id;
+  if(action==="preview_profile"){
+   const platform=String(b.platform||"").toLowerCase();
+   if(!socialPlatforms.has(platform)||platform==="website")return json({error:"Choose a supported social platform."},400);
+   const identifier=String(b.identifier||"").trim().replace(/^@+/,"");
+   const supplied=String(b.profile_url||"").trim();
+   const requiresLink=new Set(["audiomack","boomplay","facebook","linkedin","quora","spotify"]).has(platform);
+   let profileUrl:string|null=null;
+   if(requiresLink){
+    if(!supplied)return json({error:"Enter the profile link first."},400);
+    let candidate=identifier;
+    if(!candidate){try{const u=new URL(supplied);const parts=u.pathname.split("/").filter(Boolean);let v=parts.pop()||"";if(platform==="facebook"&&v.toLowerCase()==="profile.php")v=u.searchParams.get("id")||"";candidate=decodeURIComponent(v).replace(/^@+/,"");}catch{}}
+    if(!profileLinkIsValid(platform,supplied,candidate))return json({error:"Enter a valid profile link for this platform."},400);
+    profileUrl=supplied;
+   }else{
+    if(identifier.length<2||identifier.length>120||/\\s/.test(identifier))return json({error:"Enter a valid username."},400);
+    profileUrl=profileUrlFor(platform,identifier);
+   }
+   if(!profileUrl)return json({profile_url:null,avatar_url:null,preview_available:false,message:"This platform does not provide a public profile URL preview."});
+   const check=await inspectPublicProfile(platform,identifier,profileUrl);
+   return json({profile_url:profileUrl,avatar_url:check.avatar_url||null,preview_available:true,profile_status:check.status,checked_at:check.checked_at});
+  }
   if(action==="register_username"){
    const platform=String(b.platform||"").toLowerCase();
    if(!socialPlatforms.has(platform))return json({error:"Choose a supported social or app platform."},400);
