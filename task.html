@@ -2811,10 +2811,25 @@ function attachCommentHelper(){
 async function renderSavedUsernameSuggestions(task){
  const select=$("verifiedUsernameSelect");if(!select||!currentUser||!task)return {approved:[],pending:[]};
  const platformKey=getRequiredSocialAccountPlatform(task);if(!platformKey)return {approved:[],pending:[]};
- const {data,error}=await db.from("social_accounts").select("id,username,normalized_identifier,profile_url,verification_status,reverify_required,ownership_verified_at").eq("user_id",currentUser.id).eq("platform",platformKey).in("verification_status",["pending","verified"]).eq("reverify_required",false).order("created_at",{ascending:true}).limit(50);
+ const {data,error}=await db.from("social_accounts").select("id,username,normalized_identifier,profile_url,verification_status,reverify_required,ownership_verified_at,verification_details").eq("user_id",currentUser.id).eq("platform",platformKey).in("verification_status",["pending","verified"]).eq("reverify_required",false).order("created_at",{ascending:true}).limit(50);
  if(error)throw error;
  const approved=[],pending=[],seen=new Set(),isWebsite=platformKey==="website";
- for(const row of data||[]){if(isWebsite&&!row.ownership_verified_at)continue;const raw=String(isWebsite?(row.profile_url||""):(row.normalized_identifier||row.username||"")).trim();const value=isWebsite?raw.replace(/\/+$/,""):raw.replace(/^@+/,"");const key=value.toLowerCase().replace(/^@+/,"");if(!value||seen.has(key))continue;seen.add(key);const item={value,label:isWebsite?value:String(row.username||row.normalized_identifier||"").replace(/^@+/,"@")};if(row.verification_status==="verified")approved.push(item);else pending.push(item);}
+ for(const row of data||[]){
+  if(isWebsite&&!row.ownership_verified_at)continue;
+  const liveStatus=String(row.verification_details?.public_profile_check?.status||"unknown").toLowerCase();
+  const raw=String(isWebsite?(row.profile_url||""):(row.normalized_identifier||row.username||"")).trim();
+  const value=isWebsite?raw.replace(/\/+$/,""):raw.replace(/^@+/,"");
+  const key=value.toLowerCase().replace(/^@+/,"");
+  if(!value||seen.has(key))continue;
+  seen.add(key);
+  const label=isWebsite?value:String(row.username||row.normalized_identifier||"").replace(/^@+/,"@");
+  const item={value,label};
+  if(row.verification_status==="verified"&&row.ownership_verified_at&&(isWebsite||liveStatus==="public"))approved.push(item);
+  else{
+   const suffix=row.verification_status==="verified"&&!row.ownership_verified_at?" · Ownership check required":row.verification_status==="verified"?(liveStatus==="private"?" · Private":liveStatus==="unavailable"?" · Not found":liveStatus==="suspended"?" · Suspended":liveStatus==="changed"?" · Username changed":" · Live status unknown"):" · Pending approval";
+   pending.push({...item,label:label+suffix});
+  }
+ }
  select.innerHTML="";
  if(approved.length){
   const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Select Username";select.appendChild(placeholder);
@@ -3390,7 +3405,8 @@ async function submitProof(){
     const isWebsiteTask = requiredPlatform === "website";
     if (!selectedSavedUsername) {
       showNotice("Select your saved verified username before submitting this task.", "error");
-      $("verifiedUsernameSelect")?.focus();
+      const liveStatus=String(account.verification_details?.public_profile_check?.status||"unknown").toLowerCase();
+      return Boolean(account.ownership_verified_at) && (isWebsiteTask||liveStatus==="public") && (isWebsiteTask?Boolean(account.profile_url):Boolean(accountValue)) && accountValue===selectedUsername;
       return;
     }
     let accountQuery = db.from("social_accounts")
