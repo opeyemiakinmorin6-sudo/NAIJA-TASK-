@@ -2824,9 +2824,10 @@ async function renderSavedUsernameSuggestions(task){
   seen.add(key);
   const label=isWebsite?value:String(row.username||row.normalized_identifier||"").replace(/^@+/,"@");
   const item={value,label};
-  if(row.verification_status==="verified"&&row.ownership_verified_at&&(isWebsite||liveStatus==="public"))approved.push(item);
+  const pictureUsernameVerified=row.verification_details?.profile_proof_verified===true;
+  if(row.verification_status==="verified"&&(isWebsite?Boolean(row.ownership_verified_at):(pictureUsernameVerified||(Boolean(row.ownership_verified_at)&&liveStatus==="public"))))approved.push(item);
   else{
-   const suffix=row.verification_status==="verified"&&!row.ownership_verified_at?" · Ownership check required":row.verification_status==="verified"?(liveStatus==="private"?" · Private":liveStatus==="unavailable"?" · Not found":liveStatus==="suspended"?" · Suspended":liveStatus==="changed"?" · Username changed":" · Live status unknown"):" · Pending approval";
+   const suffix=row.verification_status==="verified"&&!pictureUsernameVerified&&!row.ownership_verified_at?" · Screenshot proof required":row.verification_status==="verified"&&!pictureUsernameVerified?(liveStatus==="private"?" · Private":liveStatus==="unavailable"?" · Not found":liveStatus==="suspended"?" · Suspended":liveStatus==="changed"?" · Username changed":" · Live status unknown"):" · Pending approval";
    pending.push({...item,label:label+suffix});
   }
  }
@@ -3399,7 +3400,7 @@ async function submitProof(){
   const proofText = requiredPlatform ? selectedSavedUsername : $("proofText").value.trim();
   const proofFile = $("proofPhoto").files?.[0];
 
-  // Social tasks use the explicitly selected, already-verified saved account.
+  // Social tasks use the exact saved username whose profile screenshot passed OCR verification.
   let verifiedSubmissionUsername = null;
   if (requiredPlatform) {
     const isWebsiteTask = requiredPlatform === "website";
@@ -3421,7 +3422,9 @@ async function submitProof(){
     const eligibleAccount = (registeredAccounts || []).find(account => {
       const accountValue=String(isWebsiteTask?(account.profile_url||""):(account.normalized_identifier||account.username||"")).trim().replace(isWebsiteTask?/\/+$/:/^@+/g,isWebsiteTask?"":"").toLowerCase();
       const liveStatus=String(account.verification_details?.public_profile_check?.status||"unknown").toLowerCase();
-      return Boolean(account.ownership_verified_at) && (isWebsiteTask||liveStatus==="public") && (isWebsiteTask?Boolean(account.profile_url):Boolean(accountValue)) && accountValue===selectedUsername;
+      const pictureUsernameVerified=account.verification_details?.profile_proof_verified===true;
+      const accountProofVerified=isWebsiteTask?Boolean(account.ownership_verified_at):(pictureUsernameVerified||(Boolean(account.ownership_verified_at)&&liveStatus==="public"));
+      return accountProofVerified && (isWebsiteTask?Boolean(account.profile_url):Boolean(accountValue)) && accountValue===selectedUsername;
     });
     if (!eligibleAccount) {
       const {data:pendingAccounts,error:pendingError} = await db.from("social_accounts").select("id")
