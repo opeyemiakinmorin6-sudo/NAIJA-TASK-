@@ -93,21 +93,23 @@ begin
  or new.proof1_path is distinct from old.proof1_path or new.proof1_submitted_at is distinct from old.proof1_submitted_at
  or new.status is distinct from old.status or new.reviewed_by is distinct from old.reviewed_by
  or new.reviewed_at is distinct from old.reviewed_at or new.reward_paid_at is distinct from old.reward_paid_at
- or new.rejection_reason is distinct from old.rejection_reason then raise exception 'Protected submission fields cannot be changed'; end if;
+ or new.rejection_reason is distinct from old.rejection_reason
+ or new.whatsapp_display_name is distinct from old.whatsapp_display_name
+ or new.posted_link is distinct from old.posted_link then raise exception 'Protected submission fields cannot be changed'; end if;
  if new.proof2_path is distinct from old.proof2_path then
   if old.proof2_path is not null then raise exception 'Proof 2 has already been submitted'; end if;
   if now()<old.proof1_submitted_at+interval '24 hours' then raise exception 'Proof 2 can only be submitted after 24 hours'; end if;
   if new.proof2_path is null then raise exception 'Proof 2 file is required'; end if;
   new.proof2_submitted_at:=now();
+  if new.views_count is null or new.views_count<0 then raise exception 'A valid views count is required with Proof 2'; end if;
+ elsif new.views_count is distinct from old.views_count then
+  raise exception 'Views count can only be submitted together with Proof 2';
  else new.proof2_submitted_at:=old.proof2_submitted_at; end if;
  if new.proof3_path is distinct from old.proof3_path then
   if old.proof3_path is not null then raise exception 'Proof 3 has already been submitted'; end if;
   if new.proof3_path is null then raise exception 'Proof 3 file is required'; end if;
   new.proof3_submitted_at:=now();
  else new.proof3_submitted_at:=old.proof3_submitted_at; end if;
- new.whatsapp_display_name:=left(btrim(coalesce(new.whatsapp_display_name,old.whatsapp_display_name,'')),120);
- if new.views_count is not null and new.views_count<0 then raise exception 'Views count cannot be negative'; end if;
- new.posted_link:=left(btrim(coalesce(new.posted_link,old.posted_link,'')),1000);
  return new;
 end $$;
 create trigger trg_guard_whatsapp_status_tasker_proof_update before update on public.whatsapp_status_submissions
