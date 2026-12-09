@@ -21,43 +21,55 @@ function profileLinkIsValid(platform:string,value:string,identifier:string){
 }
 function domainOf(v:string){try{const u=new URL(v);if(u.protocol!=="https:"||u.username||u.password)return null;const d=u.hostname.toLowerCase().replace(/^www\./,"");if(!/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(d))return null;return d;}catch{return null;}}
 function publicAvatarFromHtml(rawHtml:string,platform:string){
- const meta=rawHtml.match(/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image|twitter:image:src)["'][^>]+content=["']([^"']+)["'][^>]*>/i)
-  ||rawHtml.match(/<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:image|twitter:image|twitter:image:src)["'][^>]*>/i);
- if(!meta?.[1])return null;
- try{
-  const u=new URL(meta[1].replace(/&amp;/g,"&"));
-  if(u.protocol!=="https:"||u.username||u.password)return null;
-  const host=u.hostname.toLowerCase();
-  // Only accept HTTPS image hosts known to belong to the selected platform.
-  // A platform may hide its avatar or block server-side requests; in that case
-  // return null and let the UI keep its normal platform logo.
-  const allowed:Record<string,string[]>={
-   instagram:["cdninstagram.com","fbcdn.net"],
-   facebook:["fbcdn.net","facebook.com"],
-   tiktok:["tiktokcdn.com","tiktokcdn-us.com"],
-   x:["twimg.com"],
-   youtube:["ytimg.com","googleusercontent.com","ggpht.com"],
-   threads:["cdninstagram.com","fbcdn.net"],
-   linkedin:["licdn.com"],
-   spotify:["scdn.co","spotifycdn.com"],
-   audiomack:["audiomack.com"],
-   boomplay:["boomplaymusic.com","boomplay.com"],
-   apple_music:["mzstatic.com","apple.com"],
-   youtube_music:["ytimg.com","googleusercontent.com","ggpht.com"],
-   google_play:["googleusercontent.com","ggpht.com","gstatic.com"],
-   apple_app_store:["mzstatic.com","apple.com"],
-   snapchat:["sc-cdn.net","snapchat.com"],
-   quora:["quoracdn.net"],
-   pinterest:["pinimg.com"],
-   twitch:["ttvnw.net","jtvnw.net"],
-   telegram:["telegram.org","t.me","telegram-cdn.org"],
-   whatsapp:["whatsapp.net","whatsapp.com"]
-  };
-  const hosts=allowed[platform]||[];
-  if(!hosts.some(d=>host===d||host.endsWith("."+d)))return null;
-  return u.toString();
- }catch{return null;}
+ const allowed:Record<string,string[]> = {
+  instagram:["cdninstagram.com","fbcdn.net"], facebook:["fbcdn.net","facebook.com"],
+  tiktok:["tiktokcdn.com","tiktokcdn-us.com"], x:["twimg.com"],
+  youtube:["ytimg.com","googleusercontent.com","ggpht.com"], threads:["cdninstagram.com","fbcdn.net"],
+  linkedin:["licdn.com"], spotify:["scdn.co","spotifycdn.com"], audiomack:["audiomack.com"],
+  boomplay:["boomplaymusic.com","boomplay.com"], apple_music:["mzstatic.com","apple.com"],
+  youtube_music:["ytimg.com","googleusercontent.com","ggpht.com"],
+  google_play:["googleusercontent.com","ggpht.com","gstatic.com"],
+  apple_app_store:["mzstatic.com","apple.com"], snapchat:["sc-cdn.net","snapchat.com"],
+  quora:["quoracdn.net"], pinterest:["pinimg.com"], twitch:["ttvnw.net","jtvnw.net"],
+  telegram:["telegram.org","t.me","telegram-cdn.org"], whatsapp:["whatsapp.net","whatsapp.com"]
+ };
+ const hosts=allowed[platform]||[];
+ const decode=(value:string)=>value.replace(/&amp;/gi,"&").replace(/&#x2f;/gi,"/").replace(/\\u002f/gi,"/").replace(/\\\//g,"/");
+ const trusted=(value:string)=>{
+  try{
+   const u=new URL(decode(value).replace(/&quot;/gi,'"').trim());
+   if(u.protocol!=="https:"||u.username||u.password)return null;
+   const host=u.hostname.toLowerCase();
+   if(!hosts.some(d=>host===d||host.endsWith("."+d)))return null;
+   if(/^(data|blob):/i.test(u.protocol))return null;
+   return u.toString();
+  }catch{return null;}
+ };
+ const candidates:string[]=[];
+ // Parse each meta tag's attributes independently: social sites vary attribute order.
+ for(const tag of rawHtml.match(/<meta\\b[^>]*>/gi)||[]){
+  const attrs:Record<string,string>={};
+  for(const match of tag.matchAll(/([a-zA-Z_:.-]+)\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))/g)){
+   attrs[String(match[1]).toLowerCase()]=String(match[2]??match[3]??match[4]??"");
+  }
+  const key=String(attrs.property||attrs.name||"").toLowerCase();
+  if(["og:image","og:image:url","twitter:image","twitter:image:src"].includes(key)&&attrs.content)candidates.push(attrs.content);
+ }
+ // Some platforms publish the avatar only in their embedded profile JSON.
+ const avatarKeys=/(?:avatar(?:_url|url|larger|medium|thumb)?|profile_pic(?:_url)?|profile_picture|profile_image_url(?:_https)?|profilepicture)/i;
+ const jsonPattern=/"(?:avatar(?:_url|url|larger|medium|thumb)?|profile_pic(?:_url)?|profile_picture|profile_image_url(?:_https)?|profilepicture)"\\s*:\\s*"((?:https?:\\\\?\\/\\\\?\\/|https?:\\/\\/)[^"]{8,1200})"/gi;
+ for(const match of rawHtml.matchAll(jsonPattern))candidates.push(match[1].replace(/\\\\u002[fF]/g,"/").replace(/\\\\\\//g,"/"));
+ // A final conservative scan catches JSON values with escaped slashes and common avatar keys.
+ if(!candidates.length){
+  for(const match of rawHtml.matchAll(/"(?:avatar|profile_pic_url|profile_image_url|profile_image_url_https)"\\s*:\\s*"([^"]{8,1200})"/gi))candidates.push(match[1]);
+ }
+ for(const candidate of candidates){
+  const image=trusted(candidate);
+  if(image)return image;
+ }
+ return null;
 }
+
 async function readProfileProofUsername(admin:any,proofPath:string,mime:string,fileName:string,username:string){
  const apiKey=Deno.env.get("OCR_SPACE_API_KEY");
  if(!apiKey)throw new Error("OCR_SPACE_API_KEY is not configured.");
