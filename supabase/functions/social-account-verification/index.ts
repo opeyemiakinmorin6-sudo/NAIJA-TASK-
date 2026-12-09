@@ -202,8 +202,9 @@ Deno.serve(async(req:Request)=>{
      const check=await inspectPublicProfile(account.platform,account.username,account.profile_url||profileUrlFor(account.platform,account.username));
      const now=check.checked_at||new Date().toISOString();
      const bad=["private","unavailable","suspended","changed"].includes(check.status);
+     const revoke=bad&&details.profile_proof_verified!==true;
      const nextDetails={...details,public_profile_check:check,public_profile_checked_at:now,background_monitor_checked_at:now,...(check.avatar_url?{profile_avatar_url:check.avatar_url}:{})};
-     const patch={verification_details:nextDetails,last_checked_at:now,updated_at:now,...(bad?{verification_status:"revoked",reverify_required:true}:{})};
+     const patch={verification_details:nextDetails,last_checked_at:now,updated_at:now,...(revoke?{verification_status:"revoked",reverify_required:true}:{})};
      const {error:updateError}=await admin.from("social_accounts").update(patch).eq("id",account.id).eq("user_id",account.user_id);
      if(updateError)throw updateError;
      if(bad||previous?.status!==check.status){
@@ -211,7 +212,7 @@ Deno.serve(async(req:Request)=>{
       const {error:eventError}=await admin.from("social_account_events").insert({user_id:account.user_id,social_account_id:account.id,platform:account.platform,event_type:eventType,old_identifier:account.normalized_identifier||account.username,new_identifier:(check as any).detected_username||account.normalized_identifier||account.username,details:{source:"scheduled_background_public_profile_check",previous_status:previous?.status||null,check}});
       if(eventError)throw eventError;
      }
-     return {account_id:account.id,platform:account.platform,status:check.status,revoked:bad,checked_at:now};
+     return {account_id:account.id,platform:account.platform,status:check.status,revoked:revoke,proof_verified:details.profile_proof_verified===true,checked_at:now};
     }));
     results.push(...checked);
    }
@@ -262,7 +263,7 @@ Deno.serve(async(req:Request)=>{
    const username=platform==="website"?domain:entered;
    const publicProfileUrl=platform==="website"?websiteUrl:(websiteUrl||profileUrlFor(platform,entered));
    const initialProfileCheck=isGmailProof?{status:"not_applicable",checked_at:new Date().toISOString(),reason:"Gmail proof is checked by OCR against the entered Gmail address."}:await inspectPublicProfile(platform,entered,publicProfileUrl);
-   if(["private","unavailable","suspended","changed"].includes(initialProfileCheck.status))return json({error:initialProfileCheck.status==="private"?"This account is private. Change it to public before registering it on NAIJA TASK.":initialProfileCheck.status==="changed"?"This profile URL now points to a different username. Check the username and try again.":"This profile is unavailable, suspended or deleted. Check the username and try again.",code:"ACCOUNT_NOT_ACTIVE",profile_check:initialProfileCheck},422);
+   // Live profile status is supplemental information only. The submitted username + profile screenshot is the verification evidence.
    const {data:rows,error:rowsError}=await admin.from("social_accounts").select("id,user_id,platform,username,normalized_identifier,verification_status,reverify_required,verification_details").eq("platform",platform);
    if(rowsError)throw rowsError;
    const existing=(rows||[]).find((r:any)=>String(r.normalized_identifier||r.username||"").replace(/^@+/,"").toLowerCase()===normalized);
@@ -276,31 +277,31 @@ Deno.serve(async(req:Request)=>{
    if(storageError)throw storageError;
    const proof=(files||[]).find((f:any)=>f.name===fileName),mime=String(proof?.metadata?.mimetype||"").toLowerCase(),size=Number(proof?.metadata?.size||0);
    if(!proof||!mime.startsWith("image/")||size<=0||size>5*1024*1024)return json({error:"The uploaded profile picture could not be confirmed. Upload a JPG, PNG or WebP picture under 5 MB again."},400);
-   // OCR confirms visible text only. It cannot prove that the submitter controls the social account.
-   // Keep this pre-check pending until a platform-supported ownership signal or authorized review exists.
-   const manualReview=true;
+   // The NAIJA TASK verification method is the submitted username plus a profile screenshot.
+   // OCR must find the exact username in that image before the account is marked proof-verified.
+   const manualReview=false;
    let ocrResult:any={matched:false,extracted:"",provider:"ocr.space",checked_at:new Date().toISOString()};
    try{ocrResult=await readProfileProofUsername(admin,proofPath,mime,fileName,entered);}
    catch(e){console.error("social proof OCR",e);return json({error:e instanceof Error?e.message:"The username could not be read. Upload a clearer profile picture."},422);}
    if(!ocrResult.matched)return json({error:"The username reader could not find the exact submitted username in this picture. Upload a clear profile screenshot where the username is visible.",code:"USERNAME_IMAGE_MISMATCH",ocr_checked:true},422);
    if(existing&&existing.user_id===uid){
     const now=new Date().toISOString();
-    const details={...(existing.verification_details||{}),task_proof_registration:false,social_ownership_proof:true,proof_type:proofType,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,submitted_gmail:isGmailProof?gmail:null,website_url:platform==="website"?websiteUrl:null,submitted_profile_url:websiteUrl||null,ownership_confirmed:false,profile_identity_match_confirmed:initialProfileCheck.status==="public",review_method:"ocr_precheck_pending_ownership",profile_picture_auto_approved:false,profile_picture_approved_at:null,ocr_username_match:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,profile_avatar_url:initialProfileCheck.avatar_url||null,public_profile_checked_at:initialProfileCheck.checked_at};
-    const {error}=await admin.from("social_accounts").update({username,profile_url:publicProfileUrl||null,website_domain:domain,verification_status:manualReview?"pending":"verified",verification_method:"manual",verified_at:manualReview?null:now,ownership_verified_at:manualReview?null:now,last_checked_at:now,reverify_required:false,verification_details:details,updated_at:now}).eq("id",existing.id).eq("user_id",uid);
+    const details={...(existing.verification_details||{}),task_proof_registration:false,social_ownership_proof:true,proof_type:proofType,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,submitted_gmail:isGmailProof?gmail:null,website_url:platform==="website"?websiteUrl:null,submitted_profile_url:websiteUrl||null,ownership_confirmed:false,profile_proof_verified:true,profile_proof_verified_at:now,profile_identity_match_confirmed:initialProfileCheck.status==="public",review_method:"profile_picture_username_ocr",profile_picture_auto_approved:true,profile_picture_approved_at:now,ocr_username_match:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,profile_avatar_url:initialProfileCheck.avatar_url||null,public_profile_checked_at:initialProfileCheck.checked_at};
+    const {error}=await admin.from("social_accounts").update({username,profile_url:publicProfileUrl||null,website_domain:domain,verification_status:"verified",verification_method:"profile_picture_username",verified_at:now,ownership_verified_at:null,last_checked_at:now,reverify_required:false,verification_details:details,updated_at:now}).eq("id",existing.id).eq("user_id",uid);
     if(error)throw error;
-    await admin.from("social_account_events").insert({user_id:uid,social_account_id:existing.id,platform,event_type:"profile_proof_ocr_passed_pending_ownership",old_identifier:normalized,new_identifier:normalized,details:{proof_path:proofPath,ocr_username_match:true,approved_at:null,proof_type:proofType,live_profile_status:initialProfileCheck.status}});
-    return json({submitted:true,verified:false,approved:false,pending:true,message:"The username matched your screenshot. This confirms the picture text, not account ownership, so the account remains pending until ownership is confirmed."});
+    await admin.from("social_account_events").insert({user_id:uid,social_account_id:existing.id,platform,event_type:"profile_picture_username_verified",old_identifier:normalized,new_identifier:normalized,details:{proof_path:proofPath,ocr_username_match:true,proof_verified_at:now,proof_type:proofType,live_profile_status:initialProfileCheck.status}});
+    return json({submitted:true,verified:true,approved:true,pending:false,message:"Your profile screenshot and username matched. Your NAIJA TASK picture-and-username verification is approved."});
    }
    // Keep existing verified usernames intact. A member may own multiple
    // distinct accounts on the same platform; the unique platform/account key
    // prevents another member from registering the same social identity.
    const now=new Date().toISOString();
    const profileUrl=publicProfileUrl;
-   const details={task_proof_registration:false,social_ownership_proof:true,proof_type:proofType,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,submitted_gmail:isGmailProof?gmail:null,website_url:platform==="website"?websiteUrl:null,submitted_profile_url:websiteUrl||null,ownership_confirmed:false,profile_identity_match_confirmed:initialProfileCheck.status==="public",review_method:"ocr_precheck_pending_ownership",profile_picture_auto_approved:false,profile_picture_approved_at:null,ocr_username_match:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,profile_avatar_url:initialProfileCheck.avatar_url||null,public_profile_checked_at:initialProfileCheck.checked_at};
-   const {data:account,error:createError}=await admin.from("social_accounts").insert({user_id:uid,platform,platform_user_id:normalized,username,normalized_identifier:normalized,profile_url:profileUrl||null,website_domain:domain,account_type:accountTypes[platform]||"other",verification_method:"manual",verification_status:manualReview?"pending":"verified",verified_at:manualReview?null:now,ownership_verified_at:manualReview?null:now,last_checked_at:now,reverify_required:false,verification_details:details}).select("id,platform,username,profile_url,verification_status,verification_method,reverify_required,created_at,updated_at,normalized_identifier,verification_details").single();
+   const details={task_proof_registration:false,social_ownership_proof:true,proof_type:proofType,proof_bucket:"task-proofs",proof_path:proofPath,proof_uploaded_at:now,submitted_gmail:isGmailProof?gmail:null,website_url:platform==="website"?websiteUrl:null,submitted_profile_url:websiteUrl||null,ownership_confirmed:false,profile_proof_verified:true,profile_proof_verified_at:now,profile_identity_match_confirmed:initialProfileCheck.status==="public",review_method:"profile_picture_username_ocr",profile_picture_auto_approved:true,profile_picture_approved_at:now,ocr_username_match:true,ocr_checked_at:ocrResult.checked_at,ocr_provider:ocrResult.provider,public_profile_check:initialProfileCheck,profile_avatar_url:initialProfileCheck.avatar_url||null,public_profile_checked_at:initialProfileCheck.checked_at};
+   const {data:account,error:createError}=await admin.from("social_accounts").insert({user_id:uid,platform,platform_user_id:normalized,username,normalized_identifier:normalized,profile_url:profileUrl||null,website_domain:domain,account_type:accountTypes[platform]||"other",verification_method:"profile_picture_username",verification_status:"verified",verified_at:now,ownership_verified_at:null,last_checked_at:now,reverify_required:false,verification_details:details}).select("id,platform,username,profile_url,verification_status,verification_method,reverify_required,created_at,updated_at,normalized_identifier,verification_details").single();
    if(createError)throw createError;
-   await admin.from("social_account_events").insert({user_id:uid,social_account_id:account.id,platform,event_type:"profile_proof_ocr_passed_pending_ownership",new_identifier:normalized,details:{proof_path:proofPath,ocr_username_match:true,approved_at:null,live_profile_status:initialProfileCheck.status}});
-   return json({account,submitted:true,verified:false,approved:false,pending:true,message:"The username matched your screenshot. This confirms the picture text, not account ownership, so the account remains pending until ownership is confirmed."});
+   await admin.from("social_account_events").insert({user_id:uid,social_account_id:account.id,platform,event_type:"profile_picture_username_verified",new_identifier:normalized,details:{proof_path:proofPath,ocr_username_match:true,proof_verified_at:now,live_profile_status:initialProfileCheck.status}});
+   return json({account,submitted:true,verified:true,approved:true,pending:false,message:"Your profile screenshot and username matched. Your NAIJA TASK picture-and-username verification is approved."});
   }
   if(action==="recheck_profile_proof"){
    const accountId=String(b.account_id||"");
