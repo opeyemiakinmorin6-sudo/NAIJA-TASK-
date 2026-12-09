@@ -3405,12 +3405,11 @@ async function submitProof(){
     const isWebsiteTask = requiredPlatform === "website";
     if (!selectedSavedUsername) {
       showNotice("Select your saved verified username before submitting this task.", "error");
-      const liveStatus=String(account.verification_details?.public_profile_check?.status||"unknown").toLowerCase();
-      return Boolean(account.ownership_verified_at) && (isWebsiteTask||liveStatus==="public") && (isWebsiteTask?Boolean(account.profile_url):Boolean(accountValue)) && accountValue===selectedUsername;
+      $("verifiedUsernameSelect")?.focus();
       return;
     }
     let accountQuery = db.from("social_accounts")
-      .select("id,username,normalized_identifier,profile_url,verification_details")
+      .select("id,username,normalized_identifier,profile_url,verification_details,ownership_verified_at")
       .eq("user_id", currentUser.id)
       .eq("platform", requiredPlatform)
       .eq("reverify_required", false)
@@ -3421,7 +3420,8 @@ async function submitProof(){
     const selectedUsername=String(selectedSavedUsername||"").trim().replace(/^@+/,"").toLowerCase();
     const eligibleAccount = (registeredAccounts || []).find(account => {
       const accountValue=String(isWebsiteTask?(account.profile_url||""):(account.normalized_identifier||account.username||"")).trim().replace(isWebsiteTask?/\/+$/:/^@+/g,isWebsiteTask?"":"").toLowerCase();
-      return (isWebsiteTask?Boolean(account.profile_url):Boolean(accountValue)) && accountValue===selectedUsername;
+      const liveStatus=String(account.verification_details?.public_profile_check?.status||"unknown").toLowerCase();
+      return Boolean(account.ownership_verified_at) && (isWebsiteTask||liveStatus==="public") && (isWebsiteTask?Boolean(account.profile_url):Boolean(accountValue)) && accountValue===selectedUsername;
     });
     if (!eligibleAccount) {
       const {data:pendingAccounts,error:pendingError} = await db.from("social_accounts").select("id")
