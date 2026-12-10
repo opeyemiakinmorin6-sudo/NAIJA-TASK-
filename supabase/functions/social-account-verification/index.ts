@@ -357,6 +357,18 @@ Deno.serve(async(req:Request)=>{
    }
    return json({ok:true,checked:results.length,avatars_found:results.filter(x=>x.avatar_found).length,results,checked_at:new Date().toISOString()});
   }
+  if(action==="remove_username"){
+   const accountId=String(b.account_id||"").trim();
+   if(!/^[0-9a-f-]{36}$/i.test(accountId))return json({error:"Choose a valid saved username to remove."},400);
+   const {data:account,error:accountError}=await admin.from("social_accounts").select("id,user_id,platform,username,verification_details").eq("id",accountId).eq("user_id",uid).maybeSingle();
+   if(accountError)throw accountError;
+   if(!account)return json({error:"That saved username was not found. Refresh your accounts and try again."},404);
+   const now=new Date().toISOString();
+   const details={...(account.verification_details||{}),user_removed:true,user_removed_at:now,profile_proof_verified:false,profile_picture_auto_approved:false,removal_reason:"Removed by account owner"};
+   const {error:updateError}=await admin.from("social_accounts").update({verification_status:"revoked",reverify_required:true,verified_at:null,ownership_verified_at:null,verification_details:details,updated_at:now}).eq("id",account.id).eq("user_id",uid);
+   if(updateError)throw updateError;
+   return json({ok:true,removed:true,account_id:account.id,message:"The username has been removed from your saved accounts and can no longer be selected for tasks."});
+  }
   if(action==="list"){
    const {data:accounts,error}=await admin.from("social_accounts").select("id,platform,username,profile_url,account_type,verification_method,verification_status,verified_at,ownership_verified_at,reverify_required,website_domain,verification_details,created_at,updated_at,normalized_identifier").eq("user_id",uid).order("created_at",{ascending:false});
    if(error)throw error;
