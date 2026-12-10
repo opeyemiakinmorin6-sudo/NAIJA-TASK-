@@ -9,30 +9,38 @@
       document.head.appendChild(navStyle);
     }
     const markNavigating=()=>document.documentElement.classList.add("nt-page-leaving");
+    const file = (location.pathname.split("/").pop() || "index.html").toLowerCase();
+    const isWorkspaceRoot=["dashboard.html","poster-dashboard.html","admin.html"].includes(file);
+    /* A workspace root needs its own same-URL history entry, including after refresh.
+       This makes the first browser Back action stay inside the signed-in workspace. */
+    const armWorkspaceBackGuard=()=>{
+      if(!isWorkspaceRoot)return;
+      if(!history.state?.ntDashboardStay){
+        history.pushState({...(history.state||{}),ntDashboardStay:true},"",location.href);
+      }
+    };
+    if(isWorkspaceRoot){
+      armWorkspaceBackGuard();
+      if(!window.__ntDashboardStayGuardInstalled){
+        window.__ntDashboardStayGuardInstalled=true;
+        window.addEventListener("popstate",()=>{
+          /* Re-arm after Back consumes the guard entry. */
+          armWorkspaceBackGuard();
+        });
+        window.addEventListener("pageshow",()=>{
+          document.documentElement.classList.remove("nt-page-leaving");
+          armWorkspaceBackGuard();
+        });
+      }
+      return;
+    }
     document.addEventListener("click",event=>{
       const link=event.target.closest && event.target.closest("a[href]");
       if(!link||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||link.target==="_blank"||link.hasAttribute("download"))return;
       try{const target=new URL(link.href,location.href);if(target.origin===location.origin&&target.href!==location.href)markNavigating();}catch(_){}
     },true);
     window.addEventListener("pagehide",markNavigating,{once:true});
-    window.addEventListener("popstate",()=>{const currentFile=(location.pathname.split("/").pop()||"index.html").toLowerCase();if(!["dashboard.html","poster-dashboard.html","admin.html"].includes(currentFile))markNavigating();});
-    const file = (location.pathname.split("/").pop() || "index.html").toLowerCase();
-    /* A dashboard is a workspace root: browser Back must not dump a signed-in member onto the public homepage or login screen. */
-    if(["dashboard.html","poster-dashboard.html","admin.html"].includes(file)){
-      /* Always create a fresh same-URL history guard on each document load.
-         history.state survives refresh, so it must not be used to decide whether
-         this document needs its own guard entry. */
-      if(!window.__ntDashboardStayGuardInstalled){
-        window.__ntDashboardStayGuardInstalled=true;
-        history.pushState({...(history.state||{}),ntDashboardStay:true},"",location.href);
-        window.addEventListener("popstate",()=>{
-          /* Back has landed on the immediately preceding dashboard URL entry.
-             Re-arm the guard without changing the visible page. */
-          history.pushState({...(history.state||{}),ntDashboardStay:true},"",location.href);
-        });
-      }
-      return;
-    }
+    window.addEventListener("popstate",()=>markNavigating());
     const adminFiles = ["admin-payments.html"];
     const posterFiles = ["poster-job.html", "poster-payment.html", "post-job.html", "post-business.html"];
     const fallback = adminFiles.includes(file) ? "admin.html" :
