@@ -170,7 +170,24 @@ const webPlatforms=new Set(["website"]);
 function notice(message,type="info"){const n=$("notice");n.className="notice show "+(type==="success"?"ok":type==="error"?"bad":"info");n.textContent=message;}
 function submitFeedback(message,type="info"){const box=$("submitFeedback");if(!box)return;box.className="submit-feedback "+(type==="error"?"error":type==="success"?"":"info");box.textContent=message;box.classList.remove("hidden");}
 function showClaimHelp(platform,identifier){const box=$("claimHelp");const subject="NAIJA TASK account ownership review";const body="Hello NAIJA TASK Support,\\n\\nI am trying to verify an account that is reported as already registered. Please help me review ownership and recover access safely.\\n\\nPlatform: "+platform+"\\nUsername/domain: "+identifier+"\\n\\nI understand the account must remain unverified until ownership is confirmed."; $("claimSupport").href="mailto:naijataskofficia@gmail.com?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(body);box.classList.remove("hidden");}
-async function session(){const {data,error}=await sb.auth.getSession();if(error||!data.session){const returnTo=location.pathname+location.search+location.hash;location.replace("login.html?redirect="+encodeURIComponent(returnTo));return null;}return data.session;}
+async function session(){
+ let sessionData=null,sessionError=null;
+ for(let attempt=0;attempt<3;attempt++){
+  const result=await sb.auth.getSession();
+  sessionData=result.data;
+  sessionError=result.error;
+  if(!sessionError&&sessionData?.session) return sessionData.session;
+  if(sessionError) break;
+  if(attempt<2) await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));
+ }
+ if(sessionError){
+  notice("We couldn't restore your saved sign-in because the connection is unstable. Your account has not been signed out. Please refresh when your connection is steady.","error");
+  return null;
+ }
+ const returnTo=location.pathname+location.search+location.hash;
+ location.replace("login.html?redirect="+encodeURIComponent(returnTo));
+ return null;
+}
 async function call(action,payload={}){const s=await session();if(!s)return null;let timer;try{const pending=sb.functions.invoke("social-account-verification",{body:{action,...payload}});const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error("Verification is taking longer than expected. Your proof may still be processing. Refresh your accounts before trying again.")),25000);});const {data,error}=await Promise.race([pending,timeout]);if(error){let message=data?.error||"";let responseBody=data||{};const context=error.context;if(context){try{responseBody=await context.clone().json();message=message||responseBody?.error||responseBody?.message||"";}catch{try{message=message||(await context.clone().text()).slice(0,300);}catch{}}}const err=new Error(message||error.message||"The verification service could not complete this request. Please try again.");err.code=responseBody?.code||"";throw err;}if(data?.error)throw new Error(data.error);if(!data)throw new Error("The verification service returned an empty response. Refresh your accounts before trying again.");return data;}finally{clearTimeout(timer);}}
 let profilePreviewTimer=null,profilePreviewSequence=0;
 const linkPlatforms=new Set(["audiomack","boomplay","facebook","linkedin","quora","spotify"]);
