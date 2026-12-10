@@ -15,8 +15,15 @@
       try{const target=new URL(link.href,location.href);if(target.origin===location.origin&&target.href!==location.href)markNavigating();}catch(_){}
     },true);
     window.addEventListener("pagehide",markNavigating,{once:true});
-    window.addEventListener("popstate",markNavigating);
+    window.addEventListener("popstate",()=>{const currentFile=(location.pathname.split("/").pop()||"index.html").toLowerCase();if(!["dashboard.html","poster-dashboard.html","admin.html"].includes(currentFile))markNavigating();});
     const file = (location.pathname.split("/").pop() || "index.html").toLowerCase();
+    /* A dashboard is a workspace root: browser Back must not dump a signed-in member onto the public homepage or login screen. */
+    if(["dashboard.html","poster-dashboard.html","admin.html"].includes(file)){
+      const stayState={...(history.state||{}),ntDashboardStay:true};
+      if(!history.state?.ntDashboardStay)history.pushState(stayState,"",location.href);
+      window.addEventListener("popstate",()=>{history.pushState({...(history.state||{}),ntDashboardStay:true},"",location.href);});
+      return;
+    }
     const adminFiles = ["admin-payments.html"];
     const posterFiles = ["poster-job.html", "poster-payment.html", "post-job.html", "post-business.html"];
     const fallback = adminFiles.includes(file) ? "admin.html" :
