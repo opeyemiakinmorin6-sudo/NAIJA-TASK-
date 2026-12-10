@@ -141,24 +141,25 @@ function platformChanged(){
  updatePlatformBrand(platform);
  activeChallenge=null;$("challengeCard").classList.add("hidden");
  $("challengeResult").className="challenge-result";$("challengeResult").textContent="";
- const isWebsite=platform==="website",needsGmail=false,needsLink=new Set(["audiomack","boomplay","facebook","linkedin","quora","spotify"]).has(platform);
+ const isWebsite=platform==="website",needsGmail=isWebsite,needsLink=new Set(["audiomack","boomplay","facebook","linkedin","quora","spotify"]).has(platform);
  const requirementTitle=isWebsite?"WEBSITE LINK + GMAIL VERIFICATION":needsLink?"PROFILE LINK + PICTURE VERIFICATION":"USERNAME + PICTURE VERIFICATION";
  const requirementText=isWebsite?"Enter your website link and Gmail address to verify website ownership.":needsLink?"Paste the full public profile link and upload a picture showing that same profile.":"Enter your "+(platform==="telegram"?"Telegram username":"username")+" and upload a picture clearly showing it.";
  $("requirementTitle").textContent=requirementTitle;
  $("requirementText").textContent=requirementText;
  $("requestedPlatformBrand").querySelector("small").textContent=isWebsite?"WEBSITE & GMAIL CHECK":needsLink?"PROFILE LINK VERIFICATION":"USERNAME VERIFICATION";
  $("socialFields").classList.remove("hidden");$("websiteFields").classList.toggle("hidden",!isWebsite);
- $("identifier").classList.toggle("hidden",needsGmail||needsLink);$("identifierLabel").classList.toggle("hidden",needsGmail||needsLink);
+ $("identifier").classList.toggle("hidden",isWebsite||needsLink);$("identifierLabel").classList.toggle("hidden",isWebsite||needsLink);
   $("identifierLabel").textContent=platform==="telegram"?"Telegram username":"Username / public account name";
   $("identifier").placeholder=platform==="telegram"?"Enter your Telegram username, with or without @":"Enter your username or public profile name";
  $("gmailWrap").classList.toggle("hidden",!needsGmail);$("profileLinkWrap").classList.toggle("hidden",!needsLink);
  hideProfilePreview();
- $("proofLabel").textContent=isWebsite?"Screenshot showing your Gmail address":needsLink?"Picture showing the linked profile":"Picture showing your username";
- $("proofHelp").textContent=isWebsite?"Upload a clear screenshot showing the Gmail address you entered.":needsLink?"Upload a clear screenshot of the same public profile from your link.":"Upload a clear screenshot showing the exact username you entered.";
- $("methodHint").textContent=isWebsite?"Enter your website link and Gmail address, then upload a screenshot showing the Gmail address.":needsLink?"Paste your full public profile link and upload a picture showing the same profile.":"Enter your username and upload a picture showing the same username.";
+ $("proofLabel").textContent=needsLink?"Picture showing the linked profile":"Picture showing your username";
+ $("proofLabel").classList.toggle("hidden",isWebsite);$("accountProof").classList.toggle("hidden",isWebsite);$("proofHelp").classList.toggle("hidden",isWebsite);
+ $("proofHelp").textContent=needsLink?"Upload a clear screenshot of the same public profile from your link.":"Upload a clear screenshot showing the exact username you entered.";
+ $("methodHint").textContent=isWebsite?"Enter your website URL and Gmail address. We will email you a one-time code, then your website request goes to Admin review.":needsLink?"Paste your full public profile link and upload a picture showing the same profile.":"Enter your username and upload a picture showing the same username.";
  $("addBtn").textContent="Submit for verification";
  $("verificationInfoTitle").textContent=isWebsite?"Website and Gmail verification":needsLink?"Profile link and picture verification":"Username and picture verification";
- $("verificationInfoText").textContent=isWebsite?"Your website link and Gmail details are checked for ownership.":needsLink?"Your profile link and picture are checked together. Unchanged approved profiles stay verified.":"Your username and picture are checked together. Unchanged approved usernames stay verified.";
+ $("verificationInfoText").textContent=isWebsite?"Website verification uses a Gmail one-time code followed by Admin review.":needsLink?"Your profile link and picture are checked together. Unchanged approved profiles stay verified.":"Your username and picture are checked together. Unchanged approved usernames stay verified.";
 }
 
 
@@ -262,12 +263,15 @@ async function addAccount(){
  const btn=$("addBtn"),platform=$("platform").value;
  if(!platform){notice("Choose the platform you use for this task.","error");return;}
  const isWebsite=platform==="website",needsGmail=false,needsLink=new Set(["audiomack","boomplay","facebook","linkedin","quora","spotify"]).has(platform);
- const gmail=needsGmail?$("gmailAddress").value.trim().toLowerCase():"";
+ const gmail=isWebsite?$("gmailAddress").value.trim().toLowerCase():"";
  const websiteUrl=isWebsite?$("websiteUrl").value.trim():"";
  const profileUrl=needsLink?$("profileLink").value.trim():isWebsite?websiteUrl:"";
- let identifier=needsGmail?gmail:$("identifier").value.trim().replace(/^@+/,"");
- if(needsGmail&&!/^[^\s@]+@gmail\.com$/i.test(gmail)){notice("Enter a valid Gmail address ending in @gmail.com.","error");$("gmailAddress").focus();return;}
- if(isWebsite){try{const u=new URL(websiteUrl);if(u.protocol!=="https:")throw new Error();}catch{notice("Enter a valid website URL beginning with https://.","error");$("websiteUrl").focus();return;}}
+ let identifier=isWebsite?gmail:$("identifier").value.trim().replace(/^@+/,"");
+ if(isWebsite&&!/^[a-z0-9._%+-]+@gmail\.com$/i.test(gmail)){notice("Enter a valid Gmail address ending in @gmail.com.","error");$("gmailAddress").focus();return;}
+ if(isWebsite){try{const u=new URL(websiteUrl);if(u.protocol!=="https:"||u.username||u.password)throw new Error();}catch{notice("Enter a valid website URL beginning with https://.","error");$("websiteUrl").focus();return;}
+  btn.disabled=true;btn.textContent="Sending Gmail code…";
+  try{const data=await call("create",{platform:"website",profile_url:websiteUrl,website_email:gmail});activeChallenge={account:data.account,challenge_id:data.challenge_id,method:"email_otp"};$("challengeTitle").textContent="Verify your Gmail address";$("challengeHelp").textContent="Enter the 6-digit code we sent to "+gmail+". The code expires in 15 minutes.";$("challengeTarget").textContent="Website: "+websiteUrl+" · Gmail: "+gmail;$("emailOtpFields").classList.remove("hidden");$("verifyEmailBtn").classList.remove("hidden");$("reviewBtn").classList.add("hidden");$("challengeResult").className="challenge-result";$("challengeResult").textContent="";$("challengeCard").classList.remove("hidden");$("challengeCard").scrollIntoView({behavior:"smooth",block:"start"});notice(data.message||"A verification code has been sent to your Gmail address.","success");await loadAccounts();}catch(e){notice(e.message||"Could not start website verification.","error");}finally{btn.disabled=false;btn.textContent="Submit for verification";}return;
+ }
  if(needsLink){try{const u=new URL(profileUrl);if(u.protocol!=="https:"||u.username||u.password)throw new Error();const host=u.hostname.toLowerCase().replace(/^www\./,"");const allowed={facebook:["facebook.com","fb.com"],linkedin:["linkedin.com"],quora:["quora.com"],spotify:["spotify.com"],audiomack:["audiomack.com"],boomplay:["boomplay.com","boomplaymusic.com"]}[platform]||[];if(!allowed.some(d=>host===d||host.endsWith("."+d)))throw new Error();const parts=u.pathname.split("/").filter(Boolean);let candidate=parts.pop()||"";if(platform==="facebook"&&candidate.toLowerCase()==="profile.php")candidate=u.searchParams.get("id")||"";identifier=decodeURIComponent(candidate).replace(/^@+/,"");if(!identifier||identifier.length<2)throw new Error();}catch{notice("Paste a valid "+({facebook:"Facebook",linkedin:"LinkedIn",quora:"Quora",spotify:"Spotify",audiomack:"Audiomack",boomplay:"Boomplay"}[platform]||"platform")+" profile link that includes the account name.","error");$("profileLink").focus();return;}}
  if(!needsGmail&&!needsLink&&(!identifier||identifier.length<2)){notice("Enter the account username first.","error");$("identifier").focus();return;}
  const proofFile=$("accountProof")?.files?.[0];
