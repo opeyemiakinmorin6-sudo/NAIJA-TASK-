@@ -186,7 +186,7 @@ async function loadAccounts(){
   const data=await call("list");if(!data)return;
   const root=$("accounts");
   const all=(data.accounts||[]).filter(account=>account.verification_details?.user_removed!==true);
-  const approved=all.filter(a=>{const state=String(a.verification_status||"").toLowerCase();const check=String(a.verification_details?.public_profile_check?.status||"unknown").toLowerCase();const pictureProof=a.verification_details?.profile_proof_verified===true;return state==="verified"&&!a.reverify_required&&(a.platform==="website"||(pictureProof&&check==="public"));}).length;
+  const approved=all.filter(a=>{const state=String(a.verification_status||"").toLowerCase();const check=String(a.verification_details?.public_profile_check?.status||"unknown").toLowerCase();const pictureProof=a.verification_details?.profile_proof_verified===true;const adminReviewed=Boolean(a.ownership_verified_at&&a.verification_details?.admin_reviewed_at);const liveAccepted=check==="public"||(adminReviewed&&["unknown","not_supported"].includes(check));return state==="verified"&&!a.reverify_required&&(a.platform==="website"||(pictureProof&&liveAccepted));}).length;
   const review=all.filter(a=>String(a.verification_status||"").toLowerCase()==="pending"&&!a.reverify_required).length;
   const attention=all.filter(a=>{const state=String(a.verification_status||"").toLowerCase();const check=String(a.verification_details?.public_profile_check?.status||"unknown").toLowerCase();const pictureProof=a.verification_details?.profile_proof_verified===true;return a.reverify_required||["rejected","revoked","failed"].includes(state)||(state==="verified"&&a.platform!=="website"&&(!pictureProof||check!=="public"));}).length;
   $("accountSummary").innerHTML="<div class=\"summary-item\"><strong>"+approved+"</strong><span>Screenshot proof passed</span></div><div class=\"summary-item\"><strong>"+review+"</strong><span>In review</span></div><div class=\"summary-item\"><strong>"+attention+"</strong><span>Needs attention</span></div>";
@@ -202,8 +202,10 @@ async function loadAccounts(){
     const checkStatus=String(check.status||"unknown").toLowerCase();
     const pending=state==="pending"&&!account.reverify_required;
     const pictureProof=account.verification_details?.profile_proof_verified===true;
-    const approved=state==="verified"&&!account.reverify_required&&(key==="website"||(pictureProof&&checkStatus==="public"));
-    const needsAttention=account.reverify_required||["rejected","revoked","failed"].includes(state)||(state==="verified"&&key!=="website"&&(!pictureProof||checkStatus!=="public"));
+    const adminReviewed=Boolean(account.ownership_verified_at&&account.verification_details?.admin_reviewed_at);
+    const liveAccepted=checkStatus==="public"||(adminReviewed&&["unknown","not_supported"].includes(checkStatus));
+    const approved=state==="verified"&&!account.reverify_required&&(key==="website"||(pictureProof&&liveAccepted));
+    const needsAttention=account.reverify_required||["rejected","revoked","failed"].includes(state)||(state==="verified"&&key!=="website"&&(!pictureProof||!liveAccepted));
     const reason=String(check.reason||account.verification_details?.reason||"");
     let signal="unknown",signalLabel=pictureProof?"ℹ Live profile status unavailable":"⚠ Status unknown";
     if(checkStatus==="public"){signal="active";signalLabel="✓ Active";}
@@ -213,7 +215,7 @@ async function loadAccounts(){
     else if(checkStatus==="changed"||account.reverify_required&&/changed|different username|username mismatch/i.test(reason)){signal="changed";signalLabel="↻ Username changed";}
     else if(pending){signal="pending";signalLabel="◷ Verification pending";}
     
-    const label=approved?(key==="website"?"✓ Website verified":pictureProof?"✓ Screenshot + username verified":"✓ Verified · profile active"):needsAttention?"Needs attention":pending?(key==="website"&&account.verification_details?.gmail_verified?"Gmail confirmed · review pending":checkStatus==="unknown"?"Submitted · Account not confirmed":"Submitted · In review"):state.replaceAll("_"," ");
+    const label=approved?(key==="website"?"✓ Website verified":checkStatus==="public"?"✓ Screenshot + username verified":"✓ Admin reviewed · manual profile check"):needsAttention?"Needs attention":pending?(key==="website"&&account.verification_details?.gmail_verified?"Gmail confirmed · review pending":checkStatus==="unknown"?"Submitted · Account not confirmed":"Submitted · In review"):state.replaceAll("_"," ");
     const handle=key==="website"?(account.website_domain||account.username):String(account.username||"").trim().replace(/^@+/,"");
     const detail=account&&(needsAttention)?(account.verification_details?.rejection_reason||reason||(checkStatus!=="public"?"The current public profile could not be confirmed. Check the username and refresh or submit updated proof.":"")||account.verification_details?.message||"This profile needs attention. Check the username and submit a fresh profile screenshot."):"";
     const signalHelp=signal==="pending"&&checkStatus==="unknown"?"Your screenshot username matched, but the platform could not confirm that this account exists. It is not approved for tasks until the account can be confirmed.":signal==="unknown"?"The platform did not provide enough information to confirm current profile status.":signal==="active"?"The public profile page was reached and the submitted username was found.":signal==="private"?"The platform identified this profile as private.":signal==="deleted"?"The platform reported this profile as unavailable; deletion is not independently confirmed.":signal==="banned"?"The platform page indicates suspension or disabling; NAIJA TASK cannot confirm the exact enforcement reason.":signal==="changed"?"The saved username appears different from the current profile.":"";
