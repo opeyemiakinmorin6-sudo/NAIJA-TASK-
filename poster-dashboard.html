@@ -1104,7 +1104,10 @@ async function checkPoster(){
   let user = null;
   for(let attempt=0;attempt<6;attempt++){
     const {data,error}=await supabaseClient.auth.getSession();
-    if(error)throw error;
+    if(error){
+      showError("Your saved login is taking longer than expected to load. Please wait a moment and refresh; you have not been signed out.");
+      return null;
+    }
     user=data?.session?.user||null;
     if(user)break;
     if(attempt<5)await new Promise(resolve=>setTimeout(resolve,250+attempt*250));
