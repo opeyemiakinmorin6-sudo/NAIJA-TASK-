@@ -2839,7 +2839,11 @@ async function renderSavedUsernameSuggestions(task){
   const liveCheckAccepted=liveStatus==="public"||screenshotAutoApproved||(adminReviewed&&["unknown","not_supported","not_checked"].includes(liveStatus));
   if(row.verification_status==="verified"&&(isWebsite?Boolean(row.ownership_verified_at):(pictureUsernameVerified&&liveCheckAccepted)))approved.push(item);
   else{
-   let suffix=" · Pending approval";
+   let suffix=" · Awaiting website check";
+   if(!isWebsite&&row.verification_status==="pending"){
+    const hasSavedProof=!!row.verification_details?.proof_path&&row.verification_details?.ocr_username_match===true;
+    suffix=hasSavedProof?" · Approval sync needed":" · Screenshot required";
+   }
    if(row.verification_status==="verified"){
     suffix=!pictureUsernameVerified?" · Screenshot proof required":liveStatus==="private"?" · Private profile":liveStatus==="unavailable"?" · Profile unavailable":liveStatus==="suspended"?" · Suspended":liveStatus==="changed"?" · Username changed":" · Live status needs review";
    }
@@ -2850,10 +2854,10 @@ async function renderSavedUsernameSuggestions(task){
  if(approved.length){
   const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Select Username";select.appendChild(placeholder);
   for(const item of approved){const o=document.createElement("option");o.value=item.value;o.textContent=item.label;select.appendChild(o);}
-  for(const item of pending){const o=document.createElement("option");o.value="";o.disabled=true;o.textContent=item.label+" · Pending approval";select.appendChild(o);}
+  for(const item of pending){const o=document.createElement("option");o.value="";o.disabled=true;o.textContent=item.label;select.appendChild(o);}
   select.disabled=false;select.classList.remove("nt-username-locked");
  }else{
-  const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent=pending.length?"Awaiting approval · Tap to view":"Verify account first · Tap here";select.appendChild(placeholder);
+  const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent=pending.length?(pending[0].label.includes("Screenshot required")?"Complete verification · Tap to view":"Check verification status · Tap to view"):"Verify account first · Tap here";select.appendChild(placeholder);
   select.disabled=false;select.classList.add("nt-username-locked");
  }
  return {approved,pending};
