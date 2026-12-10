@@ -198,8 +198,15 @@ function getTaskId() {
 }
 
 async function requireUser() {
-  const {data:authData,error:authError}=await db.auth.getUser();
-  if(authError) throw authError;
+  let authData=null,authError=null;
+  for(let attempt=0;attempt<3;attempt++){
+    const result=await db.auth.getUser();
+    authData=result.data;
+    authError=result.error;
+    if(!authError&&authData?.user)break;
+    if(attempt<2)await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));
+  }
+  if(authError)throw new Error("We couldn't confirm your Poster sign-in because the connection is unstable. Your session has not been cleared. Please try again.");
   const user=authData?.user;
 
   if(!user){
