@@ -2826,7 +2826,9 @@ async function renderSavedUsernameSuggestions(task){
   const label=isWebsite?value:String(row.username||row.normalized_identifier||"").replace(/^@+/,"@");
   const item={value,label};
   const pictureUsernameVerified=row.verification_details?.profile_proof_verified===true;
-  if(row.verification_status==="verified"&&(isWebsite?Boolean(row.ownership_verified_at):(pictureUsernameVerified&&liveStatus==="public")))approved.push(item);
+  const adminReviewed=Boolean(row.ownership_verified_at&&row.verification_details?.admin_reviewed_at);
+  const liveCheckAccepted=liveStatus==="public"||(adminReviewed&&["unknown","not_supported"].includes(liveStatus));
+  if(row.verification_status==="verified"&&(isWebsite?Boolean(row.ownership_verified_at):(pictureUsernameVerified&&liveCheckAccepted)))approved.push(item);
   else{
    const suffix=row.verification_status==="verified"&&!pictureUsernameVerified&&!row.ownership_verified_at?" · Screenshot proof required":row.verification_status==="verified"&&!pictureUsernameVerified?(liveStatus==="private"?" · Private":liveStatus==="unavailable"?" · Not found":liveStatus==="suspended"?" · Suspended":liveStatus==="changed"?" · Username changed":" · Live status unknown"):" · Pending approval";
    pending.push({...item,label:label+suffix});
@@ -3424,7 +3426,9 @@ async function submitProof(){
       const accountValue=String(isWebsiteTask?(account.profile_url||""):(account.normalized_identifier||account.username||"")).trim().replace(isWebsiteTask?/\/+$/:/^@+/g,isWebsiteTask?"":"").toLowerCase();
       const liveStatus=String(account.verification_details?.public_profile_check?.status||"unknown").toLowerCase();
       const pictureUsernameVerified=account.verification_details?.profile_proof_verified===true;
-      const accountProofVerified=isWebsiteTask?Boolean(account.ownership_verified_at):(pictureUsernameVerified&&liveStatus==="public");
+      const adminReviewed=Boolean(account.ownership_verified_at&&account.verification_details?.admin_reviewed_at);
+      const liveCheckAccepted=liveStatus==="public"||(adminReviewed&&["unknown","not_supported"].includes(liveStatus));
+      const accountProofVerified=isWebsiteTask?Boolean(account.ownership_verified_at):(pictureUsernameVerified&&liveCheckAccepted);
       return accountProofVerified && (isWebsiteTask?Boolean(account.profile_url):Boolean(accountValue)) && accountValue===selectedUsername;
     });
     if (!eligibleAccount) {
