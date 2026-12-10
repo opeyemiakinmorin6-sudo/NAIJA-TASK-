@@ -1043,7 +1043,8 @@ const SUPABASE_KEY =
 const supabaseClient =
   window.supabase.createClient(
     SUPABASE_URL,
-    SUPABASE_KEY
+    SUPABASE_KEY,
+    { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } }
   );
 
 let posterNotificationChannel=null;
@@ -1098,35 +1099,33 @@ function showError(message){
 
 async function checkPoster(){
 
-  const {
-    data,
-    error
-  } = await supabaseClient.auth.getUser();
-
-  if(error){
-
-    showError(error.message);
-
-    return null;
-
+  /* Restore the saved login before making any role decision. A transient first read
+     after refresh must not make a signed-in Poster appear logged out. */
+  let user = null;
+  for(let attempt=0;attempt<6;attempt++){
+    const {data,error}=await supabaseClient.auth.getSession();
+    if(error)throw error;
+    user=data?.session?.user||null;
+    if(user)break;
+    if(attempt<5)await new Promise(resolve=>setTimeout(resolve,250+attempt*250));
   }
-
-  const user = data.user;
 
   if(!user){
-
-    window.location.href =
-      "poster-login.html";
-
+    window.location.replace("poster-login.html");
     return null;
-
   }
 
-  const {data:profile,error:profileError}=await supabaseClient
-    .from("profiles").select("role").eq("id",user.id).maybeSingle();
+  let profile=null,profileError=null;
+  for(let attempt=0;attempt<5;attempt++){
+    const result=await supabaseClient.from("profiles").select("role").eq("id",user.id).maybeSingle();
+    profile=result.data;
+    profileError=result.error;
+    if(profile&&!profileError)break;
+    if(attempt<4)await new Promise(resolve=>setTimeout(resolve,300+attempt*350));
+  }
 
   if(profileError||!profile){
-    showError(profileError?.message||"Your account role could not be verified.");
+    showError("We couldn't reload your Poster account details just yet. Your login has not been removed. Please wait a moment and refresh.");
     return null;
   }
 
@@ -1607,7 +1606,7 @@ startDashboard();
 </script>
 
 
-<script defer src="nt-back-navigation.js?v=20261118-1"></script>
+<script defer src="nt-back-navigation.js?v=20261210-dashboard-stay-1"></script>
   <script defer src="/assets/seasonal-campaign.js?v=20261208-unified-xmas-4"></script>
 <script defer src="/assets/member-live-notifications.js?v=20261207-member-prompt-4"></script>
 </body>
