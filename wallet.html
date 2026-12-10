@@ -1281,27 +1281,22 @@ async function loadWallet(){
       Get authenticated user.
     */
 
-    const {
-      data: authData,
-      error: authError
-    } =
-      await supabaseClient.auth.getUser();
-
-
-    if(
-      authError ||
-      !authData?.user
-    ){
-
-      window.location.replace("login.html");
-
-      return;
-
+    let authData=null,authError=null;
+    for(let attempt=0;attempt<3;attempt++){
+      const result=await supabaseClient.auth.getUser();
+      authData=result.data;
+      authError=result.error;
+      if(!authError&&authData?.user)break;
+      if(attempt<2)await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));
     }
-
-
-    const userId =
-      authData.user.id;
+    if(authError){
+      throw new Error("We couldn't confirm your sign-in because the connection is unstable. Your session has not been cleared. Please refresh when your connection is steady.");
+    }
+    if(!authData?.user){
+      window.location.replace("login.html");
+      return;
+    }
+    const userId=authData.user.id;
 
     // This page is exclusively the Tasker earnings wallet.
     // Poster accounts must never read Tasker balance, transactions or withdrawals.
