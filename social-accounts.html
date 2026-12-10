@@ -79,7 +79,7 @@ input:focus,select:focus{outline:3px solid #b8e62e55;border-color:#148644}
 <div id="websiteFields" class="hidden"><label for="websiteUrl">Website URL</label><input id="websiteUrl" type="url" maxlength="500" placeholder="https://example.com"></div>
 <p class="muted" id="methodHint">Choose a platform, enter the requested account detail and upload a clear screenshot or profile picture.</p>
 <button class="btn primary full" id="addBtn">Submit for verification</button>
-<div id="submitFeedback" class="submit-feedback hidden" role="status" aria-live="polite"></div>
+<div id="submitFeedback" class="submit-feedback hidden" role="status" aria-live="polite"></div><button class="btn primary hidden" type="button" id="returnTaskNow" style="margin-top:12px;width:100%">← Return to my task now</button>
 </section>
 <section class="card hidden" id="challengeCard">
  <h2 id="challengeTitle">Website ownership verification</h2><p class="challenge-help" id="challengeHelp">Confirm the Gmail address connected to this website request.</p>
@@ -98,6 +98,7 @@ const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const $=id=>document.getElementById(id);
 let activeChallenge=null;
 let selectedPlatformView="";
+let taskReturnTimer=null;
 const webPlatforms=new Set(["website"]);
 function notice(message,type="info"){const n=$("notice");n.className="notice show "+(type==="success"?"ok":type==="error"?"bad":"info");n.textContent=message;}
 function submitFeedback(message,type="info"){const box=$("submitFeedback");if(!box)return;box.className="submit-feedback "+(type==="error"?"error":type==="success"?"":"info");box.textContent=message;box.classList.remove("hidden");}
@@ -298,9 +299,10 @@ async function addAccount(){
   const proof_type=isWebsite?"website":needsGmail?"gmail":needsLink?"profile_link":"username";
   btn.textContent="Checking username…";submitFeedback("Screenshot uploaded. Checking the username and public profile now. Please keep this page open.","info");
   const data=await call("register_username",{platform,identifier,proof_path,proof_type,profile_url:profileUrl||null,website_email:isWebsite?gmail:null});
+  if(!data)throw new Error("We could not confirm the submission response. Refresh your accounts before trying again.");
   queueProfilePreview();
   $("challengeCard").classList.add("hidden");$("identifier").value="";$("profileLink").value="";$("gmailAddress").value="";$("websiteUrl").value="";$("accountProof").value="";
-  const resultMessage=data.message||"Your account proof has been submitted.";notice(resultMessage,"success");submitFeedback(resultMessage+(data.pending?" Your account is saved as pending and is not yet approved for tasks.":data.verified?" Your username verification is approved.":" Check your account list below for the latest status."),"success");await loadAccounts();const returnTaskId=requestedParams.get("task_id");if(taskContext&&returnTaskId&&/^[A-Za-z0-9_-]{1,80}$/.test(returnTaskId)){setTimeout(()=>location.replace("task.html?task="+encodeURIComponent(returnTaskId)),3200);return;}
+  const resultMessage=data.message||"Your account proof has been submitted.";notice(resultMessage,"success");submitFeedback(resultMessage+(data.pending?" Your account is saved as pending review. It is not approved for tasks yet.":data.verified?" Your username verification is approved and ready to use.":" Your submission has been received. Check the account status shown below."),"success");await loadAccounts();const returnTaskId=requestedParams.get("task_id");if(taskContext&&returnTaskId&&/^[A-Za-z0-9_-]{1,80}$/.test(returnTaskId)){const returnBtn=$("returnTaskNow");returnBtn.classList.remove("hidden");submitFeedback(resultMessage+(data.pending?" Your account is saved as pending review and cannot be used for tasks until approved.":data.verified?" Your username is verified and ready to use.":" Your submission has been received; check the status in Connected platforms.")+" You will return to your task automatically in 10 seconds. If you are in a hurry, tap “Return to my task now”.","success");if(taskReturnTimer)clearTimeout(taskReturnTimer);taskReturnTimer=setTimeout(()=>location.replace("task.html?task="+encodeURIComponent(returnTaskId)),10000);}
  }catch(e){notice(e.message,"error");submitFeedback(e.message||"Verification could not be completed. Check the message above and your account list before submitting again.","error");if(e.code==="ACCOUNT_CLAIM_REVIEW_REQUIRED")showClaimHelp(platform,identifier);else if(e.code==="OWNERSHIP_REVIEW_REQUIRED")notice("This account needs an additional security review before it can be used.","error");}
  finally{btn.disabled=false;btn.textContent="Submit for verification";}
 }
@@ -328,7 +330,7 @@ if(requestedPlatform && Array.from($("platform").options).some(option=>option.va
  requestAnimationFrame(()=>$("addAccountCard").scrollIntoView({behavior:"smooth",block:"start"}));
 }
 
-platformChanged();$("platformDashboardBack").addEventListener("click",()=>{selectedPlatformView="";void loadAccounts();});$("closeAddForm").addEventListener("click",()=>{$("addAccountCard").classList.add("hidden");});$("openAddForm").addEventListener("click",()=>{$("addAccountCard").classList.remove("hidden");$("addAccountCard").scrollIntoView({behavior:"smooth",block:"start"});});void loadAccounts();$("refreshBtn").addEventListener("click",async()=>{const btn=$("refreshBtn");btn.disabled=true;btn.textContent="Checking account status…";try{const result=await call("refresh_profile_avatars");await loadAccounts();if(result)notice("Account status refresh complete: "+result.checked+" profile(s) checked; "+(result.results||[]).filter(x=>x.needs_reverification).length+" account(s) need attention.",(result.results||[]).some(x=>x.needs_reverification)?"error":"success");}catch(e){notice(e.message||"Could not refresh profile pictures. Please try again.","error");}finally{btn.disabled=false;btn.textContent="↻ Refresh status";}});
+platformChanged();$("returnTaskNow").addEventListener("click",()=>{const returnTaskId=requestedParams.get("task_id");if(taskContext&&returnTaskId&&/^[A-Za-z0-9_-]{1,80}$/.test(returnTaskId)){if(taskReturnTimer)clearTimeout(taskReturnTimer);location.replace("task.html?task="+encodeURIComponent(returnTaskId));}});$("platformDashboardBack").addEventListener("click",()=>{selectedPlatformView="";void loadAccounts();});$("closeAddForm").addEventListener("click",()=>{$("addAccountCard").classList.add("hidden");});$("openAddForm").addEventListener("click",()=>{$("addAccountCard").classList.remove("hidden");$("addAccountCard").scrollIntoView({behavior:"smooth",block:"start"});});void loadAccounts();$("refreshBtn").addEventListener("click",async()=>{const btn=$("refreshBtn");btn.disabled=true;btn.textContent="Checking account status…";try{const result=await call("refresh_profile_avatars");await loadAccounts();if(result)notice("Account status refresh complete: "+result.checked+" profile(s) checked; "+(result.results||[]).filter(x=>x.needs_reverification).length+" account(s) need attention.",(result.results||[]).some(x=>x.needs_reverification)?"error":"success");}catch(e){notice(e.message||"Could not refresh profile pictures. Please try again.","error");}finally{btn.disabled=false;btn.textContent="↻ Refresh status";}});
 </script>  
 
 <script defer src="/assets/seasonal-campaign.js?v=20261208-unified-xmas-4"></script>
