@@ -1121,27 +1121,22 @@ function updateAgeDisplay(){
 ========================= */
 
 async function loadUser(){
-
-  const {
-    data,
-    error
-  } =
-    await supabaseClient.auth.getUser();
-
-  if(error){
-    throw error;
+  let data=null,error=null;
+  for(let attempt=0;attempt<3;attempt++){
+    const result=await supabaseClient.auth.getUser();
+    data=result.data;
+    error=result.error;
+    if(!error&&data?.user)break;
+    if(attempt<2)await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));
   }
-
-  if(!data || !data.user){
-
+  if(error){
+    throw new Error("We couldn't confirm your sign-in because the connection is unstable. Your session has not been cleared. Please refresh when your connection is steady.");
+  }
+  if(!data?.user){
     window.location.replace("login.html");
-
     return null;
   }
-
-  currentUser =
-    data.user;
-
+  currentUser=data.user;
   return currentUser;
 }
 
