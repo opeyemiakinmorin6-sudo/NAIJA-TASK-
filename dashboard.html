@@ -1899,7 +1899,7 @@ body{background:var(--nt-paper)!important;color:var(--nt-ink)!important}
 const SUPABASE_URL = "https://jwakveeiynpakunwjzkj.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_iT-y7ZOr_7g_SOx6ZPzR2A_ZjjnLZ6D";
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
 });
 
 /* Number of task cards previewed here. The full list (no cap) is on task.html. */
@@ -2730,11 +2730,18 @@ async function startDashboard(){
   setText("accountStatus", "Loading your account…");
 
   try {
-    const { data, error } = await withTimeout(supabaseClient.auth.getSession(), 7000);
-    if (error) throw error;
-    if (!data?.session?.user){ window.location.replace("login.html"); return; }
+    /* Allow Supabase a short moment to restore its persisted session after a hard refresh. */
+    let restoredSession = null;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const { data, error } = await withTimeout(supabaseClient.auth.getSession(), 7000);
+      if (error) throw error;
+      restoredSession = data?.session || null;
+      if (restoredSession?.user) break;
+      if (attempt < 5) await new Promise(resolve => setTimeout(resolve, 250 + attempt * 250));
+    }
+    if (!restoredSession?.user) { window.location.replace("login.html"); return; }
 
-    currentUser = data.session.user;
+    currentUser = restoredSession.user;
     setText("accountStatus", "Verifying account…");
     startNotificationUpdates();
     const roleResult = await readOwnProfileWithRetry("role");
@@ -2945,7 +2952,7 @@ startDashboard().then(loadModuleLinks).then(loadDashboardAds).then(applyFilters)
 
 
 
-<script defer src="nt-back-navigation.js?v=20261118-1"></script>
+<script defer src="nt-back-navigation.js?v=20261210-dashboard-stay-1"></script>
 
 <script id="nt-dashboard-service-widget-builder">
 (function(){
