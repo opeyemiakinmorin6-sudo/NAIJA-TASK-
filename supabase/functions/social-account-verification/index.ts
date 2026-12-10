@@ -454,8 +454,13 @@ Deno.serve(async(req:Request)=>{
    if(accountError)throw accountError;if(!account)return json({error:"Website verification request not found."},404);
    const {data:challenges,error:challengeError}=await admin.from("social_verification_challenges").select("id,challenge_hash,expires_at,attempts").eq("user_id",uid).eq("platform","website").eq("expected_username",account.normalized_identifier).eq("verification_method","email_otp").is("consumed_at",null).order("created_at",{ascending:false}).limit(1);
    if(challengeError)throw challengeError;const ch=challenges?.[0];
-   if(!ch||new Date(ch.expires_at).getTime()<Date.now())return json({error:"The Gmail code has expired. Start a new website verification request."},400);
-   if(await sha256(otp+uid+key)!==ch.challenge_hash){await admin.from("social_verification_challenges").update({attempts:(ch.attempts||0)+1}).eq("id",ch.id);return json({error:"The Gmail verification code is incorrect."},400);}
+   if(!ch||new Date(ch.expires_at).getTime()<Date.now())return json({error:"The Gmail code has expired. Start the same website verification request again to receive a fresh code."},400);
+   if((ch.attempts||0)>=5)return json({error:"Too many incorrect code attempts. Start the same website verification request again to receive a fresh code."},429);
+   if(await sha256(otp+uid+key)!==ch.challenge_hash){
+    const attempts=(ch.attempts||0)+1;
+    await admin.from("social_verification_challenges").update({attempts,...(attempts>=5?{consumed_at:new Date().toISOString()}:{})}).eq("id",ch.id);
+    return json({error:attempts>=5?"Too many incorrect attempts. Start the same website verification request again to receive a fresh code.":"The Gmail verification code is incorrect. "+(5-attempts)+" attempt(s) remaining."},attempts>=5?429:400);
+   }
    const now=new Date().toISOString();await admin.from("social_verification_challenges").update({verified_at:now,consumed_at:now}).eq("id",ch.id);
    const details={...(account.verification_details||{}),gmail_verified:true,gmail_verified_at:now};
    await admin.from("social_accounts").update({verification_details:details,last_checked_at:now,updated_at:now}).eq("id",account.id).eq("user_id",uid);
