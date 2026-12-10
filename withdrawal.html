@@ -523,12 +523,19 @@
     }
 
     async function loadWithdrawals() {
-      const {
-        data: { user },
-        error: userError
-      } = await supabaseClient.auth.getUser();
-
-      if (userError || !user) {
+      let user=null,userError=null;
+      for(let attempt=0;attempt<3;attempt++){
+        const result=await supabaseClient.auth.getUser();
+        user=result.data?.user||null;
+        userError=result.error;
+        if(!userError&&user)break;
+        if(attempt<2)await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));
+      }
+      if(userError){
+        document.getElementById("withdrawals").textContent="We couldn't confirm your sign-in because the connection is unstable. Your session has not been cleared. Refresh when your connection is steady.";
+        return;
+      }
+      if(!user){
         window.location.replace("login.html");
         return;
       }
