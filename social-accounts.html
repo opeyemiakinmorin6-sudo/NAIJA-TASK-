@@ -9,9 +9,10 @@
   try{
     const params=new URLSearchParams(location.search);
     const taskId=params.get("task_id")||"";
-    const platform=params.get("platform")||"";
+    const platform=String(params.get("platform")||"").trim().toLowerCase();
+    const supportedPlatforms=new Set(["facebook","instagram","tiktok","x","threads","linkedin","snapchat","quora","pinterest","twitch","whatsapp","telegram","youtube","spotify","audiomack","boomplay","apple_music","youtube_music","google_play","apple_app_store","website"]);
     const validTask=/^[A-Za-z0-9_-]{1,80}$/.test(taskId);
-    if(validTask&&platform){
+    if(validTask&&supportedPlatforms.has(platform)){
       document.documentElement.classList.add("task-verification-mode");
       document.title="Verify account | NAIJA TASK";
       document.addEventListener("click",function(event){
@@ -380,8 +381,9 @@ async function requestReview(){if(!activeChallenge)return;try{$("reviewBtn").dis
 const requestedParams=new URLSearchParams(location.search);const requestedPlatform=String(requestedParams.get("platform")||"").trim().toLowerCase();
 const requestedTaskId=requestedParams.get("task_id")||"";
 const taskContext=/^[A-Za-z0-9_-]{1,80}$/.test(requestedTaskId);
-if(taskContext){document.body.classList.add("task-verification-mode");const backLink=document.querySelector(".site-header .back-link");if(backLink){backLink.href="task.html?task="+encodeURIComponent(requestedTaskId);backLink.textContent="← Back to task";}const closeTaskForm=$("closeAddForm");if(closeTaskForm){closeTaskForm.addEventListener("click",()=>{if(taskReturnTimer)clearTimeout(taskReturnTimer);location.replace("task.html?task="+encodeURIComponent(requestedTaskId));});}}
-if(requestedPlatform && Array.from($("platform").options).some(option=>option.value===requestedPlatform)){
+const requestedPlatformIsSupported=Array.from($("platform").options).some(option=>option.value===requestedPlatform);
+if(taskContext){if(requestedPlatformIsSupported)document.body.classList.add("task-verification-mode");const backLink=document.querySelector(".site-header .back-link");if(backLink){backLink.href="task.html?task="+encodeURIComponent(requestedTaskId);backLink.textContent="← Back to task";}const closeTaskForm=$("closeAddForm");if(closeTaskForm){closeTaskForm.addEventListener("click",()=>{if(taskReturnTimer)clearTimeout(taskReturnTimer);location.replace("task.html?task="+encodeURIComponent(requestedTaskId));});}}
+if(requestedPlatformIsSupported){
  $("addAccountCard").classList.remove("hidden");
  if(taskContext){const platformLabel=document.querySelector('label[for="platform"]');if(platformLabel)platformLabel.classList.add("hidden");$("platform").classList.add("hidden");}
  $("platform").value=requestedPlatform;
@@ -398,7 +400,14 @@ if(requestedPlatform && Array.from($("platform").options).some(option=>option.va
  if(formIntro){const isWebsite=requestedPlatform==="website",needsProfileLink=["audiomack","boomplay","facebook","linkedin","quora","spotify"].includes(requestedPlatform);formIntro.textContent="You came here from a "+platformName+" task. "+(isWebsite?"Enter your website URL and Gmail address. We will send a one-time code before Admin reviews the website request.":needsProfileLink?"Paste your "+platformName+" profile link and upload a screenshot showing the same profile.":"Enter your username or public account name and upload a screenshot showing it. A profile link is not required.");}
  $("addBtn").textContent="Submit "+platformName+" for verification";
 }
-
+}else if(taskContext){
+ $("addAccountCard").classList.remove("hidden");
+ $("platform").classList.remove("hidden");
+ const platformLabel=document.querySelector('label[for="platform"]');if(platformLabel)platformLabel.classList.remove("hidden");
+ $("verificationFormTitle").textContent="Choose the platform for your task";
+ platformChanged();
+ notice("The task did not provide a recognised platform. Select the correct platform below to continue verification.","error");
+}
 platformChanged();function returnToOriginalTask(){if(!taskContext||!requestedTaskId||!/^[A-Za-z0-9_-]{1,80}$/.test(requestedTaskId))return false;if(taskReturnTimer)clearTimeout(taskReturnTimer);location.replace("./task.html?task="+encodeURIComponent(requestedTaskId));return true;}$("returnTaskNow").addEventListener("click",returnToOriginalTask);$("platformDashboardBack").addEventListener("click",()=>{selectedPlatformView="";void loadAccounts();});if(!taskContext){$("closeAddForm").addEventListener("click",()=>{$("addAccountCard").classList.add("hidden");$("accounts").scrollIntoView({behavior:"smooth",block:"start"});});}$("openAddForm").addEventListener("click",()=>{$("addAccountCard").classList.remove("hidden");$("addAccountCard").scrollIntoView({behavior:"smooth",block:"start"});});void loadAccounts().then(()=>{if(taskContext&&requestedPlatform){requestAnimationFrame(()=>requestAnimationFrame(()=>$("addAccountCard").scrollIntoView({behavior:"auto",block:"start"})));}});$("refreshBtn").addEventListener("click",async()=>{const btn=$("refreshBtn");btn.disabled=true;btn.textContent="Checking account status…";try{const result=await call("refresh_profile_avatars");await loadAccounts();if(result)notice("Account status refresh complete: "+result.checked+" profile(s) checked; "+(result.results||[]).filter(x=>x.needs_reverification).length+" account(s) need attention.",(result.results||[]).some(x=>x.needs_reverification)?"error":"success");}catch(e){notice(e.message||"Could not refresh profile pictures. Please try again.","error");}finally{btn.disabled=false;btn.textContent="↻ Refresh status";}});
 </script>  
 
