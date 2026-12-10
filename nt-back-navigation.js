@@ -19,9 +19,18 @@
     const file = (location.pathname.split("/").pop() || "index.html").toLowerCase();
     /* A dashboard is a workspace root: browser Back must not dump a signed-in member onto the public homepage or login screen. */
     if(["dashboard.html","poster-dashboard.html","admin.html"].includes(file)){
-      const stayState={...(history.state||{}),ntDashboardStay:true};
-      if(!history.state?.ntDashboardStay)history.pushState(stayState,"",location.href);
-      window.addEventListener("popstate",()=>{history.pushState({...(history.state||{}),ntDashboardStay:true},"",location.href);});
+      /* Always create a fresh same-URL history guard on each document load.
+         history.state survives refresh, so it must not be used to decide whether
+         this document needs its own guard entry. */
+      if(!window.__ntDashboardStayGuardInstalled){
+        window.__ntDashboardStayGuardInstalled=true;
+        history.pushState({...(history.state||{}),ntDashboardStay:true},"",location.href);
+        window.addEventListener("popstate",()=>{
+          /* Back has landed on the immediately preceding dashboard URL entry.
+             Re-arm the guard without changing the visible page. */
+          history.pushState({...(history.state||{}),ntDashboardStay:true},"",location.href);
+        });
+      }
       return;
     }
     const adminFiles = ["admin-payments.html"];
