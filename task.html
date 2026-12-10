@@ -2555,9 +2555,17 @@ function withTaskTimeout(promise, label, ms = 12000){
 }
 
 async function getSignedInUser(){
-  const { data, error } = await withTaskTimeout(db.auth.getUser(),"Sign-in check");
-  if (error){ console.warn("Could not check signed-in user:", error.message); return null; }
-  return data?.user ?? null;
+  let lastError=null;
+  for(let attempt=0;attempt<3;attempt++){
+    try{
+      const {data,error}=await withTaskTimeout(db.auth.getUser(),"Sign-in check");
+      if(!error)return data?.user??null;
+      lastError=error;
+    }catch(error){lastError=error;}
+    if(attempt<2)await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));
+  }
+  /* A failed remote auth check is not proof that the member has signed out. */
+  throw new Error("We couldn't confirm your sign-in because the connection is unstable. Your session has not been cleared. Please tap Try again.");
 }
 
 async function attachSlotCounts(list){
