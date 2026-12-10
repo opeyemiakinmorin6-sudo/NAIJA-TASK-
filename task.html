@@ -2812,7 +2812,7 @@ function attachCommentHelper(){
 async function renderSavedUsernameSuggestions(task){
  const select=$("verifiedUsernameSelect");if(!select||!currentUser||!task)return {approved:[],pending:[]};
  const platformKey=getRequiredSocialAccountPlatform(task);if(!platformKey)return {approved:[],pending:[]};
- const {data,error}=await db.from("social_accounts").select("id,username,normalized_identifier,profile_url,verification_status,reverify_required,ownership_verified_at,verification_details").eq("user_id",currentUser.id).eq("platform",platformKey).in("verification_status",["pending","verified"]).eq("reverify_required",false).order("created_at",{ascending:true}).limit(50);
+ const {data,error}=await db.from("social_accounts").select("id,username,normalized_identifier,profile_url,verification_status,reverify_required,ownership_verified_at,verification_details").eq("user_id",currentUser.id).eq("platform",platformKey).in("verification_status",["pending","verified"]).eq("reverify_required",false).order("created_at",{ascending:false}).limit(50);
  if(error)throw error;
  const approved=[],pending=[],seen=new Set(),isWebsite=platformKey==="website";
  for(const row of data||[]){
