@@ -33,8 +33,9 @@
     showTaskBootError(event.message||"A required page script failed to load.");
   },true);
   window.addEventListener("unhandledrejection",function(event){
-    console.error("NAIJA TASK unhandled page rejection:",event.reason);
-    showTaskBootError(event.reason?.message||"A page request failed before tasks could load.");
+    // Task data/auth requests have their own retry and recovery UI. A secondary
+    // promise rejection must not flash a fatal boot error over the task screen.
+    console.warn("NAIJA TASK background promise rejection:",event.reason);
   });
 })();
 </script>
@@ -2555,6 +2556,14 @@ function withTaskTimeout(promise, label, ms = 12000){
 }
 
 async function getSignedInUser(){
+  // Restore the locally persisted Supabase session first. This avoids a brief
+  // false signed-out/error state when returning from Social Verification.
+  try{
+    const local=await withTaskTimeout(db.auth.getSession(),"Session restore");
+    const restored=local?.data?.session?.user;
+    if(restored)return restored;
+    if(local?.error)console.warn("Local session restore reported:",local.error.message);
+  }catch(error){console.warn("Local session restore delayed:",error?.message||error);}
   let lastError=null;
   for(let attempt=0;attempt<3;attempt++){
     try{
