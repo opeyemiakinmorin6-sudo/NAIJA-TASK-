@@ -386,6 +386,23 @@ Deno.serve(async(req:Request)=>{
    if(challengeError)throw challengeError;
    // Account listing must never wait for external social-network requests.
 // The scheduled monitor handles public-profile checks independently.
+   // Clean up screenshots left by the earlier soft-delete implementation.
+   // Only remove proofs on already-removed rows and within this user's own platform folder.
+   for(const a of (accounts||[])){
+    const details=a.verification_details||{};
+    const stalePath=String(details.proof_path||"");
+    if(details.user_removed===true&&stalePath){
+     const prefix=uid+"/social-account-verification/"+String(a.platform||"")+"/";
+     if(stalePath.startsWith(prefix)&&!stalePath.includes("..")){
+      const {error:removeError}=await admin.storage.from("task-proofs").remove([stalePath]);
+      if(!removeError){
+       const cleaned={...details,proof_path:null,proof_bucket:null,proof_deleted_at:details.proof_deleted_at||new Date().toISOString(),proof_deleted_by_owner:true,profile_proof_verified:false,profile_picture_auto_approved:false,proof_uploaded_at:null};
+       const {error:cleanError}=await admin.from("social_accounts").update({verification_details:cleaned,updated_at:new Date().toISOString()}).eq("id",a.id).eq("user_id",uid);
+       if(!cleanError)a.verification_details=cleaned;
+      }
+     }
+    }
+   }
    const mapped=(accounts||[]).map((a:any)=>{const c=(challenges||[]).find((x:any)=>x.platform===a.platform&&x.expected_username===a.normalized_identifier);return {...a,challenge_token:c?.challenge_token||null,challenge_id:c?.id||null,challenge_expires_at:c?.expires_at||null};});
    return json({accounts:mapped,claims:[],monitoring:{checked:0,check_interval_minutes:15,monitor_cycle_minutes:2,per_run_limit:20,max_parallel:5}});
   }
