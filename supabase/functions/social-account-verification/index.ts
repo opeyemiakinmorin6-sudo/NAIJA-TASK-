@@ -426,16 +426,26 @@ Deno.serve(async(req:Request)=>{
    if(!/^[a-z0-9._%+-]+@gmail\.com$/i.test(websiteEmail))return json({error:"Enter a valid Gmail address ending in @gmail.com."},400);
    const apiKey=Deno.env.get("RESEND_API_KEY"),from=Deno.env.get("NAIJATASK_FROM_EMAIL");if(!apiKey||!from)return json({error:"Gmail verification email is not configured yet. Contact support."},503);
    const identity=domain+new URL(profileUrl).pathname.toLowerCase().replace(/\/+$/,""),normalized="website:"+identity;
-   const {data:old,error:oldError}=await admin.from("social_accounts").select("id,verification_details").eq("user_id",uid).eq("platform","website");
-   if(oldError)throw oldError;
-   const oldGmail=(old||[]).find((x:any)=>x.verification_details?.website_email===websiteEmail&&x.verification_details?.gmail_verified===true);
+   const {data:matches,error:matchError}=await admin.from("social_accounts").select("id,user_id,verification_status,ownership_verified_at,verification_details").eq("platform","website").eq("normalized_identifier",normalized).limit(1);
+   if(matchError)throw matchError;
+   const existing=(matches||[])[0]||null;
+   if(existing&&existing.user_id!==uid)return json({error:"This website is already linked to another NAIJA TASK account. Contact support if you believe this is a mistake.",code:"ACCOUNT_CLAIM_REVIEW_REQUIRED"},409);
+   if(existing&&existing.verification_status==="verified"&&existing.ownership_verified_at&&!existing.reverify_required)return json({already_saved:true,verified:true,message:"This website is already verified on your account. No new request is needed."});
    const code=String(100000+(crypto.getRandomValues(new Uint32Array(1))[0]%900000)),hash=await sha256(code+uid+key),now=new Date().toISOString();
-   const {data:account,error:accountError}=await admin.from("social_accounts").insert({user_id:uid,platform:"website",platform_user_id:normalized,username:domain,normalized_identifier:normalized,profile_url:new URL(profileUrl).toString(),website_domain:domain,account_type:"website",verification_method:"email_otp",verification_status:"pending",verified_at:null,ownership_verified_at:null,last_checked_at:null,reverify_required:false,verification_details:{website_url:new URL(profileUrl).toString(),website_email:websiteEmail,gmail_verified:!!oldGmail?.verification_details?.gmail_verified,gmail_verified_at:oldGmail?.verification_details?.gmail_verified_at||null}}).select("id,platform,username,profile_url,verification_method,verification_status,verification_details").single();
-   if(accountError)throw accountError;
+   await admin.from("social_verification_challenges").update({consumed_at:now}).eq("user_id",uid).eq("platform","website").eq("expected_username",normalized).is("consumed_at",null);
+   const accountPayload={user_id:uid,platform:"website",platform_user_id:normalized,username:domain,normalized_identifier:normalized,profile_url:new URL(profileUrl).toString(),website_domain:domain,account_type:"website",verification_method:"email_otp",verification_status:"pending",verified_at:null,ownership_verified_at:null,last_checked_at:null,reverify_required:false,verification_details:{website_url:new URL(profileUrl).toString(),website_email:websiteEmail,gmail_verified:false,gmail_verified_at:null}};
+   let account:any;
+   if(existing){
+    const {data:updated,error:updateError}=await admin.from("social_accounts").update(accountPayload).eq("id",existing.id).eq("user_id",uid).select("id,platform,username,profile_url,verification_method,verification_status,verification_details").single();
+    if(updateError)throw updateError;account=updated;
+   }else{
+    const {data:created,error:createError}=await admin.from("social_accounts").insert(accountPayload).select("id,platform,username,profile_url,verification_method,verification_status,verification_details").single();
+    if(createError)throw createError;account=created;
+   }
    const {data:challenge,error:challengeError}=await admin.from("social_verification_challenges").insert({user_id:uid,platform:"website",expected_username:normalized,challenge_hash:hash,expires_at:new Date(Date.now()+15*60*1000).toISOString(),attempts:0,verification_method:"email_otp",expected_domain:domain,target_url:new URL(profileUrl).toString()}).select("id").single();
    if(challengeError)throw challengeError;
-   const sent=await sendWebsiteOtp(websiteEmail,code);if(!sent)return json({error:"We could not send the Gmail verification email. Please try again later."},502);
-   return json({account,challenge_id:challenge.id,method:"email_otp",gmail_already_verified:!!oldGmail?.verification_details?.gmail_verified,challenge_token:null,message:"Website verification request created."});
+   const sent=await sendWebsiteOtp(websiteEmail,code);if(!sent)return json({error:"We could not send the Gmail verification email. You can safely submit the same website again to request a fresh code."},502);
+   return json({account,challenge_id:challenge.id,method:"email_otp",gmail_already_verified:false,challenge_token:null,message:"Website verification code sent. Confirm the code, then the website will enter Admin review."});
   }
   if(action==="verify_email"){
    const accountId=String(b.account_id||""),otp=String(b.otp||"").trim();
