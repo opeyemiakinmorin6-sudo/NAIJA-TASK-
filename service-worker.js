@@ -1,7 +1,7 @@
 /* NAIJA TASK PWA service worker.
    Cache failures must never prevent a successful network response from opening.
    Keep the worker compatible with older Android Chrome versions. */
-const CACHE_NAME = 'naija-task-shell-v31-admin-web-push';
+const CACHE_NAME = 'naija-task-shell-v32-no-home-fallback';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -137,11 +137,15 @@ self.addEventListener('fetch', function (event) {
         return caches.match(request).then(function (cached) {
           if (cached) return cached;
           if (isNavigation) {
-            return caches.match('/index.html').then(function (home) {
-              if (home) return home;
+            /* Never replace a requested member page with the public homepage.
+               That makes refresh/back look like an account redirect and can hide
+               the real network failure. Serve only the exact requested page. */
+            var requestedPath = url.pathname;
+            return caches.match(requestedPath).then(function (cachedPage) {
+              if (cachedPage) return cachedPage;
               return new Response(
-                'NAIJA TASK is temporarily unavailable offline. Please reconnect and try again.',
-                { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }
+                '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NAIJA TASK connection unavailable</title><body style="font-family:Arial,sans-serif;padding:28px;color:#183b27"><h2>Connection temporarily unavailable</h2><p>NAIJA TASK could not reload this page. Your account has not been redirected or signed out. Check your internet connection and reload this page.</p><p><a href="' + requestedPath.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;') + '">Try this page again</a></p></body></html>',
+                { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }
               );
             });
           }
