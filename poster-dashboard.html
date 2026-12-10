@@ -1612,6 +1612,26 @@ startDashboard();
 <script defer src="nt-back-navigation.js?v=20261210-dashboard-stay-5"></script>
   <script defer src="/assets/seasonal-campaign.js?v=20261208-unified-xmas-4"></script>
 <script defer src="/assets/member-live-notifications.js?v=20261207-member-prompt-4"></script>
+
+<script id="nt-member-page-sw-refresh">
+/* Ensure installed member dashboards can update the shared worker themselves,
+   without requiring a visit to the public homepage first. */
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("/service-worker.js", { updateViaCache: "none" })
+      .then(function (registration) {
+        if (registration && typeof registration.update === "function") {
+          registration.update().catch(function (error) {
+            console.warn("NAIJA TASK worker update check:", error);
+          });
+        }
+      })
+      .catch(function (error) {
+        console.warn("NAIJA TASK worker registration:", error);
+      });
+  });
+}
+</script>
 </body>
   </html>
 
