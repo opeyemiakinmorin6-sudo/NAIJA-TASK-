@@ -205,7 +205,7 @@ Deno.serve(async(req:Request)=>{
      const previous=details.public_profile_check||null;
      const check=await inspectPublicProfile(account.platform,account.username,account.profile_url||profileUrlFor(account.platform,account.username));
      const now=check.checked_at||new Date().toISOString();
-     const bad=["private","unavailable","suspended","changed"].includes(check.status);
+     const bad=["private","suspended","changed"].includes(check.status)
      const revoke=bad;
      const nextDetails={...details,public_profile_check:check,public_profile_checked_at:now,background_monitor_checked_at:now,...(revoke?{profile_proof_verified:false,profile_picture_auto_approved:false,verification_status_reason:"The latest platform check no longer confirms an eligible public profile: "+check.status}:{}),...(check.avatar_url?{profile_avatar_url:check.avatar_url}:{})};
      const patch={verification_details:nextDetails,last_checked_at:now,updated_at:now,...(revoke?{verification_status:"revoked",reverify_required:true,verified_at:null}:{})};
@@ -290,7 +290,7 @@ Deno.serve(async(req:Request)=>{
    try{ocrResult=await readProfileProofUsername(admin,proofPath,mime,fileName,entered);}
    catch(e){console.error("social proof OCR",e);return json({error:e instanceof Error?e.message:"The username could not be read. Upload a clearer profile picture."},422);}
    if(!ocrResult.matched)return json({error:"The username reader could not find the exact submitted username in this picture. Upload a clear profile screenshot where the username is visible.",code:"USERNAME_IMAGE_MISMATCH",ocr_checked:true},422);
-   const blockedProfileStatus=["private","unavailable","suspended","changed"].includes(String(initialProfileCheck.status||"unknown").toLowerCase());
+   const blockedProfileStatus=["private","suspended","changed"].includes(String(initialProfileCheck.status||"unknown").toLowerCase());
    if(platform!=="website"&&blockedProfileStatus)return json({error:"This profile is "+String(initialProfileCheck.status)+". Make the profile eligible and submit a current screenshot before verification.",code:"PROFILE_NOT_ELIGIBLE",profile_status:initialProfileCheck.status},422);
    // Exact OCR username match + genuine uploaded profile image is the automatic social-profile approval path.
    // An inconclusive platform page check must not create an endless manual-review queue.
@@ -354,7 +354,7 @@ Deno.serve(async(req:Request)=>{
      const details=account.verification_details||{};
      const check=await inspectPublicProfile(account.platform,account.username,account.profile_url||profileUrlFor(account.platform,account.username));
      const now=check.checked_at||new Date().toISOString();
-     const bad=["private","unavailable","suspended","changed"].includes(check.status);
+     const bad=["private","suspended","changed"].includes(check.status)
      const nextDetails={...details,public_profile_check:check,public_profile_checked_at:now,...(bad?{profile_proof_verified:false,profile_picture_auto_approved:false,verification_status_reason:"The latest profile refresh no longer confirms an eligible account: "+check.status}:{}),...(check.avatar_url?{profile_avatar_url:check.avatar_url}:{})};
      const patch={verification_details:nextDetails,last_checked_at:now,updated_at:now,...(bad?{verification_status:"revoked",reverify_required:true,verified_at:null}:{})};
      const {error:updateError}=await admin.from("social_accounts").update(patch).eq("id",account.id).eq("user_id",uid);
