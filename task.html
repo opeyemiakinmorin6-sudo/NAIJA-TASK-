@@ -2830,7 +2830,10 @@ async function renderSavedUsernameSuggestions(task){
   const liveCheckAccepted=liveStatus==="public"||(adminReviewed&&["unknown","not_supported"].includes(liveStatus));
   if(row.verification_status==="verified"&&(isWebsite?Boolean(row.ownership_verified_at):(pictureUsernameVerified&&liveCheckAccepted)))approved.push(item);
   else{
-   const suffix=row.verification_status==="verified"&&!pictureUsernameVerified&&!row.ownership_verified_at?" · Screenshot proof required":row.verification_status==="verified"&&!pictureUsernameVerified?(liveStatus==="private"?" · Private":liveStatus==="unavailable"?" · Not found":liveStatus==="suspended"?" · Suspended":liveStatus==="changed"?" · Username changed":" · Live status unknown"):" · Pending approval";
+   let suffix=" · Pending approval";
+   if(row.verification_status==="verified"){
+    suffix=!pictureUsernameVerified?" · Screenshot proof required":liveStatus==="private"?" · Private profile":liveStatus==="unavailable"?" · Profile unavailable":liveStatus==="suspended"?" · Suspended":liveStatus==="changed"?" · Username changed":" · Live status needs review";
+   }
    pending.push({...item,label:label+suffix});
   }
  }
