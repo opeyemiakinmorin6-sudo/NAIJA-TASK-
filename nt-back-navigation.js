@@ -13,23 +13,24 @@
     const isWorkspaceRoot=["dashboard.html","poster-dashboard.html","admin.html"].includes(file);
     /* A workspace root needs its own same-URL history entry, including after refresh.
        This makes the first browser Back action stay inside the signed-in workspace. */
-    const armWorkspaceBackGuard=()=>{
+    const armWorkspaceBackGuard=(force=false)=>{
       if(!isWorkspaceRoot)return;
-      if(!history.state?.ntDashboardStay){
+      if(force||!history.state?.ntDashboardStay){
         history.pushState({...(history.state||{}),ntDashboardStay:true},"",location.href);
       }
     };
     if(isWorkspaceRoot){
-      armWorkspaceBackGuard();
+      /* A reload preserves history.state, so force one new guard for this document. */
+      armWorkspaceBackGuard(true);
       if(!window.__ntDashboardStayGuardInstalled){
         window.__ntDashboardStayGuardInstalled=true;
         window.addEventListener("popstate",()=>{
           /* Re-arm after Back consumes the guard entry. */
-          armWorkspaceBackGuard();
+          armWorkspaceBackGuard(true);
         });
         window.addEventListener("pageshow",()=>{
           document.documentElement.classList.remove("nt-page-leaving");
-          armWorkspaceBackGuard();
+          armWorkspaceBackGuard(false);
         });
       }
       return;
