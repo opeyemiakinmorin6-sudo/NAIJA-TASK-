@@ -753,9 +753,16 @@ $("jobFilter").addEventListener("change",renderJobs);
 
 async function startPage(){
   try{
-    const {data,error}=await db.auth.getUser();
-    if(error)throw error;
-    currentUser=data?.user||null;
+    let authData=null,authError=null;
+    for(let attempt=0;attempt<3;attempt++){
+      const result=await db.auth.getUser();
+      authData=result.data;
+      authError=result.error;
+      if(!authError&&authData?.user)break;
+      if(attempt<2)await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));
+    }
+    if(authError)throw new Error("We couldn't confirm your Poster sign-in because the connection is unstable. Your session has not been cleared. Please try again.");
+    currentUser=authData?.user||null;
 
     if(!currentUser){
       location.replace("poster-login.html");
