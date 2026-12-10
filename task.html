@@ -3445,11 +3445,11 @@ async function submitProof(){
       return accountProofVerified && (isWebsiteTask?Boolean(account.profile_url):Boolean(accountValue)) && accountValue===selectedUsername;
     });
     if (!eligibleAccount) {
-      const {data:pendingAccounts,error:pendingError} = await db.from("social_accounts").select("id")
+      const {data:pendingAccounts,error:pendingError} = await db.from("social_accounts").select("id,verification_details")
         .eq("user_id",currentUser.id).eq("platform",requiredPlatform)
         .eq("verification_status","pending").eq("reverify_required",false).limit(1);
       if(pendingError){showNotice("We could not check your verification status. Please try again.", "error");return;}
-      const hasPending=!!pendingAccounts?.length;
+      const hasPending=isWebsiteTask?!!pendingAccounts?.length:!!pendingAccounts?.some(a=>a.verification_details?.profile_proof_verified===true&&a.verification_details?.ocr_username_match===true&&!!a.verification_details?.proof_path);
       const banner=$("usernameVerificationBanner");
       const platformLabels={
         facebook:"Facebook",telegram:"Telegram",whatsapp:"WhatsApp",tiktok:"TikTok",
@@ -3471,10 +3471,10 @@ async function submitProof(){
       } else if (banner) {
         banner.classList.remove("show");
         const hint=$("usernameMemoryHint");
-        if(hint){hint.style.display="block";hint.textContent="Your "+platformLabel+" verification is pending approval. You do not need to submit it again; task proof will be available after approval.";}
+        if(hint){hint.style.display="block";hint.textContent="Your "+platformLabel+" screenshot is already submitted. An exact username match is approved automatically; refresh your saved profile status instead of uploading it again."}
       }
       showNotice(hasPending
-        ? "Your "+platformLabel+" verification is already submitted and is awaiting approval. You do not need to submit it again."
+        ? "Your "+platformLabel+" verification is already submitted. Its exact screenshot username match is processed automatically; refresh your profile status if it has not updated yet."
         : "Verify your "+platformLabel+" account before submitting this task proof.", "error");
       return;
     }
