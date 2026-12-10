@@ -271,7 +271,7 @@ async function addAccount(){
   const data=await call("register_username",{platform,identifier,proof_path,proof_type,profile_url:profileUrl||null,website_email:isWebsite?gmail:null});
   queueProfilePreview();
   $("challengeCard").classList.add("hidden");$("identifier").value="";$("profileLink").value="";$("gmailAddress").value="";$("websiteUrl").value="";$("accountProof").value="";
-  notice(data.message||"Your account proof has been submitted.","success");await loadAccounts();
+  notice(data.message||"Your account proof has been submitted.","success");await loadAccounts();const returnTaskId=requestedParams.get("task_id");if(taskContext&&returnTaskId&&/^[A-Za-z0-9_-]{1,80}$/.test(returnTaskId)){location.replace("task.html?task="+encodeURIComponent(returnTaskId));return;}
  }catch(e){notice(e.message,"error");if(e.code==="ACCOUNT_CLAIM_REVIEW_REQUIRED")showClaimHelp(platform,identifier);else if(e.code==="OWNERSHIP_REVIEW_REQUIRED")notice("This account needs an additional security review before it can be used.","error");}
  finally{btn.disabled=false;btn.textContent="Submit for verification";}
 }
