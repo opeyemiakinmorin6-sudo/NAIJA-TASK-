@@ -2149,11 +2149,6 @@ body.nt-season-active.nt-tasker-dashboard .nt-task-card .btn.start{background:#f
     <h1 id="availableTasksHeading">Available Tasks</h1>
   </section>
 
-  <section class="card" style="margin:12px 0;padding:13px;border:1px solid #cfe4d4;border-radius:14px;background:#f5fff7">
-    <strong style="display:block;color:#14552c;margin-bottom:5px">WhatsApp Status Tasks</strong>
-    <p style="margin:0 0 9px;color:#627568;font-size:12px">Post a campaign to your WhatsApp Status and submit the required proof.</p>
-    <a href="whatsapp-status.html" class="btn btn-green" style="display:inline-flex;text-decoration:none">Open WhatsApp Status Tasks →</a>
-  </section>
 
   <div id="notice" class="notice" role="status"></div>
 
@@ -3597,10 +3592,56 @@ const ntTaskLoadWatchdog = window.setTimeout(() => {
     $("taskList").innerHTML = '<div class="state nt-task-loading"><span class="nt-spinner" aria-hidden="true"></span><h3>Still loading your tasks</h3><p>This connection is taking longer than usual. We are keeping the page open so it can finish.</p></div>';
   }
 }, 90000);
+async function addAvailableWhatsAppStatusTasks(){
+  const list=document.getElementById("taskList");
+  if(!list)return;
+  try{
+    const {data,error}=await db.from("whatsapp_status_tasks")
+      .select("id,title,description,reward,created_at")
+      .eq("status","active")
+      .order("created_at",{ascending:false});
+    if(error)throw error;
+    (data||[]).forEach(task=>{
+      const card=document.createElement("article");
+      card.className="nt-task-card";
+      const tile=document.createElement("div");
+      tile.className="tile";
+      tile.setAttribute("aria-hidden","true");
+      tile.textContent="💬";
+      const details=document.createElement("div");
+      details.className="nt-task-content";
+      const title=document.createElement("h2");
+      title.textContent=task.title||"WhatsApp Status campaign";
+      const platform=document.createElement("div");
+      platform.className="plat";
+      platform.textContent="WhatsApp Status";
+      const desc=document.createElement("p");
+      desc.className="desc";
+      desc.textContent=task.description||"Post the campaign to your WhatsApp Status and submit the required proof.";
+      const reward=document.createElement("span");
+      reward.className="pill ok";
+      reward.textContent="Reward ₦"+Number(task.reward||0).toLocaleString("en-NG");
+      details.append(title,platform,desc,reward);
+      const action=document.createElement("div");
+      action.className="act";
+      const open=document.createElement("a");
+      open.className="btn start";
+      open.href="whatsapp-status.html";
+      open.textContent="Start";
+      open.setAttribute("aria-label","Start WhatsApp Status task: "+(task.title||"campaign"));
+      action.append(open);
+      card.append(tile,details,action);
+      list.prepend(card);
+    });
+  }catch(error){
+    console.warn("WhatsApp Status tasks could not be added to the task list:",error?.message||error);
+  }
+}
 loadTasks().finally(() => {
   ntTaskLoadFinished = true;
   window.clearTimeout(ntTaskLoadWatchdog);
 });
+addAvailableWhatsAppStatusTasks();
 </script>
 
 
