@@ -352,10 +352,17 @@ Deno.serve(async(req:Request)=>{
      const details=account.verification_details||{};
      const check=await inspectPublicProfile(account.platform,account.username,account.profile_url||profileUrlFor(account.platform,account.username));
      const now=check.checked_at||new Date().toISOString();
-     const nextDetails={...details,public_profile_check:check,public_profile_checked_at:now,...(check.avatar_url?{profile_avatar_url:check.avatar_url}:{})};
-     const {error:updateError}=await admin.from("social_accounts").update({verification_details:nextDetails,last_checked_at:now,updated_at:now}).eq("id",account.id).eq("user_id",uid);
+     const bad=["private","unavailable","suspended","changed"].includes(check.status);
+     const nextDetails={...details,public_profile_check:check,public_profile_checked_at:now,...(bad?{profile_proof_verified:false,profile_picture_auto_approved:false,verification_status_reason:"The latest profile refresh no longer confirms an eligible account: "+check.status}:{}),...(check.avatar_url?{profile_avatar_url:check.avatar_url}:{})};
+     const patch={verification_details:nextDetails,last_checked_at:now,updated_at:now,...(bad?{verification_status:"revoked",reverify_required:true,verified_at:null}:{})};
+     const {error:updateError}=await admin.from("social_accounts").update(patch).eq("id",account.id).eq("user_id",uid);
      if(updateError)throw updateError;
-     return {account_id:account.id,platform:account.platform,avatar_found:!!check.avatar_url,status:check.status};
+     if(bad||String(details.public_profile_check?.status||"")!==check.status){
+      const eventType=check.status==="private"?"account_became_private":check.status==="unavailable"?"account_unavailable_detected":check.status==="suspended"?"account_suspended_or_deactivated":check.status==="changed"?"account_username_changed":check.status==="public"?"account_public_status_confirmed":"account_status_unknown";
+      const {error:eventError}=await admin.from("social_account_events").insert({user_id:uid,social_account_id:account.id,platform:account.platform,event_type:eventType,old_identifier:account.username,new_identifier:(check as any).detected_username||account.username,details:{source:"user_requested_profile_refresh",previous_status:details.public_profile_check?.status||null,check}});
+      if(eventError)throw eventError;
+     }
+     return {account_id:account.id,platform:account.platform,avatar_found:!!check.avatar_url,status:check.status,needs_reverification:bad};
     }));
     results.push(...checked);
    }
