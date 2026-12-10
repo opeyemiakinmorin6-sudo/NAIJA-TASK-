@@ -715,60 +715,21 @@ function showMessage(text,type){
 ========================================= */
 
 async function getAuthenticatedUser(){
-
-  const {
-    data,
-    error
-  } =
-    await supabaseClient.auth.getSession();
-
-  if(error){
-    console.error("Session error:",error);
-    return null;
-  }
-
-  let session =
-    data?.session;
-
-  if(!session){
-
-    const {
-      data:refreshData,
-      error:refreshError
-    } =
-      await supabaseClient.auth.refreshSession();
-
-    if(refreshError){
-      console.error(
-        "Refresh error:",
-        refreshError
-      );
+  let lastError=null;
+  for(let attempt=0;attempt<3;attempt++){
+    const {data,error}=await supabaseClient.auth.getSession();
+    if(error)lastError=error;
+    else if(data?.session){
+      const verified=await supabaseClient.auth.getUser();
+      if(!verified.error&&verified.data?.user)return verified.data.user;
+      lastError=verified.error||new Error("Your account could not be confirmed.");
+    }else{
       return null;
     }
-
-    session =
-      refreshData?.session;
+    if(attempt<2)await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));
   }
-
-  if(!session){
-    return null;
-  }
-
-  const {
-    data:userData,
-    error:userError
-  } =
-    await supabaseClient.auth.getUser();
-
-  if(userError){
-    console.error(
-      "User error:",
-      userError
-    );
-    return null;
-  }
-
-  return userData?.user || null;
+  /* Preserve the existing session; only a confirmed missing session may redirect. */
+  throw new Error("We couldn't confirm your Poster sign-in because the connection is unstable. Your session has not been cleared. Please try again.");
 }
 
 
