@@ -2835,7 +2835,8 @@ async function renderSavedUsernameSuggestions(task){
   const item={value,label};
   const pictureUsernameVerified=row.verification_details?.profile_proof_verified===true;
   const adminReviewed=Boolean(row.ownership_verified_at&&row.verification_details?.admin_reviewed_at);
-  const liveCheckAccepted=liveStatus==="public"||(adminReviewed&&["unknown","not_supported"].includes(liveStatus));
+  const screenshotAutoApproved=row.verification_details?.profile_picture_auto_approved===true&&row.verification_details?.ocr_username_match===true&&!!row.verification_details?.proof_path;
+  const liveCheckAccepted=liveStatus==="public"||screenshotAutoApproved||(adminReviewed&&["unknown","not_supported","not_checked"].includes(liveStatus));
   if(row.verification_status==="verified"&&(isWebsite?Boolean(row.ownership_verified_at):(pictureUsernameVerified&&liveCheckAccepted)))approved.push(item);
   else{
    let suffix=" · Pending approval";
@@ -3438,7 +3439,8 @@ async function submitProof(){
       const liveStatus=String(account.verification_details?.public_profile_check?.status||"unknown").toLowerCase();
       const pictureUsernameVerified=account.verification_details?.profile_proof_verified===true;
       const adminReviewed=Boolean(account.ownership_verified_at&&account.verification_details?.admin_reviewed_at);
-      const liveCheckAccepted=liveStatus==="public"||(adminReviewed&&["unknown","not_supported"].includes(liveStatus));
+      const screenshotAutoApproved=account.verification_details?.profile_picture_auto_approved===true&&account.verification_details?.ocr_username_match===true&&!!account.verification_details?.proof_path;
+      const liveCheckAccepted=liveStatus==="public"||screenshotAutoApproved||(adminReviewed&&["unknown","not_supported","not_checked"].includes(liveStatus));
       const accountProofVerified=isWebsiteTask?Boolean(account.ownership_verified_at):(pictureUsernameVerified&&liveCheckAccepted);
       return accountProofVerified && (isWebsiteTask?Boolean(account.profile_url):Boolean(accountValue)) && accountValue===selectedUsername;
     });
