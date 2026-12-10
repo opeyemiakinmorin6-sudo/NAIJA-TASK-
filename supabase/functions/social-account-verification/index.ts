@@ -364,10 +364,20 @@ Deno.serve(async(req:Request)=>{
    if(accountError)throw accountError;
    if(!account)return json({error:"That saved username was not found. Refresh your accounts and try again."},404);
    const now=new Date().toISOString();
-   const details={...(account.verification_details||{}),user_removed:true,user_removed_at:now,profile_proof_verified:false,profile_picture_auto_approved:false,removal_reason:"Removed by account owner"};
+   const oldDetails=account.verification_details||{};
+   const proofPath=String(oldDetails.proof_path||"");
+   // Only remove this user's own profile-proof object from the dedicated proof bucket.
+   const proofPrefix=uid+"/social-account-verification/"+String(account.platform||"")+"/";
+   if(proofPath){
+    if(!proofPath.startsWith(proofPrefix)||proofPath.includes(".."))return json({error:"The saved screenshot reference is invalid. Contact support before removing this account."},409);
+    const {error:storageError}=await admin.storage.from("task-proofs").remove([proofPath]);
+    if(storageError)throw storageError;
+   }
+   const details={...oldDetails,user_removed:true,user_removed_at:now,profile_proof_verified:false,profile_picture_auto_approved:false,proof_path:null,proof_bucket:null,proof_deleted_at:proofPath?now:null,proof_deleted_by_owner:true,proof_uploaded_at:null,profile_proof_verified_at:null,profile_picture_approved_at:null,ocr_username_match:false,removal_reason:"Removed by account owner"};
    const {error:updateError}=await admin.from("social_accounts").update({verification_status:"revoked",reverify_required:true,verified_at:null,ownership_verified_at:null,verification_details:details,updated_at:now}).eq("id",account.id).eq("user_id",uid);
    if(updateError)throw updateError;
-   return json({ok:true,removed:true,account_id:account.id,message:"The username has been removed from your saved accounts and can no longer be selected for tasks."});
+   await admin.from("social_account_events").insert({user_id:uid,social_account_id:account.id,platform:account.platform,event_type:"username_and_profile_proof_removed",old_identifier:account.username,details:{removed_at:now,proof_file_deleted:!!proofPath}});
+   return json({ok:true,removed:true,proof_deleted:!!proofPath,account_id:account.id,message:"The username and its saved screenshot proof have been deleted. Historical task submissions and payment records remain unchanged."});
   }
   if(action==="list"){
    const {data:accounts,error}=await admin.from("social_accounts").select("id,platform,username,profile_url,account_type,verification_method,verification_status,verified_at,ownership_verified_at,reverify_required,website_domain,verification_details,created_at,updated_at,normalized_identifier").eq("user_id",uid).order("created_at",{ascending:false});
