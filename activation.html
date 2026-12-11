@@ -200,79 +200,105 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:15px}
     }
   }
 
+  async function reconcileMembership(txRef) {
+    const { data: sessionData } = await client.auth.getSession();
+    const session = sessionData.session;
+    if (!session) throw new Error("Please sign in again to check your payment.");
+    const response = await fetch(FUNCTION_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + session.access_token,
+        "apikey": SUPABASE_KEY
+      },
+      body: JSON.stringify({
+        action: "reconcile_membership",
+        purpose: "activation",
+        tx_ref: txRef
+      })
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Payment status check failed.");
+    return result;
+  }
+
   async function verifyReturn() {
     const params = new URLSearchParams(location.search);
     const transactionId = params.get("transaction_id");
     const txRef = params.get("tx_ref");
     const status = params.get("status");
-
     if (!transactionId && !txRef && !status) return;
 
     const clearPaymentReturn = () => history.replaceState({}, "", location.pathname);
     payButton.disabled = true;
-    payButton.textContent = "Checking payment result…";
+    payButton.textContent = "Checking payment status…";
 
-    if (status && status.toLowerCase() !== "successful") {
-      clearPaymentReturn();
-      const cancelled = status.toLowerCase() === "cancelled";
-      try { sessionStorage.removeItem("nt_activation_checkout_url"); } catch (_) {}
-      showMessage(cancelled
-        ? "Payment was cancelled. Your account has not been activated."
-        : "Flutterwave did not confirm a successful payment. Your account has not been activated. If you were charged, contact support before trying again.");
-      payButton.disabled = false;
-      payButton.textContent = "Try payment again";
-      return;
-    }
-
-    if (!transactionId || !txRef) {
-      showMessage("Flutterwave returned incomplete payment details. Your account has not been activated. If money was deducted, do not pay again; contact support with your payment receipt.");
-      payButton.disabled = true;
+    if (!txRef) {
+      showMessage("Flutterwave did not return a payment reference. Do not pay again if money was deducted. Please contact support with your receipt.");
       payButton.textContent = "Payment check required";
       return;
     }
 
-    try {
-      const { data: sessionData } = await client.auth.getSession();
-      const session = sessionData.session;
-
-      if (!session) {
-        throw new Error("Please sign in again to verify your payment.");
-      }
-
-      const response = await fetch(FUNCTION_URL, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": "Bearer " + session.access_token,
-          "apikey": SUPABASE_KEY
-        },
-        body: JSON.stringify({
-          action: "verify",
-          purpose: "activation",
-          tx_ref: txRef,
-          transaction_id: transactionId
-        })
-      });
-
-      const result = await response.json();
-
-      if (!response.ok || !result.success) {
-        throw new Error(result.error || result.message || "Payment verification is pending.");
-      }
-
-      clearPaymentReturn();
-      try { sessionStorage.removeItem("nt_activation_checkout_url"); } catch (_) {}
-      showMessage("Payment verified. Your account activation is complete!", true);
-      payButton.textContent = "Activation successful";
-      payButton.disabled = true;
-      setTimeout(() => location.href = "dashboard.html", 2500);
-    } catch (error) {
-      showMessage((error.message || "Payment verification is pending.") +
-        " If money was deducted, don't pay again yet. Contact support for a check.");
-      payButton.disabled = false;
-      payButton.textContent = "Retry verification";
-      payButton.onclick = verifyReturn;
+    // Try the transaction ID first when Flutterwave supplies one, then use
+    // the server-side reference reconciliation endpoint for delayed returns.
+    if (transactionId && status && status.toLowerCase() === "successful") {
+      try {
+        const { data: sessionData } = await client.auth.getSession();
+        const session = sessionData.session;
+        if (!session) throw new Error("Please sign in again to verify your payment.");
+        const response = await fetch(FUNCTION_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + session.access_token,
+            "apikey": SUPABASE_KEY
+          },
+          body: JSON.stringify({
+            action: "verify", purpose: "activation",
+            tx_ref: txRef, transaction_id: transactionId
+          })
+        });
+        const result = await response.json();
+        if (response.ok && result.success) {
+          clearPaymentReturn();
+          try { sessionStorage.removeItem("nt_activation_checkout_url"); } catch (_) {}
+          showMessage("Payment verified. Your account activation is complete!", true);
+          payButton.textContent = "Activation successful";
+          setTimeout(() => location.href = "dashboard.html", 1800);
+          return;
+        }
+      } catch (_) { /* Continue with provider-side reference reconciliation. */ }
     }
+
+    showMessage("Your payment is being checked securely with Flutterwave. Please do not pay again. This page will update automatically.");
+    for (let attempt = 0; attempt < 24; attempt++) {
+      try {
+        const result = await reconcileMembership(txRef);
+        if (result.success || result.status === "successful") {
+          clearPaymentReturn();
+          try { sessionStorage.removeItem("nt_activation_checkout_url"); } catch (_) {}
+          showMessage("Payment confirmed. Your account is now activated!", true);
+          payButton.textContent = "Activation successful";
+          payButton.disabled = true;
+          setTimeout(() => location.href = "dashboard.html", 1800);
+          return;
+        }
+        if (result.status === "failed") {
+          clearPaymentReturn();
+          try { sessionStorage.removeItem("nt_activation_checkout_url"); } catch (_) {}
+          showMessage("Flutterwave confirmed that this payment did not succeed. You can safely try again.");
+          payButton.disabled = false;
+          payButton.textContent = "Try payment again";
+          payButton.onclick = startPayment;
+          return;
+        }
+      } catch (_) { /* transient network/provider issue: retry safely */ }
+      await new Promise(resolve => setTimeout(resolve, 5000));
+    }
+    showMessage("Flutterwave is still processing this payment. Do not pay again. NAIJA TASK will keep the payment protected; tap Check payment again to refresh its status.");
+    payButton.disabled = false;
+    payButton.textContent = "Check payment again";
+    payButton.onclick = verifyReturn;
   }
 
   load().catch(() => {
