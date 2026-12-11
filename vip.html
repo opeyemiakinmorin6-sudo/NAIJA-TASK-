@@ -473,69 +473,56 @@ footer a {
     const transactionId = params.get("transaction_id");
     const txRef = params.get("tx_ref");
     const status = params.get("status");
-
     if (!transactionId && !txRef && !status) return false;
 
-    if (status && status.toLowerCase() !== "successful") {
-      const cancelled = status.toLowerCase() === "cancelled";
-      showMessage(
-        cancelled
-          ? "Payment was cancelled. Your VIP membership has not been activated."
-          : "Flutterwave did not confirm a successful payment. Your VIP membership has not been activated. If you were charged, contact support before trying again.",
-        cancelled ? "info" : "error"
-      );
-      cleanPaymentUrl();
+    if (!txRef) {
+      showMessage("Flutterwave did not return a payment reference. Do not pay again if money was deducted. Contact support with your receipt.", "error");
       return true;
     }
 
-    if (!transactionId || !txRef) {
-      showMessage(
-        "The payment return information is incomplete. Do not pay again yet. Contact support if you were charged.",
-        "error"
-      );
-      return true;
+    setButton("Checking payment status...", true);
+    showMessage("Your payment is being checked securely with Flutterwave. Please do not pay again.", "info");
+
+    if (transactionId && status && status.toLowerCase() === "successful") {
+      try {
+        const verified = await callPaymentFunction({
+          action: "verify", purpose: "vip", tx_ref: txRef,
+          transaction_id: transactionId
+        });
+        if (verified.success || verified.already_verified) {
+          cleanPaymentUrl();
+          await loadAccount();
+          showMessage("Payment verified successfully. Your VIP membership is active.", "success");
+          return true;
+        }
+      } catch (_) { /* Continue with server-side reference reconciliation. */ }
     }
 
-    setButton("Verifying payment...", true);
-    showMessage(
-      "Checking your transaction with the payment server. Please wait.",
-      "info"
-    );
-
-    try {
-      const result = await callPaymentFunction({
-        action: "verify",
-        purpose: "vip",
-        tx_ref: txRef,
-        transaction_id: transactionId
-      });
-
-      if (result.success || result.already_verified) {
-        showMessage(
-          "Payment verified successfully. Your VIP membership is active.",
-          "success"
-        );
-        cleanPaymentUrl();
-        await loadAccount();
-        showMessage(
-          "Payment verified successfully. Your VIP membership is active.",
-          "success"
-        );
-      } else {
-        showMessage(
-          result.message || "The payment has not been confirmed. Please contact support before trying again.",
-          "error"
-        );
-      }
-    } catch (error) {
-      showMessage(
-        (error.message || "Payment verification failed.") +
-        " If you were charged, do not pay again. Contact support with your transaction reference.",
-        "error"
-      );
-      setButton("Retry verification", false);
+    for (let attempt = 0; attempt < 24; attempt++) {
+      try {
+        const result = await callPaymentFunction({
+          action: "reconcile_membership",
+          purpose: "vip",
+          tx_ref: txRef
+        });
+        if (result.success || result.status === "successful") {
+          cleanPaymentUrl();
+          await loadAccount();
+          showMessage("Payment confirmed successfully. Your VIP membership is active.", "success");
+          return true;
+        }
+        if (result.status === "failed") {
+          cleanPaymentUrl();
+          showMessage("Flutterwave confirmed that this payment did not succeed. You can safely try again.", "error");
+          setButton("Retry VIP payment", false);
+          return true;
+        }
+      } catch (_) { /* transient provider/network issue; retry the same reference */ }
+      await new Promise(resolve => setTimeout(resolve, 5000));
     }
 
+    showMessage("Flutterwave is still processing this payment. Do not pay again. Your payment remains protected. Check again shortly.", "info");
+    setButton("Check payment again", false);
     return true;
   }
 
