@@ -59,6 +59,11 @@ async function loadTasker(){
 
  $("mySubs").innerHTML=subs.length?subs.map(s=>{
   const t=tasks.find(x=>x.id===s.task_id);
+  if(s.evidence_format==="single_proof"){
+   const startAt=new Date(s.proof1_submitted_at).getTime(),finishAt=startAt+24*60*60*1000,now=Date.now();
+   const timer=now<finishAt?"24-hour period ends: "+esc(new Date(finishAt).toLocaleString()):"24 hours elapsed — awaiting Admin review.";
+   return '<article class="task"><h3>'+esc(t?.title||"WhatsApp Status task")+'</h3><p>Status: '+status(s.status)+'</p><p class="small">One proof submitted: '+esc(new Date(startAt).toLocaleString())+'</p><div class="notice"><b>24-hour Status period</b><br>'+timer+'</div>'+(s.status==="approved_pending_payout"?'<div class="notice">Verified. Reward scheduled for automatic credit: <b>'+esc(s.payout_due_at?new Date(s.payout_due_at).toLocaleString():"time unavailable")+'</b>.</div>':(s.status==="approved"&&s.reward_paid_at?'<div class="notice">Reward credited on '+esc(new Date(s.reward_paid_at).toLocaleString())+'.</div>':""))+'<p class="small">Only one proof was requested. NAIJA TASK cannot independently read private WhatsApp Status data or detect deletion, so Admin must assess the evidence before approval.</p>'+(s.rejection_reason?'<p class="small">Admin reason: '+esc(s.rejection_reason)+'</p>':"")+'</article>';
+  }
   const startAt=new Date(s.proof1_submitted_at).getTime(),now=Date.now();
   const afternoonOpen=startAt+7*60*60*1000,afternoonClose=startAt+10*60*60*1000;
   const nightOpen=startAt+15*60*60*1000,nightClose=startAt+18*60*60*1000;
