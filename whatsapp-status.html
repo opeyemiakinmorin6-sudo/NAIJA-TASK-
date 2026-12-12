@@ -55,7 +55,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 </section>
 <section id="taskerArea" class="hidden"><div class="card"><h2>How to complete this task</h2><p class="muted">Publish both separate WhatsApp Status updates, then submit a START screenshot. After the full 24 hours, return and submit one FINAL screenshot showing the available views and engagement.</p><div class="post-difference"><div class="post-demo"><b>POST 1 · PHOTO</b><div class="demo-banner">NAIJA TASK<br>Campaign poster</div><small>Use the poster supplied for this task, with its caption.</small></div><div class="post-demo"><b>POST 2 · LINK ONLY</b><div class="demo-link">https://naijatask.com.ng</div><small>A separate text-only Status with just the link.</small></div></div><div class="proof-demo-grid"><div class="proof-demo"><h4>PHOTO 1 · START PROOF</h4><div class="phone-shot"><div class="phone-top">WhatsApp · Updates</div><div class="phone-row"><span class="phone-dot"></span><span><b>My status</b><br>Both Status posts are visible here</span></div><div class="phone-banner">YOUR CAMPAIGN POSTER</div><div class="phone-row">● Separate link Status is also posted</div></div><p>Upload this after publishing both posts. It starts your 24-hour countdown.</p></div><div class="proof-demo"><h4>PHOTO 2 · FINAL PROOF</h4><div class="phone-shot"><div class="phone-top">Your Status · Viewers</div><div class="phone-row"><span class="phone-dot"></span><span><b>Status activity</b><br>Available views and reactions</span></div><div class="phone-views">Example only: 24 views · engagement visible</div></div><p>Upload a fresh screenshot after 24 hours, showing the views and engagement WhatsApp makes available.</p></div></div><div class="howto"><div class="howstep"><b class="num">1</b><div><b>Download the task poster</b><br>Save the poster supplied for this task to your phone.</div></div><div class="howstep"><b class="num">2</b><div><b>Post 1 — banner photo + caption</b><br>Copy the caption and add it to the photo Status. The picture is the visible promotional banner.</div></div><div class="howstep"><b class="num">3</b><div><b>Post 2 — link only</b><br>Post https://naijatask.com.ng separately as a text-only Status. WhatsApp may show a preview, but it is not guaranteed.</div></div><div class="howstep"><b class="num">4</b><div><b>Submit your START photo</b><br>After both posts are published, upload a screenshot showing them in your WhatsApp Status updates. This starts the 24-hour timer.</div></div></div><div class="timer-start-note"><b>Your 24-hour timer</b><br>The timer starts only after your START photo is successfully saved. When it reaches zero, upload your FINAL photo showing the available views and engagement.</div><div class="notice"><b>After submitting:</b> Find your live hours, minutes and seconds countdown under <b>My Submissions</b>. It continues if you refresh or leave the page. When it reaches zero, the FINAL PHOTO upload unlocks. Admin reviews both photos. The website cannot check your private WhatsApp Status or detect if you delete it.</div></div><div class="card"><h2>Available WhatsApp Status Tasks</h2><div id="taskerTasks">Loading…</div></div><div class="card"><h2>My Submissions</h2><div id="mySubs">Loading…</div></div></section>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" onerror="document.getElementById('intro').textContent='Secure connection library failed to load. Check your connection and refresh this page.';document.getElementById('message').textContent='The secure task service could not start.';document.getElementById('message').className='show error';"></script><script>
 "use strict";
 const SB_URL="https://jwakveeiynpakunwjzkj.supabase.co",SB_KEY="sb_publishable_iT-y7ZOr_7g_SOx6ZPzR2A_ZjjnLZ6D";
 const db=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
@@ -287,5 +287,17 @@ function updateStatusCountdowns(){
 }
 setInterval(updateStatusCountdowns,1000);
 updateStatusCountdowns();
-init().catch(e=>{console.error(e);msg(e.message||"Could not load WhatsApp Status tasks.",true);});
+const waInitWatchdog=setTimeout(()=>{
+ $("intro").textContent="The secure task area is taking too long to respond.";
+ msg("Connection timed out while loading WhatsApp Status. Check your internet connection and tap Refresh. If it continues, contact Admin.",true);
+ const refresh=document.createElement("button");refresh.className="secondary";refresh.textContent="Refresh task area";refresh.onclick=()=>location.reload();
+ $("message").appendChild(refresh);
+},20000);
+init().then(()=>clearTimeout(waInitWatchdog)).catch(e=>{
+ clearTimeout(waInitWatchdog);console.error("WhatsApp Status initialization failed:",e);
+ $("intro").textContent="We could not finish loading your secure task area.";
+ msg((e&&e.message)||"Could not load WhatsApp Status tasks. Please refresh and try again.",true);
+ const refresh=document.createElement("button");refresh.className="secondary";refresh.textContent="Try again";refresh.onclick=()=>location.reload();
+ $("message").appendChild(refresh);
+});
 </script></body></html>
