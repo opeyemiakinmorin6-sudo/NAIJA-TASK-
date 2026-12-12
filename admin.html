@@ -6360,6 +6360,7 @@ function closeAllModals() {
    ========================================================= */
 
 let taskDoneMap = {};
+let whatsappStatusAdminRows = [];
 function slotCell(task) {
   const total = numberValue(task.slot_limit ?? task.slots);
   const done = taskDoneMap[String(task.id)] || 0;
@@ -6388,6 +6389,21 @@ async function loadTasks() {
     );
 
     allTasks = safeArray(data);
+
+    // WhatsApp Status campaigns live in their protected 24-hour workflow table,
+    // not in the general tasks table. Load them separately for this Admin list.
+    try {
+      const statusCampaigns = await fetchAllRows(
+        () => supabaseClient.from("whatsapp_status_tasks")
+          .select("id,title,category,reward,status,duration_hours,created_at,updated_at")
+          .order("created_at", { ascending: false }),
+        { label: "WhatsApp Status campaigns", maxRows: 5000 }
+      );
+      whatsappStatusAdminRows = safeArray(statusCampaigns);
+    } catch (statusCampaignError) {
+      whatsappStatusAdminRows = [];
+      console.warn("WhatsApp Status campaigns could not be loaded into the Admin task list:", statusCampaignError?.message || statusCampaignError);
+    }
 
     // Reset prior counts before loading fresh authoritative values.
     taskDoneMap = {};
@@ -6467,15 +6483,19 @@ function renderTasks(tasks) {
   const body = $("tasksBody");
   if (!body) return;
 
-  // Removed tasks stay in the database for financial/audit history,
-  // but must not remain visible in the active Admin task list.
-  if (Array.isArray(tasks)) {
-    tasks = tasks.filter(task =>
-      String(task?.moderation_status || "").trim().toUpperCase() !== "DELETED"
-    );
-  }
+  // Keep the normal tasks and the dedicated WhatsApp Status campaigns in one
+  // Admin table without pretending the campaign rows belong to public.tasks.
+  const standardRows = Array.isArray(tasks) ? tasks.filter(task =>
+    String(task?.moderation_status || "").trim().toUpperCase() !== "DELETED"
+  ) : [];
+  const statusRows = Array.isArray(whatsappStatusAdminRows)
+    ? whatsappStatusAdminRows
+        .filter(task => String(task?.status || "").trim().toLowerCase() !== "deleted")
+        .map(task => ({ ...task, __ntSource: "whatsapp_status" }))
+    : [];
+  const rows = standardRows.concat(statusRows);
 
-  if (!Array.isArray(tasks) || tasks.length === 0) {
+  if (rows.length === 0) {
     body.innerHTML = `
       <tr>
         <td colspan="10" class="empty-row">No tasks found.</td>
@@ -6483,7 +6503,36 @@ function renderTasks(tasks) {
     return;
   }
 
-  body.innerHTML = tasks.map(task => {
+  body.innerHTML = rows.map(task => {
+    if (task.__ntSource === "whatsapp_status") {
+      const campaignStatus = String(task.status || "paused").trim().toUpperCase();
+      const campaignActive = campaignStatus === "ACTIVE";
+      const campaignId = escapeHTML(String(task.id || ""));
+      const duration = Math.max(1, Number(task.duration_hours || 24));
+      return `
+        <tr class="nt-whatsapp-status-admin-row">
+          <td>
+            <strong>${escapeHTML(task.title || "WhatsApp Status campaign")}</strong>
+            <small style="display:block">WhatsApp Status · Dedicated 24-hour proof workflow</small>
+            <small class="mono" style="display:block">${campaignId.slice(0, 12)}</small>
+          </td>
+          <td>WhatsApp Status (${duration} Hours)</td>
+          <td>${money(task.reward)}</td>
+          <td><span class="badge gray">No fixed slots</span></td>
+          <td>${badge(campaignStatus)}</td>
+          <td>
+            ${badge("NOT_REQUIRED")}
+            <small style="display:block">Admin campaign · no Poster payment</small>
+          </td>
+          <td>${campaignActive ? badge("Active") : badge("Inactive")}</td>
+          <td>${duration} hours</td>
+          <td>${formatDate(task.created_at)}</td>
+          <td>
+            <a class="small-btn" href="whatsapp-status.html" style="display:inline-flex;align-items:center;text-decoration:none">Manage / review proofs</a>
+          </td>
+        </tr>`;
+    }
+
     const active = boolValue(task.active);
     const deleted = String(task.moderation_status || "").toUpperCase() === "DELETED" || String(task.status || "").toUpperCase() === "DELETED";
     const taskId = String(task.id ?? "");
