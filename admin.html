@@ -6493,7 +6493,9 @@ function renderTasks(tasks) {
         .filter(task => String(task?.status || "").trim().toLowerCase() !== "deleted")
         .map(task => ({ ...task, __ntSource: "whatsapp_status" }))
     : [];
-  const rows = standardRows.concat(statusRows);
+  const rows = standardRows.concat(statusRows).sort((a, b) =>
+    new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
+  );
 
   if (rows.length === 0) {
     body.innerHTML = `
