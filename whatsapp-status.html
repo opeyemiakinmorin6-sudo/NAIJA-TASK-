@@ -94,15 +94,18 @@ async function loadTasker(){
   const posterBlock=posterPreview
    ?'<div class="poster-preview-wrap"><a href="'+esc(posterPreview)+'" target="_blank" rel="noopener" aria-label="View campaign poster larger"><img class="poster-thumb" src="'+esc(posterPreview)+'" alt="WhatsApp campaign poster preview" loading="lazy"></a><span class="small">Tap the image to view it larger.</span></div>'
    :'<p class="notice">The campaign poster could not be loaded. Please refresh or contact Admin.</p>';
-  const parts=captionParts(t.caption||"");
+  const baseCaption=String(t.caption||"").trim();
+  const requiredStatusLink="https://naijatask.com.ng";
+  const combinedCaption=/naijatask\.com\.ng/i.test(baseCaption)?baseCaption:[baseCaption,requiredStatusLink].filter(Boolean).join("\n\n");
+  const parts=captionParts(combinedCaption);
   const posterName="naija-task-whatsapp-poster-"+t.id;
   return '<article class="task task-card">'
    +'<div class="task-head"><div><span class="pill">WHATSAPP STATUS</span><h3>'+esc(t.title)+'</h3></div><div class="task-reward"><b>₦'+Number(t.reward).toLocaleString("en-NG")+'</b><span>Reward</span></div></div>'
    +'<p class="muted task-description">'+esc(t.description)+'</p>'
    +'<div class="task-meta"><span>◷ 24-hour Status</span><span>● One proof only</span></div>'
    +'<section class="task-section"><div class="section-heading"><b class="step-number">1</b><div><b>Download the campaign poster</b><small>Save the image to your phone before posting.</small></div></div>'+posterBlock+'<button class="primary download-btn" '+(poster?'onclick=\'downloadPoster('+JSON.stringify(poster)+','+JSON.stringify(posterName)+')\'':'disabled')+'>↓ Download Poster</button></section>'
-   +'<section class="task-section"><div class="section-heading"><b class="step-number">2</b><div><b>Copy caption & link together</b><small>One tap copies the complete caption and link, ready to paste.</small></div></div><div class="copy-actions"><button class="copy-btn" id="copy-all-'+t.id+'" onclick=\'copyText("all-'+t.id+'","copy-all-'+t.id+'","Caption & Link")\'>▣ Copy Caption & Link</button></div><textarea class="hidden" id="all-'+t.id+'" readonly>'+esc(t.caption||"")+'</textarea><textarea class="hidden" id="cap-'+t.id+'" readonly>'+esc(parts.caption)+'</textarea><textarea class="hidden" id="link-'+t.id+'" readonly>'+esc(parts.link)+'</textarea></section>'
-   +'<section class="task-section"><div class="section-heading"><b class="step-number">3</b><div><b>Publish your WhatsApp Status</b><small>Keep the Status live for the complete 24 hours.</small></div></div><div class="field"><label>WhatsApp display name</label><input id="wa-name-'+t.id+'" maxlength="120" placeholder="Enter the name shown on your WhatsApp profile"></div><div class="field"><label>Link included in your Status</label><input id="wa-link-'+t.id+'" type="url" maxlength="1000" value="'+esc(parts.link)+'" placeholder="https://..."></div></section>'
+   +'<section class="task-section"><div class="section-heading"><b class="step-number">2</b><div><b>Copy caption & link together</b><small>One tap copies the complete caption and link, ready to paste.</small></div></div><div class="copy-actions"><button class="copy-btn" id="copy-all-'+t.id+'" onclick=\'copyText("all-'+t.id+'","copy-all-'+t.id+'","Caption & Link")\'>▣ Copy Caption & Link</button></div><textarea class="hidden" id="all-'+t.id+'" readonly>'+esc(combinedCaption)+'</textarea><textarea class="hidden" id="cap-'+t.id+'" readonly>'+esc(parts.caption)+'</textarea><textarea class="hidden" id="link-'+t.id+'" readonly>'+esc(parts.link)+'</textarea></section>'
+   +'<section class="task-section"><div class="section-heading"><b class="step-number">3</b><div><b>Publish your WhatsApp Status</b><small>Keep the Status live for the complete 24 hours.</small></div></div><div class="field"><label>WhatsApp display name</label><input id="wa-name-'+t.id+'" maxlength="120" placeholder="Enter the name shown on your WhatsApp profile"></div><div class="field"><label>Link included in your Status</label><input id="wa-link-'+t.id+'" type="url" maxlength="1000" value="'+esc(parts.link||requiredStatusLink)+'" readonly aria-readonly="true"><small class="small">Automatically added to Copy Caption & Link. You do not need to type it.</small></div></section>'
    +'<section class="task-section proof-section"><div class="section-heading"><b class="step-number">4</b><div><b>Upload one proof photo</b><small>Choose a screenshot of your published Status — not the campaign poster.</small></div></div><div class="field"><label>WhatsApp Status proof (one image)</label><input type="file" id="proof1-'+t.id+'" accept="image/jpeg,image/png,image/webp"></div><button class="primary submit-proof-btn" onclick=\'submitFirst("'+t.id+'")\'>Submit One Proof</button></section>'
    +'</article>';
  })).then(x=>x.join("")):'<p class="muted">No new WhatsApp Status tasks are available.</p>';
@@ -165,7 +168,7 @@ async function copyText(sourceId,buttonId,label){
 async function submitFirst(taskId){try{
  const displayName=$("wa-name-"+taskId).value.trim(),postedLink=$("wa-link-"+taskId).value.trim();
  if(!displayName||!postedLink)throw new Error("Enter your WhatsApp display name and the link included in your Status.");
- if(!/^https?:\/\//i.test(postedLink))throw new Error("Enter a valid http or https link included in your Status.");
+ if(!/^https:\/\/naijatask\.com\.ng\/?$/i.test(postedLink))throw new Error("The official NAIJA TASK link is added automatically. Please use the Copy Caption & Link button.");
  const statusPath=await upload($("proof1-"+taskId).files[0],"screenshot");
  const r=await db.from("whatsapp_status_submissions").insert({task_id:taskId,user_id:user.id,proof1_path:statusPath,whatsapp_display_name:displayName,posted_link:postedLink,evidence_format:"single_proof"});
  if(r.error)throw r.error;
