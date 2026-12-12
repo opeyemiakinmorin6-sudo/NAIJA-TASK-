@@ -2336,6 +2336,7 @@ const $ = id => document.getElementById(id);
 let currentUser = null, allTasks = [], currentFilter = "all", selectedTask = null, isSubmitting = false, currentTaskPage = 1;
 let currentSubmissionIds = new Set();
 let currentSubmissionTargets = new Set();
+let availableWhatsAppStatusTasks = [];
 let verifiedSocialUsername = null;
 let taskVerificationRedirect = null;
 
@@ -2494,22 +2495,39 @@ function taskCreatedTime(task){
 
 function updateStats(){}
 
+function getFilteredWhatsAppStatusTasks(){
+  const q=$("taskSearch")?.value.trim().toLowerCase()||"";
+  const minText=$("minTaskReward")?.value.trim()||"";
+  const minReward=minText===""?null:Number(minText);
+  if(currentFilter!=="all"&&currentFilter!=="whatsapp")return [];
+  let rows=availableWhatsAppStatusTasks.filter(task=>{
+    const reward=Number(task.reward)||0;
+    if(minReward!==null&&Number.isFinite(minReward)&&reward<=minReward)return false;
+    if(!q)return true;
+    return [task.title,task.description,"whatsapp status"].filter(Boolean).join(" ").toLowerCase().includes(q);
+  });
+  if($("sortBy")?.value==="pay")rows=rows.slice().sort((a,b)=>(Number(b.reward)||0)-(Number(a.reward)||0));
+  else rows=rows.slice().sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
+  return rows;
+}
+
 function renderTasks(){
-  const list = $("taskList"), tasks = getFilteredTasks();
+  const list = $("taskList"), tasks = getFilteredTasks(), statusTasks=getFilteredWhatsAppStatusTasks();
   const pageSize = 10;
   const pageCount = Math.max(1, Math.ceil(tasks.length / pageSize));
   currentTaskPage = Math.min(Math.max(1, currentTaskPage), pageCount);
   const start = (currentTaskPage - 1) * pageSize;
   const pageTasks = tasks.slice(start, start + pageSize);
-  $("taskCount").innerHTML = "<strong>" + tasks.length + "</strong> task" + (tasks.length === 1 ? "" : "s") + " available";
+  const totalVisible=tasks.length+statusTasks.length;
+  $("taskCount").innerHTML = "<strong>" + totalVisible + "</strong> task" + (totalVisible === 1 ? "" : "s") + " available";
 
-  if (!tasks.length){
+  if (!totalVisible){
     list.innerHTML = '<div class="state"><div class="ico">🔎</div><h3>No tasks available</h3><p>New tasks appear here as soon as they are approved. Tasks you already submitted are in Proofs.</p></div>';
     renderTaskPagination(0, 1);
     return;
   }
 
-  list.innerHTML = pageTasks.map(task => {
+  const regularCards=pageTasks.map(task => {
     const cat = getTaskCategory(task), id = taskId(task);
     const total = Number(task.max_total_completions ?? task.slots);
     const taken = Number(task.completed_count ?? task.total_completions ?? 0);
@@ -2531,6 +2549,21 @@ function renderTasks(){
       </div>
     </article>`;
   }).join("");
+  const statusCards=statusTasks.map(task=>`<article class="task nt-task-card nt-whatsapp-status-card">
+    <div class="nt-card-main">
+      <div class="nt-platform-icon" aria-hidden="true">${LOGOS.whatsapp}</div>
+      <div class="nt-task-content">
+        <div class="plat">WhatsApp • Dedicated 24-hour Status task</div>
+        <h2>${escapeHtml(task.title||"WhatsApp Status campaign")}</h2>
+        <div class="nt-task-meta"><span class="pill nt-slots">9 evidence photos · 3 checkpoints</span></div>
+      </div>
+    </div>
+    <div class="nt-task-actions">
+      <div class="nt-earn"><span>Earn</span><strong>${money(task.reward)}</strong></div>
+      <a class="btn start" href="whatsapp-status.html" aria-label="Start WhatsApp Status task: ${escapeHtml(task.title||"campaign")}">Start Task</a>
+    </div>
+  </article>`).join("");
+  list.innerHTML=regularCards+statusCards;
   list.querySelectorAll("[data-task-id]").forEach(b => b.addEventListener("click", () => {
     if(b.disabled)return;
     const t = allTasks.find(i => taskId(i) === b.dataset.taskId);
@@ -3644,55 +3677,30 @@ const ntTaskLoadWatchdog = window.setTimeout(() => {
   }
 }, 90000);
 async function addAvailableWhatsAppStatusTasks(){
-  const list=document.getElementById("taskList");
-  if(!list)return;
+  if(!db||!currentUser)return;
   try{
     const {data,error}=await db.from("whatsapp_status_tasks")
       .select("id,title,description,reward,created_at")
       .eq("status","active")
       .order("created_at",{ascending:false});
     if(error)throw error;
-    (data||[]).forEach(task=>{
-      const card=document.createElement("article");
-      card.className="nt-task-card";
-      const tile=document.createElement("div");
-      tile.className="tile";
-      tile.setAttribute("aria-hidden","true");
-      tile.textContent="💬";
-      const details=document.createElement("div");
-      details.className="nt-task-content";
-      const title=document.createElement("h2");
-      title.textContent=task.title||"WhatsApp Status campaign";
-      const platform=document.createElement("div");
-      platform.className="plat";
-      platform.textContent="WhatsApp Status";
-      const desc=document.createElement("p");
-      desc.className="desc";
-      desc.textContent=task.description||"Post the campaign to your WhatsApp Status and submit the required proof.";
-      const reward=document.createElement("span");
-      reward.className="pill ok";
-      reward.textContent="Reward ₦"+Number(task.reward||0).toLocaleString("en-NG");
-      details.append(title,platform,desc,reward);
-      const action=document.createElement("div");
-      action.className="act";
-      const open=document.createElement("a");
-      open.className="btn start";
-      open.href="whatsapp-status.html";
-      open.textContent="Start";
-      open.setAttribute("aria-label","Start WhatsApp Status task: "+(task.title||"campaign"));
-      action.append(open);
-      card.append(tile,details,action);
-      list.prepend(card);
-    });
+    availableWhatsAppStatusTasks=Array.isArray(data)?data:[];
+    // Render after the standard task loader has finished so its final list
+    // replacement cannot erase the dedicated WhatsApp Status campaign cards.
+    renderTasks();
   }catch(error){
+    availableWhatsAppStatusTasks=[];
     console.warn("WhatsApp Status tasks could not be added to the task list:",error?.message||error);
+    renderTasks();
   }
 }
 loadTasks().finally(() => {
   ntTaskLoadFinished = true;
   window.clearTimeout(ntTaskLoadWatchdog);
+  // Load this separate campaign workflow only after the main task list has
+  // completed its final render, preventing a race that previously hid it.
+  void addAvailableWhatsAppStatusTasks();
 });
-addAvailableWhatsAppStatusTasks();
 </script>
 
 
