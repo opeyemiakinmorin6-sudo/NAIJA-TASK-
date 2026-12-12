@@ -111,38 +111,14 @@ async function loadTasker(){
   const t=tasks.find(x=>x.id===s.task_id);
   if(s.evidence_format==="single_proof"){
    const startAt=new Date(s.proof1_submitted_at).getTime(),finishAt=startAt+24*60*60*1000,now=Date.now();
-   const timer=now<finishAt?"24-hour period ends: "+esc(new Date(finishAt).toLocaleString()):"24 hours elapsed — awaiting Admin review.";
+   const timer=now<finishAt?'Time remaining: <b data-wa-countdown="'+finishAt+'"></b><br>Ends: '+esc(new Date(finishAt).toLocaleString()):"24 hours elapsed — awaiting Admin review.";
    const proofPreview=await signed(s.proof1_path).catch(()=> "");
    return '<article class="task"><h3>'+esc(t?.title||"WhatsApp Status task")+'</h3><p>Status: '+status(s.status)+'</p><p class="small">One proof submitted: '+esc(new Date(startAt).toLocaleString())+'</p>'+(proofPreview?'<div class="my-proof-preview"><a href="'+esc(proofPreview)+'" target="_blank" rel="noopener"><img src="'+esc(proofPreview)+'" alt="Your submitted WhatsApp Status proof" loading="lazy"></a><span class="small">Your submitted proof · Tap to view full size</span></div>':'<p class="small">Your proof image is temporarily unavailable. Refresh to try again.</p>')+'<div class="notice"><b>24-hour Status period</b><br>'+timer+'</div>'+(s.status==="approved_pending_payout"?'<div class="notice">Verified. Reward scheduled for automatic credit: <b>'+esc(s.payout_due_at?new Date(s.payout_due_at).toLocaleString():"time unavailable")+'</b>.</div>':(s.status==="approved"&&s.reward_paid_at?'<div class="notice">Reward credited on '+esc(new Date(s.reward_paid_at).toLocaleString())+'.</div>':""))+'<p class="small">Only one proof was requested. NAIJA TASK cannot independently read private WhatsApp Status data or detect deletion, so Admin must assess the evidence before approval.</p>'+(s.rejection_reason?'<p class="small">Admin reason: '+esc(s.rejection_reason)+'</p>':"")+'</article>';
   }
   const startAt=new Date(s.proof1_submitted_at).getTime(),now=Date.now();
-  const afternoonOpen=startAt+7*60*60*1000,afternoonClose=startAt+10*60*60*1000;
-  const nightOpen=startAt+15*60*60*1000,nightClose=startAt+18*60*60*1000;
-  const completedAt=startAt+24*60*60*1000;
-  const threePhoto=s.evidence_format==="three_photo",ninePhoto=!!s.morning_views_path;
-  const scheduleCard=threePhoto?'<div class="notice"><b>Your personal 24-hour schedule</b><br>Started: '+esc(new Date(startAt).toLocaleString())+'<br>Checkpoint 2 opens: '+esc(new Date(afternoonOpen).toLocaleString())+' · closes: '+esc(new Date(afternoonClose).toLocaleString())+'<br>Checkpoint 3 opens: '+esc(new Date(nightOpen).toLocaleString())+' · closes: '+esc(new Date(nightClose).toLocaleString())+'<br>24-hour finish: '+esc(new Date(completedAt).toLocaleString())+'</div>':'';
-  const onePhotoCheckpoint=(stage,label,openAt,closeAt,submittedAt)=>{
-   if(submittedAt)return '<div class="notice"><b>'+label+':</b> photo received · '+esc(new Date(submittedAt).toLocaleString())+'</div>';
-   if(s.status!=="pending")return '<div class="notice"><b>'+label+':</b> not submitted before review.</div>';
-   if(now<openAt)return '<div class="notice"><b>'+label+':</b> opens at '+esc(new Date(openAt).toLocaleString())+' (your elapsed-time window).</div>';
-   if(now>closeAt)return '<div class="notice"><b>'+label+':</b> upload window expired. Contact Admin for a review.</div>';
-   return '<div class="task"><b>'+label+' — 1 photo</b><div class="field"><label>'+label+' screenshot</label><input type="file" id="'+stage+'-photo-'+s.id+'" accept="image/jpeg,image/png,image/webp"></div><button class="primary" onclick="submitCheckpoint(\''+s.id+'\',\''+stage+'\')">Submit '+label+' Photo</button></div>';
-  };
-  const ninePhotoCheckpoint=(stage,label,openAt,closeAt,submittedAt,count)=>{
-   if(submittedAt)return '<div class="notice"><b>'+label+':</b> all 3 older-format photos received · '+esc(new Date(submittedAt).toLocaleString())+' · reported views: '+esc(count??"not entered")+'</div>';
-   if(s.status!=="pending")return '<div class="notice"><b>'+label+':</b> not submitted before review.</div>';
-   if(now<openAt)return '<div class="notice"><b>'+label+':</b> opens '+esc(new Date(openAt).toLocaleString())+'.</div>';
-   if(now>closeAt)return '<div class="notice"><b>'+label+':</b> upload window expired. Contact Admin for a review.</div>';
-   return '<div class="task"><b>'+label+' — 3 photos (older submission)</b><div class="field"><label>Status screenshot</label><input type="file" id="'+stage+'-status-'+s.id+'" accept="image/jpeg,image/png,image/webp"></div><div class="field"><label>Viewers / views screenshot</label><input type="file" id="'+stage+'-views-'+s.id+'" accept="image/jpeg,image/png,image/webp"></div><div class="field"><label>Engagement screenshot</label><input type="file" id="'+stage+'-engagement-'+s.id+'" accept="image/jpeg,image/png,image/webp"></div><div class="field"><label>Views count shown</label><input type="number" id="'+stage+'-count-'+s.id+'" min="0" step="1"></div><button class="primary" onclick="submitCheckpoint(\''+s.id+'\',\''+stage+'\')">Submit '+label+' (3 photos)</button></div>';
-  };
-  let progress="";
-  if(threePhoto)progress=onePhotoCheckpoint("afternoon","Checkpoint 2 (+7–10 hours)",afternoonOpen,afternoonClose,s.afternoon_submitted_at)+onePhotoCheckpoint("night","Checkpoint 3 (+15–18 hours)",nightOpen,nightClose,s.night_submitted_at);
-  else if(ninePhoto)progress=ninePhotoCheckpoint("afternoon","Afternoon checkpoint",afternoonOpen,afternoonClose,s.afternoon_submitted_at,s.afternoon_views_count)+ninePhotoCheckpoint("night","Night checkpoint",nightOpen,nightClose,s.night_submitted_at,s.night_views_count);
-  else progress='<div class="notice">This is an older submission. Continue with the original Proof 2 and Proof 3 steps below.</div>';
-  const ready=threePhoto?!!(s.afternoon_submitted_at&&s.night_submitted_at):ninePhoto?!!(s.afternoon_submitted_at&&s.night_submitted_at):!!(s.proof2_path&&s.proof3_path);
-  if(threePhoto)progress=scheduleCard+progress;
-  const completion=ready?'<div class="notice">'+(now<completedAt?'All required photos received. The 24-hour posting period ends '+esc(new Date(completedAt).toLocaleString())+'.':'All required photos received. Awaiting Admin verification.')+'</div>':'';
-  const legacy=threePhoto||ninePhoto?"":(s.status==="pending"&&!s.proof2_path?'<div class="field"><label>Legacy Proof 2 — final-hour screenshot</label><input type="file" id="proof2-'+s.id+'" accept="image/jpeg,image/png,image/webp"></div><div class="field"><label>Views count</label><input type="number" id="views-'+s.id+'" min="0"></div><button class="primary" onclick="submitSecond(\''+s.id+'\')">Submit Proof 2</button>':"")+(s.status==="pending"&&s.proof2_path&&!s.proof3_path?'<div class="field"><label>Legacy Proof 3 — screen recording</label><input type="file" id="proof3-'+s.id+'" accept="video/mp4,video/webm"></div><button class="secondary" onclick="submitThird(\''+s.id+'\')">Submit Proof 3</button>':"");
+  const progress='<div class="notice">This submission was created under the previous multi-proof workflow. It is now read-only. Contact Admin to resolve this older submission; all new WhatsApp Status tasks use one proof only.</div>';
+  const completion="";
+  const legacy="";
   return '<article class="task"><h3>'+esc(t?.title||"WhatsApp Status task")+'</h3><p>Status: '+status(s.status)+'</p>'+(s.status==="approved_pending_payout"?'<div class="notice">Evidence verified. Reward scheduled for automatic credit: <b>'+esc(s.payout_due_at?new Date(s.payout_due_at).toLocaleString():"time unavailable")+'</b>.</div>':(s.status==="approved"&&s.reward_paid_at?'<div class="notice">Reward credited on '+esc(new Date(s.reward_paid_at).toLocaleString())+'.</div>':""))+'<p class="small">Morning photo submitted: '+esc(new Date(s.proof1_submitted_at).toLocaleString())+(threePhoto?'':(s.morning_views_count!=null?' · Morning views: '+esc(s.morning_views_count):''))+'</p>'+progress+completion+legacy+(s.rejection_reason?'<p class="small">Admin reason: '+esc(s.rejection_reason)+'</p>':"")+'</article>';
  }))).join(""):'<p class="muted">You have not submitted a WhatsApp Status task yet.</p>';
 }
@@ -222,5 +198,14 @@ async function submitCheckpoint(id,stage){try{
 }catch(e){msg(e.message,true);}}
 async function submitSecond(id){try{const s=await db.from("whatsapp_status_submissions").select("proof1_submitted_at,status").eq("id",id).single();if(s.error)throw s.error;const proofStart=new Date(s.data.proof1_submitted_at).getTime();if(Date.now()<proofStart+23*60*60*1000)throw new Error("Proof 2 unlocks during the final hour, starting 23 hours after Proof 1.");if(Date.now()>proofStart+24*60*60*1000+15*60*1000)throw new Error("The Proof 2 upload window has expired. Contact Admin for review.");const views=Number($("views-"+id).value);if(!Number.isInteger(views)||views<0)throw new Error("Enter a valid views count.");const path=await upload($("proof2-"+id).files[0],"screenshot");const r=await db.from("whatsapp_status_submissions").update({proof2_path:path,views_count:views}).eq("id",id).eq("status","pending");if(r.error)throw r.error;msg("Proof 2 submitted.");await loadTasker();}catch(e){msg(e.message,true);}}
 async function submitThird(id){try{const s=await db.from("whatsapp_status_submissions").select("proof1_submitted_at,proof2_path,status").eq("id",id).single();if(s.error)throw s.error;if(s.data.status!=="pending"||!s.data.proof2_path)throw new Error("Submit Proof 2 first.");if(Date.now()>new Date(s.data.proof1_submitted_at).getTime()+24*60*60*1000+15*60*1000)throw new Error("The Proof 3 upload window has expired. Contact Admin for review.");const path=await upload($("proof3-"+id).files[0],"screen recording");const r=await db.from("whatsapp_status_submissions").update({proof3_path:path,proof3_submitted_at:new Date().toISOString()}).eq("id",id).eq("status","pending");if(r.error)throw r.error;msg("Proof 3 screen recording submitted. Your submission is now waiting for the full 24-hour lock and Admin review; approval is not automatic.");await loadTasker();}catch(e){msg(e.message,true);}}
+function updateStatusCountdowns(){
+ document.querySelectorAll("[data-wa-countdown]").forEach(el=>{
+  const remaining=Math.max(0,Number(el.dataset.waCountdown)-Date.now());
+  const hours=Math.floor(remaining/3600000),minutes=Math.floor((remaining%3600000)/60000),seconds=Math.floor((remaining%60000)/1000);
+  el.textContent=hours+"h "+String(minutes).padStart(2,"0")+"m "+String(seconds).padStart(2,"0")+"s";
+ });
+}
+setInterval(updateStatusCountdowns,1000);
+updateStatusCountdowns();
 init().catch(e=>{console.error(e);msg(e.message||"Could not load WhatsApp Status tasks.",true);});
 </script></body></html>
