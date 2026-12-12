@@ -76,7 +76,7 @@ async function loadTasker(){
  if(tr.error||sr.error){msg((tr.error||sr.error).message,true);return;}
  const tasks=tr.data||[],subs=sr.data||[],done=new Set(subs.map(s=>s.task_id));
  $("taskerTasks").innerHTML=tasks.length?await Promise.all(tasks.filter(t=>!done.has(t.id)).map(async t=>{
-  const poster=await signed(t.poster_path).catch(()=> "");
+  const poster=t.poster_path||"";
   const posterBlock=poster
    ?'<div class="notice"><b>Campaign poster is ready.</b><br>Download the original image to your phone before posting. The poster is not opened as a separate preview.</div>'
    :'<p class="notice">The campaign poster could not be loaded. Please refresh or contact Admin.</p>';
@@ -123,9 +123,11 @@ async function loadTasker(){
   return '<article class="task"><h3>'+esc(t?.title||"WhatsApp Status task")+'</h3><p>Status: '+status(s.status)+'</p>'+(s.status==="approved_pending_payout"?'<div class="notice">Evidence verified. Reward scheduled for automatic credit: <b>'+esc(s.payout_due_at?new Date(s.payout_due_at).toLocaleString():"time unavailable")+'</b>.</div>':(s.status==="approved"&&s.reward_paid_at?'<div class="notice">Reward credited on '+esc(new Date(s.reward_paid_at).toLocaleString())+'.</div>':""))+'<p class="small">Morning photo submitted: '+esc(new Date(s.proof1_submitted_at).toLocaleString())+(threePhoto?'':(s.morning_views_count!=null?' · Morning views: '+esc(s.morning_views_count):''))+'</p>'+progress+completion+legacy+(s.rejection_reason?'<p class="small">Admin reason: '+esc(s.rejection_reason)+'</p>':"")+'</article>';
  }).join(""):'<p class="muted">You have not submitted a WhatsApp Status task yet.</p>';
 }
-async function downloadPoster(url,filename){
+async function downloadPoster(path,filename){
  try{
-  const response=await fetch(url);
+  const signedResult=await db.storage.from("whatsapp-status-proofs").createSignedUrl(path,600);
+  if(signedResult.error)throw signedResult.error;
+  const response=await fetch(signedResult.data.signedUrl);
   if(!response.ok)throw new Error("Download could not start.");
   const blob=await response.blob();
   const ext=blob.type==="image/png"?"png":blob.type==="image/webp"?"webp":"jpg";
