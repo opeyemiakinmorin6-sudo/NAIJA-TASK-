@@ -58,13 +58,17 @@ Deno.serve(async (req: Request) => {
     let notification: any = null;
     let recipientIds: string[] = [];
     if (source === "admin_notifications") {
-      const { data, error } = await admin.from("admin_notifications").select("id,type,title,message,action_url,severity,created_at").eq("id", notificationId).maybeSingle();
+      const { data, error } = await admin.from("admin_notifications").select("id,user_id,type,title,message,action_url,severity,created_at").eq("id", notificationId).maybeSingle();
       if (error) throw error;
       notification = data;
       if (!notification) return Response.json({ ok: true, skipped: "notification_not_found" }, { headers: corsHeaders });
-      const { data: admins, error: adminsError } = await admin.from("admin_users").select("user_id").eq("active", true);
-      if (adminsError) throw adminsError;
-      recipientIds = (admins || []).map((row: any) => String(row.user_id)).filter(Boolean);
+      // notify_active_admins creates one row per administrator. Deliver this row
+      // only to its owner; broadcasting each row to every admin caused N×N duplicates.
+      if (notification.user_id) {
+        const { data: activeAdmin, error: adminError } = await admin.from("admin_users").select("user_id").eq("user_id", notification.user_id).eq("active", true).maybeSingle();
+        if (adminError) throw adminError;
+        if (activeAdmin?.user_id) recipientIds = [String(activeAdmin.user_id)];
+      }
     } else {
       const { data, error } = await admin.from("notifications").select("id,user_id,title,message,type,created_at").eq("id", notificationId).maybeSingle();
       if (error) throw error;
