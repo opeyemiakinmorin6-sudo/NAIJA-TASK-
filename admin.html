@@ -4372,14 +4372,7 @@ td,th{padding:13px 11px}
         <label for="adminTaskService">Task Action / Service</label>
         <select id="adminTaskService" onchange="ntRefreshAdminCommentSuggestions()"><option value="">Choose a platform first</option></select>
       </div>
-      <div class="field full" id="adminSocialTaskFormatField" style="display:none">
-        <label for="adminSocialTaskFormat">Task Format</label>
-        <select id="adminSocialTaskFormat">
-          <option value="single">Single task (existing)</option>
-          <option value="combined">Combined task (multiple steps)</option>
-        </select>
-        <small class="small">Combined tasks are for legitimate testing, research, private feedback and original-content activities. Do not request paid likes, follows, comments, reposts, ratings or other artificial engagement.</small>
-      </div>
+      <input type="hidden" id="adminSocialTaskFormat" value="single">
       <div class="field full" id="adminCombinedTaskFields" style="display:none;border:1px solid #cfe5d3;border-radius:12px;padding:13px;background:#f5fff7">
         <strong style="display:block;color:#14552c;margin-bottom:8px">Combined task templates (Admin only)</strong>
         <label for="adminCombinedTaskTemplate">Choose a ready-made template</label>
@@ -6909,14 +6902,12 @@ function syncAdminTaskPlatformFields(platform = "", serviceKey = "") {
   const whatsapp = type === "whatsapp_status";
   const platformFields = $("adminSocialPlatformFields");
   const serviceField = $("adminSocialServiceField");
-  const formatField = $("adminSocialTaskFormatField");
   const combinedFields = $("adminCombinedTaskFields");
   const combined = visible && $("adminSocialTaskFormat")?.value === "combined";
   const whatsappFields = $("adminWhatsAppStatusFields");
   if (platformFields) platformFields.style.display = visible ? "" : "none";
-  if (formatField) formatField.style.display = visible ? "" : "none";
   if (serviceField) serviceField.style.display = visible && !combined ? "" : "none";
-  if (combinedFields) combinedFields.style.display = combined ? "" : "none";
+  if (combinedFields) combinedFields.style.display = visible ? "" : "none";
   if (whatsappFields) whatsappFields.style.display = whatsapp ? "" : "none";
   const standardOnlyIds = ["taskSlots","taskLink","taskExpiry","taskCopyText","taskRequirements","taskUsernameRequired","taskUrlRequired","taskTextRequired","taskReferenceRequired","taskWatchTimer","taskAudience"];
   standardOnlyIds.forEach(id => { const el=$(id); if(el && el.closest(".field")) el.closest(".field").style.display = whatsapp ? "none" : ""; });
@@ -6977,10 +6968,6 @@ function openTaskModal(taskId = null) {
   if ($("adminCombinedTaskSteps")) $("adminCombinedTaskSteps").value = savedCombinedSteps.join("\n");
   if ($("adminCombinedTaskTemplate")) $("adminCombinedTaskTemplate").value = "";
   syncAdminTaskPlatformFields(savedPlatform, savedService);
-  if ($("adminSocialTaskFormat") && !$("adminSocialTaskFormat").dataset.ntBound) {
-    $("adminSocialTaskFormat").dataset.ntBound = "1";
-    $("adminSocialTaskFormat").addEventListener("change", () => syncAdminTaskPlatformFields());
-  }
   if ($("adminCombinedTaskTemplate") && !$("adminCombinedTaskTemplate").dataset.ntBound) {
     $("adminCombinedTaskTemplate").dataset.ntBound = "1";
     $("adminCombinedTaskTemplate").addEventListener("change", event => applyAdminCombinedTaskTemplate(event.target.value));
