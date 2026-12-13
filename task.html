@@ -2512,13 +2512,39 @@ function getFilteredWhatsAppStatusTasks(){
 }
 
 function renderTasks(){
-  const list = $("taskList"), tasks = getFilteredTasks(), statusTasks=getFilteredWhatsAppStatusTasks();
+  const list = $("taskList");
+  const regularTasks = getFilteredTasks();
+  const statusTasks = getFilteredWhatsAppStatusTasks();
+
+  // Build one canonical collection for the count, cards and pagination.
+  // Previously WhatsApp Status cards were appended outside regular pagination,
+  // so the number of visible cards could disagree with the displayed total.
+  let availableItems = [
+    ...regularTasks.map(task => ({ kind: "regular", task })),
+    ...statusTasks.map(task => ({ kind: "whatsapp_status", task }))
+  ];
+
+  if ($("sortBy")?.value === "pay") {
+    availableItems.sort((a,b) => {
+      const rewardA = a.kind === "regular" ? getTaskReward(a.task) : Number(a.task.reward)||0;
+      const rewardB = b.kind === "regular" ? getTaskReward(b.task) : Number(b.task.reward)||0;
+      return rewardB - rewardA;
+    });
+  } else {
+    availableItems.sort((a,b) => {
+      const timeA = new Date(a.task.created_at || 0).getTime() || 0;
+      const timeB = new Date(b.task.created_at || 0).getTime() || 0;
+      return timeB - timeA;
+    });
+  }
+
+  const totalVisible = availableItems.length;
   const pageSize = 10;
-  const pageCount = Math.max(1, Math.ceil(tasks.length / pageSize));
+  const pageCount = Math.max(1, Math.ceil(totalVisible / pageSize));
   currentTaskPage = Math.min(Math.max(1, currentTaskPage), pageCount);
   const start = (currentTaskPage - 1) * pageSize;
-  const pageTasks = tasks.slice(start, start + pageSize);
-  const totalVisible=tasks.length+statusTasks.length;
+  const pageItems = availableItems.slice(start, start + pageSize);
+
   $("taskCount").innerHTML = "<strong>" + totalVisible + "</strong> task" + (totalVisible === 1 ? "" : "s") + " available";
 
   if (!totalVisible){
@@ -2527,7 +2553,25 @@ function renderTasks(){
     return;
   }
 
-  const regularCards=pageTasks.map(task => {
+  list.innerHTML = pageItems.map(item => {
+    const task = item.task;
+    if (item.kind === "whatsapp_status") {
+      return `<article class="task nt-task-card nt-whatsapp-status-card">
+        <div class="nt-card-main">
+          <div class="nt-platform-icon" aria-hidden="true">${LOGOS.whatsapp}</div>
+          <div class="nt-task-content">
+            <div class="plat">WhatsApp • Dedicated 24-hour Status task</div>
+            <h2>${escapeHtml(task.title||"WhatsApp Status campaign")}</h2>
+            <div class="nt-task-meta"><span class="pill nt-slots">1 proof · 24-hour Status</span></div>
+          </div>
+        </div>
+        <div class="nt-task-actions">
+          <div class="nt-earn"><span>Earn</span><strong>${money(task.reward)}</strong></div>
+          <a class="btn start" href="whatsapp-status.html" aria-label="Start WhatsApp Status task: ${escapeHtml(task.title||"campaign")}">Start Task</a>
+        </div>
+      </article>`;
+    }
+
     const cat = getTaskCategory(task), id = taskId(task);
     const total = Number(task.max_total_completions ?? task.slots);
     const taken = Number(task.completed_count ?? task.total_completions ?? 0);
@@ -2549,21 +2593,7 @@ function renderTasks(){
       </div>
     </article>`;
   }).join("");
-  const statusCards=statusTasks.map(task=>`<article class="task nt-task-card nt-whatsapp-status-card">
-    <div class="nt-card-main">
-      <div class="nt-platform-icon" aria-hidden="true">${LOGOS.whatsapp}</div>
-      <div class="nt-task-content">
-        <div class="plat">WhatsApp • Dedicated 24-hour Status task</div>
-        <h2>${escapeHtml(task.title||"WhatsApp Status campaign")}</h2>
-        <div class="nt-task-meta"><span class="pill nt-slots">1 proof · 24-hour Status</span></div>
-      </div>
-    </div>
-    <div class="nt-task-actions">
-      <div class="nt-earn"><span>Earn</span><strong>${money(task.reward)}</strong></div>
-      <a class="btn start" href="whatsapp-status.html" aria-label="Start WhatsApp Status task: ${escapeHtml(task.title||"campaign")}">Start Task</a>
-    </div>
-  </article>`).join("");
-  list.innerHTML=regularCards+statusCards;
+
   list.querySelectorAll("[data-task-id]").forEach(b => b.addEventListener("click", () => {
     if(b.disabled)return;
     const t = allTasks.find(i => taskId(i) === b.dataset.taskId);
@@ -2574,9 +2604,8 @@ function renderTasks(){
       if(b.isConnected){b.disabled=false;b.textContent="Start Task";}
     },350));
   }));
-  renderTaskPagination(tasks.length, pageCount);
+  renderTaskPagination(totalVisible, pageCount);
 }
-
 function renderTaskPagination(total, pageCount){
   const nav = $("taskPagination");
   if (!nav) return;
