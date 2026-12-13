@@ -4372,6 +4372,20 @@ td,th{padding:13px 11px}
         <label for="adminTaskService">Task Action / Service</label>
         <select id="adminTaskService" onchange="ntRefreshAdminCommentSuggestions()"><option value="">Choose a platform first</option></select>
       </div>
+      <div class="field full" id="adminSocialTaskFormatField" style="display:none">
+        <label for="adminSocialTaskFormat">Task Format</label>
+        <select id="adminSocialTaskFormat">
+          <option value="single">Single task (existing)</option>
+          <option value="combined">Combined task (multiple steps)</option>
+        </select>
+        <small class="small">Combined tasks are for legitimate testing, research, private feedback and original-content activities. Do not request paid likes, follows, comments, reposts, ratings or other artificial engagement.</small>
+      </div>
+      <div class="field full" id="adminCombinedTaskFields" style="display:none;border:1px solid #cfe5d3;border-radius:12px;padding:13px;background:#f5fff7">
+        <strong style="display:block;color:#14552c;margin-bottom:8px">Combined task steps</strong>
+        <label for="adminCombinedTaskSteps">Enter 2–5 steps (one step per line)</label>
+        <textarea id="adminCombinedTaskSteps" rows="5" maxlength="1200" placeholder="1. Open the supplied website\n2. Test the registration process\n3. Send private feedback through NAIJA TASK"></textarea>
+        <small class="small">Taskers will see these as a numbered checklist. Ask for one clear proof submission after completing all steps.</small>
+      </div>
 
       <div class="field">
 
@@ -6860,9 +6874,14 @@ function syncAdminTaskPlatformFields(platform = "", serviceKey = "") {
   const whatsapp = type === "whatsapp_status";
   const platformFields = $("adminSocialPlatformFields");
   const serviceField = $("adminSocialServiceField");
+  const formatField = $("adminSocialTaskFormatField");
+  const combinedFields = $("adminCombinedTaskFields");
+  const combined = visible && $("adminSocialTaskFormat")?.value === "combined";
   const whatsappFields = $("adminWhatsAppStatusFields");
   if (platformFields) platformFields.style.display = visible ? "" : "none";
-  if (serviceField) serviceField.style.display = visible ? "" : "none";
+  if (formatField) formatField.style.display = visible ? "" : "none";
+  if (serviceField) serviceField.style.display = visible && !combined ? "" : "none";
+  if (combinedFields) combinedFields.style.display = combined ? "" : "none";
   if (whatsappFields) whatsappFields.style.display = whatsapp ? "" : "none";
   const standardOnlyIds = ["taskSlots","taskLink","taskExpiry","taskCopyText","taskRequirements","taskUsernameRequired","taskUrlRequired","taskTextRequired","taskReferenceRequired","taskWatchTimer","taskAudience"];
   standardOnlyIds.forEach(id => { const el=$(id); if(el && el.closest(".field")) el.closest(".field").style.display = whatsapp ? "none" : ""; });
@@ -6918,6 +6937,14 @@ function openTaskModal(taskId = null) {
     ""
   );
   syncAdminTaskPlatformFields(savedPlatform, savedService);
+  const savedCombinedSteps = savedRequirements.filter(v => /^Combined step: /.test(String(v))).map(v => String(v).replace(/^Combined step: /, ""));
+  if ($("adminSocialTaskFormat")) $("adminSocialTaskFormat").value = savedCombinedSteps.length ? "combined" : "single";
+  if ($("adminCombinedTaskSteps")) $("adminCombinedTaskSteps").value = savedCombinedSteps.join("\n");
+  syncAdminTaskPlatformFields(savedPlatform, savedService);
+  if ($("adminSocialTaskFormat") && !$("adminSocialTaskFormat").dataset.ntBound) {
+    $("adminSocialTaskFormat").dataset.ntBound = "1";
+    $("adminSocialTaskFormat").addEventListener("change", () => syncAdminTaskPlatformFields());
+  }
   if ($("adminWhatsAppCaption")) $("adminWhatsAppCaption").value = "";
   if ($("adminWhatsAppPoster")) $("adminWhatsAppPoster").value = "";
   const taskTypeControl = $("taskType");
@@ -7107,8 +7134,12 @@ async function saveTask() {
     const active =
       $("taskActive")?.value === "true";
 
+    const isCombinedSocial = taskType === "social" && $("adminSocialTaskFormat")?.value === "combined";
+    const combinedSteps = isCombinedSocial
+      ? String($("adminCombinedTaskSteps")?.value || "").split(/\r?\n/).map(v => v.trim()).filter(Boolean)
+      : [];
     const requirements =
-      collectTaskRequirements().filter(value => !/^Platform: /.test(String(value)) && !/^Task action: /.test(String(value)));
+      collectTaskRequirements().filter(value => !/^Platform: /.test(String(value)) && !/^Task action: /.test(String(value)) && !/^Combined step: /.test(String(value)));
     if (taskType === "whatsapp_status") {
       if (id) {
         toast("Edit WhatsApp Status tasks from the WhatsApp Status manager so the campaign and proof records stay connected.", "warning");
@@ -7150,17 +7181,34 @@ async function saveTask() {
     }
 
     const selectedPlatform = taskType === "social" ? String($("adminTaskPlatform")?.value || "").trim() : "";
-    const selectedServiceKey = taskType === "social" ? String($("adminTaskService")?.value || "").trim() : "";
-    const selectedService = taskType === "social"
+    const selectedServiceKey = taskType === "social" && !isCombinedSocial ? String($("adminTaskService")?.value || "").trim() : "";
+    const selectedService = taskType === "social" && !isCombinedSocial
       ? (NT_SOCIAL_PRICE_ITEMS.find(([key]) => key === selectedServiceKey)?.[1] || "")
       : "";
-    if (taskType === "social" && (!selectedPlatform || !selectedServiceKey || !selectedService)) {
+    if (taskType === "social" && !selectedPlatform) {
+      toast("Choose a social platform before saving.", "warning");
+      return;
+    }
+    if (isCombinedSocial && (combinedSteps.length < 2 || combinedSteps.length > 5)) {
+      toast("Enter between 2 and 5 combined task steps, one per line.", "warning");
+      return;
+    }
+    if (isCombinedSocial && combinedSteps.some(step => /\b(like|follow|subscribe|comment|repost|retweet|share|save|bookmark|rate|review)\b/i.test(step))) {
+      toast("Combined tasks cannot require paid public engagement or ratings. Use testing, research, private feedback or original-content steps.", "warning");
+      return;
+    }
+    if (taskType === "social" && !isCombinedSocial && (!selectedServiceKey || !selectedService)) {
       toast("Choose a social platform and its task action before saving.", "warning");
       return;
     }
     if (taskType === "social") {
-      requirements.push("Platform: " + selectedPlatform, "Task action: " + selectedService);
-      if(ntIsCustomCommentService(selectedServiceKey) && !copyText){
+      requirements.push("Platform: " + selectedPlatform);
+      if (isCombinedSocial) {
+        combinedSteps.forEach(step => requirements.push("Combined step: " + step));
+      } else {
+        requirements.push("Task action: " + selectedService);
+      }
+      if(!isCombinedSocial && ntIsCustomCommentService(selectedServiceKey) && !copyText){
         toast("Generate the 20 AI custom comments before saving this task.", "warning");
         ntRefreshAdminCommentSuggestions(true);
         return;
@@ -7203,7 +7251,7 @@ async function saveTask() {
       max_completions: slots,
       max_completions_per_user: 1,
       task_type: taskType,
-      service_key: taskType === "social" ? selectedServiceKey : null,
+      service_key: taskType === "social" && !isCombinedSocial ? selectedServiceKey : null,
       task_link: taskLink || null,
       copy_text: copyText || null,
       requirements,
