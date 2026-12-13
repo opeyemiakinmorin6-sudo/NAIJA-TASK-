@@ -2891,6 +2891,18 @@ function renderCustomCommentBlock(copyText){
  if(!comment)return "";
  return '<section class="field nt-perform-field nt-comment-post"><div class="lab">Comment to Post</div><div class="nt-perform-actionrow"><div class="nt-perform-comment" id="ntExactTaskComment">'+escapeHtml(comment)+'</div><button type="button" class="nt-perform-orange-small" id="copyTaskTextBtn">Copy</button></div><div class="help">Post this exact comment to complete the task.</div></section>';
 }
+
+function getCombinedTaskSteps(task){
+ return (Array.isArray(task?.requirements)?task.requirements:[])
+  .filter(value=>/^Combined step: /.test(String(value)))
+  .map(value=>String(value).replace(/^Combined step: /,"").trim())
+  .filter(Boolean)
+  .slice(0,5);
+}
+function renderCombinedTaskSteps(steps){
+ if(!steps.length)return "";
+ return '<section class="field nt-task-panel"><div class="lab">Complete these steps</div><ol class="box" style="padding-left:34px;margin:0">'+steps.map(step=>'<li style="padding:4px 0">'+escapeHtml(step)+'</li>').join("")+'</ol><div class="help">Complete every step before submitting one clear proof submission.</div></section>';
+}
 function attachCommentHelper(){
  const button=$("ntGenerateComments"),source=$("ntCommentSource"),output=$("ntCommentIdeas"),count=$("ntCommentCount"),label=$("ntCommentCategory");
  if(!button||!source||!output)return;
@@ -3102,6 +3114,8 @@ function openTask(task, verifiedSocialAccount=null){
   const completedSlots=Number(task.completed_count ?? task.total_completions ?? 0);
   const slotsLeft=Number.isFinite(totalSlots)&&totalSlots>0?Math.max(totalSlots-(Number.isFinite(completedSlots)?completedSlots:0),0):null;
   const customComment=isCustomCommentTask(task);
+  const combinedSteps=getCombinedTaskSteps(task);
+  const isCombinedTask=combinedSteps.length>=2;
   const privateFeedback=isPrivateFeedbackTask(task);
   const actionKey=getTaskActionKey(task);
   const actionNames={
@@ -3128,8 +3142,10 @@ function openTask(task, verifiedSocialAccount=null){
   };
   const taskInstructions=customComment
     ? "1. Copy the exact comment below.\\n2. Open the task link.\\n3. Post the copied comment, then return here and submit your screenshot."
-    : String(task.description||"").trim() || defaultInstructions[actionKey] || "Read the task details, complete the requested action, then return here and upload clear proof.";
-  const summaryType=String(task.task_type||"").startsWith("business_") ? "Business service" : (NAMES[cat]||"General task");
+    : (isCombinedTask
+      ? (String(task.description||"").trim() || "Complete each step in the checklist below, then submit one clear proof submission.")
+      : String(task.description||"").trim() || defaultInstructions[actionKey] || "Read the task details, complete the requested action, then return here and upload clear proof.");
+  const summaryType=isCombinedTask ? "Combined task" : (String(task.task_type||"").startsWith("business_") ? "Business service" : (NAMES[cat]||"General task"));
   const summaryHtml=`
     <section class="field nt-task-panel nt-task-summary">
       <div class="lab">Task Summary</div>
@@ -3176,7 +3192,8 @@ function openTask(task, verifiedSocialAccount=null){
       <div class="help nt-task-link-note">Complete the requested action on this destination, then return here to submit your proof.</div>
     </section>`:"";
   const submittedHtml=submitted?'<div class="notice show info">You already submitted this task. It cannot be submitted again.</div>':"";
-  $("selectedTaskDetails").innerHTML=summaryHtml+instructionsHtml+accountHtml+copyContentHtml+smartCommentHtml+linkHtml+submittedHtml;
+  const combinedStepsHtml=renderCombinedTaskSteps(combinedSteps);
+  $("selectedTaskDetails").innerHTML=summaryHtml+instructionsHtml+combinedStepsHtml+accountHtml+copyContentHtml+smartCommentHtml+linkHtml+submittedHtml;
 
 
   const isPrivateFeedback=isPrivateFeedbackTask(task);
