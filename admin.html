@@ -4381,10 +4381,22 @@ td,th{padding:13px 11px}
         <small class="small">Combined tasks are for legitimate testing, research, private feedback and original-content activities. Do not request paid likes, follows, comments, reposts, ratings or other artificial engagement.</small>
       </div>
       <div class="field full" id="adminCombinedTaskFields" style="display:none;border:1px solid #cfe5d3;border-radius:12px;padding:13px;background:#f5fff7">
-        <strong style="display:block;color:#14552c;margin-bottom:8px">Combined task steps</strong>
-        <label for="adminCombinedTaskSteps">Enter 2–5 steps (one step per line)</label>
-        <textarea id="adminCombinedTaskSteps" rows="5" maxlength="1200" placeholder="1. Open the supplied website\n2. Test the registration process\n3. Send private feedback through NAIJA TASK"></textarea>
-        <small class="small">Taskers will see these as a numbered checklist. Ask for one clear proof submission after completing all steps.</small>
+        <strong style="display:block;color:#14552c;margin-bottom:8px">Combined task templates (Admin only)</strong>
+        <label for="adminCombinedTaskTemplate">Choose a ready-made template</label>
+        <select id="adminCombinedTaskTemplate">
+          <option value="">Choose a platform template</option>
+          <option value="instagram">Instagram — Profile Review &amp; Usability Test</option>
+          <option value="facebook">Facebook — Page Usability &amp; Content Research</option>
+          <option value="x">X — Content Research &amp; Experience Feedback</option>
+          <option value="tiktok">TikTok — Content Discovery &amp; Usability Test</option>
+          <option value="youtube">YouTube — Video Experience &amp; Feedback</option>
+          <option value="telegram">Telegram — Community Usability Review</option>
+          <option value="spotify">Spotify — Listening Experience Research</option>
+        </select>
+        <small class="small" style="display:block;margin:6px 0 12px">Selecting a template fills in the task title, platform, description and steps. Reward/pricing is intentionally left blank for Admin to decide.</small>
+        <label for="adminCombinedTaskSteps">Combined task steps (2–5, one per line)</label>
+        <textarea id="adminCombinedTaskSteps" rows="5" maxlength="1200" placeholder="1. Explore the supplied public profile or content\n2. Assess navigation, clarity and ease of use\n3. Submit honest private feedback with the requested proof"></textarea>
+        <small class="small">Taskers see a numbered checklist and submit one proof after completing all steps. These templates are for research, usability testing and private feedback, not artificial public engagement.</small>
       </div>
 
       <div class="field">
@@ -6868,6 +6880,29 @@ function renderAdminTaskServiceOptions(selectedKey = "") {
   if (selectedKey && matches.some(([key]) => key === selectedKey)) select.value = selectedKey;
   ntRefreshAdminCommentSuggestions();
 }
+const NT_COMBINED_TASK_TEMPLATES = {
+  instagram: {platform:"Instagram",title:"Instagram Profile Review & Usability Test",description:"Review the supplied public Instagram profile as a user. Assess profile clarity, navigation and content accessibility, then provide honest private feedback with the requested proof.",steps:["Open the supplied public Instagram profile and explore its main sections.","Assess profile clarity, navigation and how easy the information is to understand.","Submit honest private feedback and the requested screenshot proof."]},
+  facebook: {platform:"Facebook",title:"Facebook Page Usability & Content Research",description:"Explore the supplied Facebook Page for research purposes. Evaluate how clearly its information is presented and provide private feedback.",steps:["Open the supplied Facebook Page and inspect its public information.","Assess page navigation, information clarity and content accessibility.","Submit your observations as private feedback with the requested proof."]},
+  x: {platform:"X (Twitter)",title:"X Content Research & Experience Feedback",description:"Explore the supplied public X profile or post for research. Evaluate the user experience and submit private feedback.",steps:["Open the supplied public X profile or post.","Assess the clarity, readability and ease of finding relevant information.","Submit your honest private observations and the requested proof."]},
+  tiktok: {platform:"TikTok",title:"TikTok Content Discovery & Usability Test",description:"Explore the supplied public TikTok content and assess the viewing experience. Provide private research feedback.",steps:["Open the supplied public TikTok content.","Assess content clarity, accessibility and the ease of navigating the page.","Submit private feedback about your experience with the requested proof."]},
+  youtube: {platform:"YouTube",title:"YouTube Video Experience & Feedback",description:"Watch or inspect the supplied YouTube content for research. Evaluate its presentation and viewing experience, then provide private feedback.",steps:["Open the supplied YouTube video or channel.","Assess presentation, accessibility and how clearly the content communicates its topic.","Submit honest private feedback and the requested proof."]},
+  telegram: {platform:"Telegram",title:"Telegram Community Usability Review",description:"Review the supplied Telegram community information or public channel experience. Provide private feedback on clarity and accessibility.",steps:["Open the supplied public Telegram channel or community information.","Assess how clearly its purpose, rules and information are presented.","Submit private usability feedback with the requested proof."]},
+  spotify: {platform:"Spotify",title:"Spotify Listening Experience Research",description:"Use the supplied Spotify link to assess the listening experience and music discovery journey. Submit private research feedback.",steps:["Open the supplied Spotify track, album or playlist.","Assess the listening experience and how easy it is to discover the supplied content.","Submit your honest private feedback and the requested proof."]}
+};
+function applyAdminCombinedTaskTemplate(templateKey) {
+  const template = NT_COMBINED_TASK_TEMPLATES[templateKey];
+  if (!template) return;
+  const platform = $("adminTaskPlatform");
+  if (platform) platform.value = template.platform;
+  if ($("taskTitle")) $("taskTitle").value = template.title;
+  if ($("taskDescription")) $("taskDescription").value = template.description;
+  if ($("adminCombinedTaskSteps")) $("adminCombinedTaskSteps").value = template.steps.join("\\n");
+  if ($("taskReward")) $("taskReward").value = "";
+  syncAdminTaskPlatformFields(template.platform);
+  if ($("adminSocialTaskFormat")) $("adminSocialTaskFormat").value = "combined";
+  syncAdminTaskPlatformFields(template.platform);
+  ntRefreshAdminCommentSuggestions();
+}
 function syncAdminTaskPlatformFields(platform = "", serviceKey = "") {
   const type = $("taskType")?.value || "social";
   const visible = type === "social";
@@ -6944,6 +6979,10 @@ function openTaskModal(taskId = null) {
   if ($("adminSocialTaskFormat") && !$("adminSocialTaskFormat").dataset.ntBound) {
     $("adminSocialTaskFormat").dataset.ntBound = "1";
     $("adminSocialTaskFormat").addEventListener("change", () => syncAdminTaskPlatformFields());
+  }
+  if ($("adminCombinedTaskTemplate") && !$("adminCombinedTaskTemplate").dataset.ntBound) {
+    $("adminCombinedTaskTemplate").dataset.ntBound = "1";
+    $("adminCombinedTaskTemplate").addEventListener("change", event => applyAdminCombinedTaskTemplate(event.target.value));
   }
   if ($("adminWhatsAppCaption")) $("adminWhatsAppCaption").value = "";
   if ($("adminWhatsAppPoster")) $("adminWhatsAppPoster").value = "";
