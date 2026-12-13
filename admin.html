@@ -4356,7 +4356,7 @@ td,th{padding:13px 11px}
 
       <div class="field full" id="adminSocialPlatformFields" style="display:none">
         <label for="adminTaskPlatform">Social Platform</label>
-        <select id="adminTaskPlatform" onchange="renderAdminTaskServiceOptions()">
+        <select id="adminTaskPlatform" onchange="ntHandleAdminPlatformChange()">
           <option value="">Choose a platform</option>
           <option>Facebook</option><option>Instagram</option><option>TikTok</option>
           <option>YouTube</option><option>YouTube Music</option><option>X (Twitter)</option>
@@ -4370,29 +4370,14 @@ td,th{padding:13px 11px}
       </div>
       <div class="field full" id="adminSocialServiceField" style="display:none">
         <label for="adminTaskService">Task Action / Service</label>
-        <select id="adminTaskService" onchange="ntRefreshAdminCommentSuggestions()"><option value="">Choose a platform first</option></select>
+        <select id="adminTaskService" onchange="ntHandleAdminSocialActionChange()"><option value="">Choose a platform first</option></select>
       </div>
       <input type="hidden" id="adminSocialTaskFormat" value="single">
       <div class="field full" id="adminCombinedTaskFields" style="display:none;border:1px solid #cfe5d3;border-radius:12px;padding:13px;background:#f5fff7">
-        <strong style="display:block;color:#14552c;margin-bottom:8px">Combined task templates (Admin only)</strong>
-        <label for="adminCombinedTaskTemplate">Choose a ready-made template</label>
-        <select id="adminCombinedTaskTemplate">
-          <option value="">Choose a platform template</option>
-          <option value="instagram">Instagram — Profile Review &amp; Usability Test</option>
-          <option value="facebook">Facebook — Page Usability &amp; Content Research</option>
-          <option value="x">X — Content Research &amp; Experience Feedback</option>
-          <option value="tiktok">TikTok — Content Discovery &amp; Usability Test</option>
-          <option value="youtube">YouTube — Video Experience &amp; Feedback</option>
-          <option value="telegram">Telegram — Community Usability Review</option>
-          <option value="spotify">Spotify — Listening Experience Research</option>
-        </select>
-        <small class="small" style="display:block;margin:6px 0 12px">Selecting a template fills in the task title, platform, description and steps. Reward/pricing is intentionally left blank for Admin to decide.</small>
-        <label for="adminCombinedTaskSteps">Combined task steps (2–5, one per line)</label>
-        <textarea id="adminCombinedTaskSteps" rows="5" maxlength="1200" placeholder="1. Explore the supplied public profile or content\n2. Assess navigation, clarity and ease of use\n3. Submit honest private feedback with the requested proof"></textarea>
-        <small class="small">Taskers see a numbered checklist and submit one proof after completing all steps. These templates are for research, usability testing and private feedback, not artificial public engagement.</small>
-      </div>
-
-      <div class="field">
+        <strong style="display:block;color:#14552c;margin-bottom:8px">Combined task steps</strong>
+        <textarea id="adminCombinedTaskSteps" rows="4" maxlength="1200" readonly aria-label="Combined task steps"></textarea>
+        <small class="small">This combined action is selected from Social → Task Action. Taskers complete every listed step and submit one proof. Existing individual actions remain available above.</small>
+      </div>      <div class="field">
 
         <label>
           Reward (₦)
@@ -6860,40 +6845,50 @@ async function ntRefreshAdminCommentSuggestions(force=false){
    if(requestId===ntAdminCommentRequest&&button){button.disabled=false;button.textContent="Generate 20 AI comments";}
  }
 }
+const NT_COMBINED_TASK_TEMPLATES = {
+  instagram: {actionKey:"instagram_combined_like_comment_save",platform:"Instagram",actionLabel:"Like + Comment + Save",title:"Instagram Like + Comment + Save",description:"Complete the three actions on the supplied Instagram post. Follow each step and submit one screenshot showing completion.",steps:["Like the supplied Instagram post.","Leave a relevant comment as described in the task instructions.","Save the supplied Instagram post."]},
+  facebook: {actionKey:"facebook_combined_like_comment_share",platform:"Facebook",actionLabel:"Like + Comment + Share",title:"Facebook Like + Comment + Share",description:"Complete the three actions on the supplied Facebook post. Follow each step and submit one screenshot showing completion.",steps:["Like the supplied Facebook post.","Leave a relevant comment as described in the task instructions.","Share the supplied Facebook post as instructed."]},
+  x: {actionKey:"x_twitter_combined_like_comment_repost",platform:"X (Twitter)",actionLabel:"Like + Comment + Repost",title:"X Like + Comment + Repost",description:"Complete the three actions on the supplied X post. Follow each step and submit one screenshot showing completion.",steps:["Like the supplied X post.","Reply to the supplied X post with the requested comment.","Repost the supplied X post."]},
+  tiktok: {actionKey:"tiktok_combined_like_comment_favourite",platform:"TikTok",actionLabel:"Like + Comment + Favourite",title:"TikTok Like + Comment + Favourite",description:"Complete the three actions on the supplied TikTok video. Follow each step and submit one screenshot showing completion.",steps:["Like the supplied TikTok video.","Leave a relevant comment as described in the task instructions.","Add the supplied TikTok video to Favourites."]},
+  youtube: {actionKey:"youtube_combined_like_comment_subscribe",platform:"YouTube",actionLabel:"Like + Comment + Subscribe",title:"YouTube Like + Comment + Subscribe",description:"Complete the three actions on the supplied YouTube video and channel. Follow each step and submit one screenshot showing completion.",steps:["Like the supplied YouTube video.","Leave a relevant comment as described in the task instructions.","Subscribe to the supplied YouTube channel."]},
+  telegram: {actionKey:"telegram_combined_join_react",platform:"Telegram",actionLabel:"Join + React",title:"Telegram Join + React",description:"Complete both actions for the supplied Telegram group or channel. Follow each step and submit one screenshot showing completion.",steps:["Join the supplied Telegram group or channel.","React to the specified Telegram post or message using the requested reaction."]},
+  spotify: {actionKey:"spotify_combined_follow_save",platform:"Spotify",actionLabel:"Follow + Save",title:"Spotify Follow + Save",description:"Complete both actions for the supplied Spotify artist or content. Follow each step and submit one screenshot showing completion.",steps:["Follow the supplied Spotify artist or profile.","Save the specified Spotify track, album or playlist."]}
+};
+function ntCombinedTaskForKey(key){
+  return Object.values(NT_COMBINED_TASK_TEMPLATES).find(template=>template.actionKey===String(key||""))||null;
+}
+function ntHandleAdminPlatformChange(){
+  if($("adminSocialTaskFormat"))$("adminSocialTaskFormat").value="single";
+  if($("adminCombinedTaskSteps"))$("adminCombinedTaskSteps").value="";
+  syncAdminTaskPlatformFields($("adminTaskPlatform")?.value||"");
+}
+function ntHandleAdminSocialActionChange(){
+  const key=$("adminTaskService")?.value||"";
+  const template=ntCombinedTaskForKey(key);
+  if($("adminSocialTaskFormat"))$("adminSocialTaskFormat").value=template?"combined":"single";
+  if($("adminCombinedTaskSteps"))$("adminCombinedTaskSteps").value=template?template.steps.join("\n"):"";
+  if(template){
+    if($("taskTitle"))$("taskTitle").value=template.title;
+    if($("taskDescription"))$("taskDescription").value=template.description;
+  }
+  syncAdminTaskPlatformFields($("adminTaskPlatform")?.value||"",key);
+  ntRefreshAdminCommentSuggestions();
+}
 function renderAdminTaskServiceOptions(selectedKey = "") {
-
   const platform = $("adminTaskPlatform")?.value || "";
   const select = $("adminTaskService");
   if (!select) return;
   const items = Array.isArray(NT_SOCIAL_PRICE_ITEMS) ? NT_SOCIAL_PRICE_ITEMS : [];
   const matches = items.filter(([key]) => ntSocialPlatformForKey(key) === platform);
-  select.innerHTML = '<option value="">Choose a task action</option>' + matches.map(([key,label]) =>
-    '<option value="' + escapeHTML(key) + '">' + escapeHTML(label.replace(/^.*? — /, "")) + '</option>'
-  ).join("");
-  if (selectedKey && matches.some(([key]) => key === selectedKey)) select.value = selectedKey;
-  ntRefreshAdminCommentSuggestions();
-}
-const NT_COMBINED_TASK_TEMPLATES = {
-  instagram: {platform:"Instagram",title:"Instagram Profile Review & Usability Test",description:"Review the supplied public Instagram profile as a user. Assess profile clarity, navigation and content accessibility, then provide honest private feedback with the requested proof.",steps:["Open the supplied public Instagram profile and explore its main sections.","Assess profile clarity, navigation and how easy the information is to understand.","Submit honest private feedback and the requested screenshot proof."]},
-  facebook: {platform:"Facebook",title:"Facebook Page Usability & Content Research",description:"Explore the supplied Facebook Page for research purposes. Evaluate how clearly its information is presented and provide private feedback.",steps:["Open the supplied Facebook Page and inspect its public information.","Assess page navigation, information clarity and content accessibility.","Submit your observations as private feedback with the requested proof."]},
-  x: {platform:"X (Twitter)",title:"X Content Research & Experience Feedback",description:"Explore the supplied public X profile or post for research. Evaluate the user experience and submit private feedback.",steps:["Open the supplied public X profile or post.","Assess the clarity, readability and ease of finding relevant information.","Submit your honest private observations and the requested proof."]},
-  tiktok: {platform:"TikTok",title:"TikTok Content Discovery & Usability Test",description:"Explore the supplied public TikTok content and assess the viewing experience. Provide private research feedback.",steps:["Open the supplied public TikTok content.","Assess content clarity, accessibility and the ease of navigating the page.","Submit private feedback about your experience with the requested proof."]},
-  youtube: {platform:"YouTube",title:"YouTube Video Experience & Feedback",description:"Watch or inspect the supplied YouTube content for research. Evaluate its presentation and viewing experience, then provide private feedback.",steps:["Open the supplied YouTube video or channel.","Assess presentation, accessibility and how clearly the content communicates its topic.","Submit honest private feedback and the requested proof."]},
-  telegram: {platform:"Telegram",title:"Telegram Community Usability Review",description:"Review the supplied Telegram community information or public channel experience. Provide private feedback on clarity and accessibility.",steps:["Open the supplied public Telegram channel or community information.","Assess how clearly its purpose, rules and information are presented.","Submit private usability feedback with the requested proof."]},
-  spotify: {platform:"Spotify",title:"Spotify Listening Experience Research",description:"Use the supplied Spotify link to assess the listening experience and music discovery journey. Submit private research feedback.",steps:["Open the supplied Spotify track, album or playlist.","Assess the listening experience and how easy it is to discover the supplied content.","Submit your honest private feedback and the requested proof."]}
-};
-function applyAdminCombinedTaskTemplate(templateKey) {
-  const template = NT_COMBINED_TASK_TEMPLATES[templateKey];
-  if (!template) return;
-  const platform = $("adminTaskPlatform");
-  if (platform) platform.value = template.platform;
-  if ($("taskTitle")) $("taskTitle").value = template.title;
-  if ($("taskDescription")) $("taskDescription").value = template.description;
-  if ($("adminCombinedTaskSteps")) $("adminCombinedTaskSteps").value = template.steps.join("\n");
-  if ($("taskReward")) $("taskReward").value = "";
-  syncAdminTaskPlatformFields(template.platform);
-  if ($("adminSocialTaskFormat")) $("adminSocialTaskFormat").value = "combined";
-  syncAdminTaskPlatformFields(template.platform);
+  const combinedMatches = Object.values(NT_COMBINED_TASK_TEMPLATES).filter(template=>template.platform===platform);
+  select.innerHTML = '<option value="">Choose a task action</option>' +
+    (matches.length ? '<optgroup label="Individual actions">' + matches.map(([key,label]) =>
+      '<option value="' + escapeHTML(key) + '">' + escapeHTML(label.replace(/^.*? — /, "")) + '</option>'
+    ).join("") + '</optgroup>' : '') +
+    (combinedMatches.length ? '<optgroup label="Combined actions">' + combinedMatches.map(template =>
+      '<option value="' + escapeHTML(template.actionKey) + '">' + escapeHTML(template.actionLabel) + '</option>'
+    ).join("") + '</optgroup>' : '');
+  if (selectedKey && (matches.some(([key])=>key===selectedKey) || combinedMatches.some(template=>template.actionKey===selectedKey))) select.value = selectedKey;
   ntRefreshAdminCommentSuggestions();
 }
 function syncAdminTaskPlatformFields(platform = "", serviceKey = "") {
@@ -6906,8 +6901,8 @@ function syncAdminTaskPlatformFields(platform = "", serviceKey = "") {
   const combined = visible && $("adminSocialTaskFormat")?.value === "combined";
   const whatsappFields = $("adminWhatsAppStatusFields");
   if (platformFields) platformFields.style.display = visible ? "" : "none";
-  if (serviceField) serviceField.style.display = visible && !combined ? "" : "none";
-  if (combinedFields) combinedFields.style.display = visible ? "" : "none";
+  if (serviceField) serviceField.style.display = visible ? "" : "none";
+  if (combinedFields) combinedFields.style.display = combined ? "" : "none";
   if (whatsappFields) whatsappFields.style.display = whatsapp ? "" : "none";
   const standardOnlyIds = ["taskSlots","taskLink","taskExpiry","taskCopyText","taskRequirements","taskUsernameRequired","taskUrlRequired","taskTextRequired","taskReferenceRequired","taskWatchTimer","taskAudience"];
   standardOnlyIds.forEach(id => { const el=$(id); if(el && el.closest(".field")) el.closest(".field").style.display = whatsapp ? "none" : ""; });
@@ -6966,11 +6961,10 @@ function openTaskModal(taskId = null) {
   const savedCombinedSteps = savedRequirements.filter(v => /^Combined step: /.test(String(v))).map(v => String(v).replace(/^Combined step: /, ""));
   if ($("adminSocialTaskFormat")) $("adminSocialTaskFormat").value = savedCombinedSteps.length ? "combined" : "single";
   if ($("adminCombinedTaskSteps")) $("adminCombinedTaskSteps").value = savedCombinedSteps.join("\n");
-  if ($("adminCombinedTaskTemplate")) $("adminCombinedTaskTemplate").value = "";
   syncAdminTaskPlatformFields(savedPlatform, savedService);
-  if ($("adminCombinedTaskTemplate") && !$("adminCombinedTaskTemplate").dataset.ntBound) {
-    $("adminCombinedTaskTemplate").dataset.ntBound = "1";
-    $("adminCombinedTaskTemplate").addEventListener("change", event => applyAdminCombinedTaskTemplate(event.target.value));
+  if ($("adminTaskService") && !$("adminTaskService").dataset.ntCombinedBound) {
+    $("adminTaskService").dataset.ntCombinedBound = "1";
+    $("adminTaskService").addEventListener("change", ntHandleAdminSocialActionChange);
   }
   if ($("adminWhatsAppCaption")) $("adminWhatsAppCaption").value = "";
   if ($("adminWhatsAppPoster")) $("adminWhatsAppPoster").value = "";
@@ -7161,9 +7155,11 @@ async function saveTask() {
     const active =
       $("taskActive")?.value === "true";
 
-    const isCombinedSocial = taskType === "social" && $("adminSocialTaskFormat")?.value === "combined";
+    const selectedServiceKey = taskType === "social" ? String($("adminTaskService")?.value || "").trim() : "";
+    const combinedTemplate = ntCombinedTaskForKey(selectedServiceKey);
+    const isCombinedSocial = taskType === "social" && (Boolean(combinedTemplate) || $("adminSocialTaskFormat")?.value === "combined");
     const combinedSteps = isCombinedSocial
-      ? String($("adminCombinedTaskSteps")?.value || "").split(/\r?\n/).map(v => v.trim()).filter(Boolean)
+      ? (combinedTemplate ? combinedTemplate.steps.slice() : String($("adminCombinedTaskSteps")?.value || "").split(/\r?\n/).map(v => v.trim()).filter(Boolean))
       : [];
     const requirements =
       collectTaskRequirements().filter(value => !/^Platform: /.test(String(value)) && !/^Task action: /.test(String(value)) && !/^Combined step: /.test(String(value)));
@@ -7208,7 +7204,6 @@ async function saveTask() {
     }
 
     const selectedPlatform = taskType === "social" ? String($("adminTaskPlatform")?.value || "").trim() : "";
-    const selectedServiceKey = taskType === "social" && !isCombinedSocial ? String($("adminTaskService")?.value || "").trim() : "";
     const selectedService = taskType === "social" && !isCombinedSocial
       ? (NT_SOCIAL_PRICE_ITEMS.find(([key]) => key === selectedServiceKey)?.[1] || "")
       : "";
@@ -7220,10 +7215,6 @@ async function saveTask() {
       toast("Enter between 2 and 5 combined task steps, one per line.", "warning");
       return;
     }
-    if (isCombinedSocial && combinedSteps.some(step => /\b(like|follow|subscribe|comment|repost|retweet|share|save|bookmark|rate|review)\b/i.test(step))) {
-      toast("Combined tasks cannot require paid public engagement or ratings. Use testing, research, private feedback or original-content steps.", "warning");
-      return;
-    }
     if (taskType === "social" && !isCombinedSocial && (!selectedServiceKey || !selectedService)) {
       toast("Choose a social platform and its task action before saving.", "warning");
       return;
@@ -7231,6 +7222,7 @@ async function saveTask() {
     if (taskType === "social") {
       requirements.push("Platform: " + selectedPlatform);
       if (isCombinedSocial) {
+        requirements.push("Task action: " + (combinedTemplate?.actionLabel || "Combined task"));
         combinedSteps.forEach(step => requirements.push("Combined step: " + step));
       } else {
         requirements.push("Task action: " + selectedService);
@@ -7278,7 +7270,7 @@ async function saveTask() {
       max_completions: slots,
       max_completions_per_user: 1,
       task_type: taskType,
-      service_key: taskType === "social" && !isCombinedSocial ? selectedServiceKey : null,
+      service_key: taskType === "social" ? selectedServiceKey || null : null,
       task_link: taskLink || null,
       copy_text: copyText || null,
       requirements,
