@@ -2818,8 +2818,42 @@ function getTaskPlatformKey(task){
   const fallback=normalize(task?.service_key||task?.task_type||task?.title||"general").replace(/[^a-z0-9]/g,"").slice(0,34);
   return "other_"+(fallback||"general");
 }
+function getCombinedTaskLabel(task){
+  const serviceKey=String(task?.service_key||task?.task_service_key||"").trim().toLowerCase();
+  const labels={
+    instagram_combined_like_comment_save:"Like + Comment + Save",
+    facebook_combined_like_comment_share:"Like + Comment + Share",
+    x_twitter_combined_like_comment_repost:"Like + Comment + Repost",
+    tiktok_combined_like_comment_favourite:"Like + Comment + Favourite",
+    youtube_combined_like_comment_subscribe:"Like + Comment + Subscribe",
+    telegram_combined_join_react:"Join + React",
+    spotify_combined_follow_save:"Follow + Save"
+  };
+  if(labels[serviceKey])return labels[serviceKey];
+  const steps=getCombinedTaskSteps(task);
+  if(steps.length>=2){
+    const title=String(task?.title||"").trim();
+    if(title.includes("+"))return title.replace(/^.*?\s+/, "");
+    return steps.map(step=>{
+      const text=String(step).toLowerCase();
+      if(/\blike\b/.test(text))return "Like";
+      if(/\bcomment|\breply\b/.test(text))return "Comment";
+      if(/\bshare\b/.test(text))return "Share";
+      if(/\brepost\b/.test(text))return "Repost";
+      if(/\bfavourit|\bfavorite|\bsave\b/.test(text))return "Favourite";
+      if(/\bsubscrib/.test(text))return "Subscribe";
+      if(/\bfollow\b/.test(text))return "Follow";
+      if(/\bjoin\b/.test(text))return "Join";
+      if(/\breact/.test(text))return "React";
+      return "";
+    }).filter(Boolean).join(" + ");
+  }
+  return "";
+}
 function getTaskCardTitle(task){
   if (isCustomCommentTask(task)) return "Custom Comment";
+  const combinedLabel=getCombinedTaskLabel(task);
+  if(combinedLabel)return combinedLabel;
   const key=getTaskActionKey(task);
   const labels={
     follow:"Follow",subscribe:"Subscribe",like:"Like",comment:"Comment",
@@ -2833,6 +2867,7 @@ function getTaskCardTitle(task){
   return "Task";
 }
 function getTaskActionKey(task){
+  if(getCombinedTaskLabel(task))return "combined";
   const source=[task?.task_type,task?.title,task?.description,task?.requirements].filter(Boolean).join(" ").toLowerCase();
   const actions=[
     ["follow",/\bfollow\b/],
