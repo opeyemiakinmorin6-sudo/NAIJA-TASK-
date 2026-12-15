@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#064d25">
+<title>Brain Battle Duel | NAIJA TASK</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--g:#087f36;--d:#064d25;--lime:#b7ef43;--bg:#f2f7f3;--ink:#173326;--muted:#718176;--line:#dfe9e1}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,Arial,sans-serif;padding-bottom:30px}
+.top{background:linear-gradient(110deg,#063d25,#087f36);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center}.top b{font-size:16px;font-weight:900}.top a{color:#e5f6c8;text-decoration:none;font-size:12px;font-weight:850}
+main{max-width:680px;margin:auto;padding:16px}.card{background:#fff;border:1px solid var(--line);border-radius:17px;padding:17px;margin:0 0 13px;box-shadow:0 7px 22px #12351b0a}
+h1{font-size:23px;line-height:1.2;margin:0 0 7px;letter-spacing:-.6px}h2{font-size:17px;margin:0 0 9px}p{margin:0 0 10px;color:var(--muted)}.small{font-size:12px;color:var(--muted)}
+label{display:block;font-size:12px;font-weight:850;margin:13px 0 6px}input,select{width:100%;border:1px solid var(--line);border-radius:11px;padding:13px;font:inherit;background:#fff;color:var(--ink)}
+.btn{width:100%;border:0;border-radius:11px;padding:13px 15px;margin-top:10px;background:var(--g);color:#fff;font-weight:900;font-size:13px;cursor:pointer}.btn.alt{background:#eaf5ec;color:var(--d)}.btn:disabled{opacity:.55;cursor:wait}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.notice{display:none;padding:12px;border-radius:11px;margin:0 0 12px;font-size:13px}.notice.show{display:block}.notice.err{background:#fff0f0;color:#9d2828}.notice.ok{background:#e8f7eb;color:#176b32}
+.hide{display:none!important}.code{font-size:28px;font-weight:950;letter-spacing:4px;color:var(--d);text-align:center;padding:12px;background:#f0f8f1;border:1px dashed #9fc9a8;border-radius:13px;margin:12px 0}
+.progress{height:7px;border-radius:20px;background:#e7efe8;overflow:hidden;margin:12px 0}.progress i{display:block;height:100%;width:0;background:var(--g)}
+.option{width:100%;display:block;text-align:left;padding:14px;border:1.5px solid var(--line);border-radius:12px;background:#fff;margin:8px 0;color:var(--ink);font:inherit;font-weight:750;cursor:pointer}.option.selected{border-color:var(--g);background:#edf8ef}
+.statrow{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}.statrow:last-child{border:0}
+.score{font-size:38px;color:var(--g);font-weight:950;text-align:center}.pill{display:inline-block;border-radius:30px;padding:5px 9px;background:#edf7ee;color:#176b32;font-size:10px;font-weight:900}
+@media(max-width:420px){main{padding:12px}.card{padding:15px}.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="top"><b>⚔️ BRAIN BATTLE DUEL</b><a href="brain-battle.html">← Solo Brain Battle</a></header>
+<main>
+<div id="notice" class="notice" role="status"></div>
+<section id="home">
+ <div class="card">
+  <h1>Challenge a friend</h1>
+  <p>Create a private match and share its invite code. Both players answer the same questions, and scores are checked by the server.</p>
+  <label for="category">Question category</label><select id="category"><option value="">All categories</option></select>
+  <label for="count">Questions per match</label><select id="count"><option value="10">10 questions</option><option value="15">15 questions</option><option value="20">20 questions</option></select>
+  <button id="createBtn" class="btn" type="button">Create a match</button>
+ </div>
+ <div class="card">
+  <h2>Join a match</h2><p>Enter the invite code your friend shared with you.</p>
+  <label for="inviteInput">Invite code</label><input id="inviteInput" maxlength="12" autocomplete="off" placeholder="Example: A1B2C3D4">
+  <button id="joinBtn" class="btn alt" type="button">Join match</button>
+ </div>
+ <div class="card small">Game points are for fun and the leaderboard only. They are not naira, cannot be withdrawn, and there is no paid entry fee.</div>
+</section>
+<section id="waiting" class="card hide">
+ <span class="pill">INVITE CREATED</span><h1 style="margin-top:10px">Waiting for your opponent</h1>
+ <p>Send this code to one other NAIJA TASK member. The match starts when they join.</p>
+ <div id="shareCode" class="code">--------</div>
+ <button id="copyBtn" class="btn" type="button">Copy invite link and code</button>
+ <p id="waitingStatus" class="small" style="text-align:center;margin-top:12px">Checking for your opponent…</p>
+ <button id="cancelBtn" class="btn alt" type="button">Cancel invite</button>
+</section>
+<section id="match" class="card hide">
+ <div class="grid"><div><span class="small">YOU</span><h2 id="myName">Player</h2><b id="myScore">0 pts</b></div><div style="text-align:right"><span class="small">OPPONENT</span><h2 id="opponentName">Player</h2><b id="opponentScore">0 pts</b></div></div>
+ <div class="progress"><i id="progressBar"></i></div>
+ <p id="matchProgress" class="small"></p>
+ <div id="questionArea"></div>
+</section>
+<section id="result" class="card hide">
+ <span class="pill">MATCH COMPLETE</span><h1 style="margin-top:10px;text-align:center">Final result</h1>
+ <div class="grid"><div><div class="score" id="finalMine">0</div><p style="text-align:center">Your points</p></div><div><div class="score" id="finalOpponent">0</div><p style="text-align:center">Opponent points</p></div></div>
+ <h2 id="winnerText" style="text-align:center"></h2><div id="review"></div>
+ <button class="btn" id="newMatchBtn" type="button">Create another match</button><a class="btn alt" href="brain-battle.html" style="display:block;text-align:center;text-decoration:none">Back to Solo Brain Battle</a>
+</section>
+</main>
+<script>
+"use strict";
+const db=window.supabase.createClient("https://jwakveeiynpakunwjzkj.supabase.co","sb_publishable_iT-y7ZOr_7g_SOx6ZPzR2A_ZjjnLZ6D");
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let user=null,matchId=null,matchState=null,pollHandle=null,busy=false,selected=-1;
+function message(s,kind="err"){const n=$("notice");n.textContent=s;n.className="notice show "+kind}
+function clearMessage(){$("notice").className="notice";$("notice").textContent=""}
+function screen(id){["home","waiting","match","result"].forEach(x=>$(x).classList.toggle("hide",x!==id));window.scrollTo(0,0)}
+function stopPolling(){if(pollHandle){clearInterval(pollHandle);pollHandle=null}}
+function startPolling(){stopPolling();pollHandle=setInterval(()=>refreshMatch(true),3000)}
+async function loadCategories(){const {data,error}=await db.rpc("arena_categories");if(error)return;for(const row of data||[]){const o=document.createElement("option");o.value=row.category;o.textContent=row.category;$("category").appendChild(o)}}
+function setMatchUrl(){const u=new URL(location.href);u.searchParams.set("match",matchId);u.searchParams.delete("code");history.replaceState({}, "",u.toString())}
+function inviteUrl(code){const u=new URL(location.href);u.search="";u.searchParams.set("code",code);return u.toString()}
+async function copyText(value){try{await navigator.clipboard.writeText(value);message("Invite link and code copied. Share it with your friend.","ok")}catch(e){const t=document.createElement("textarea");t.value=value;document.body.appendChild(t);t.select();const ok=document.execCommand("copy");t.remove();message(ok?"Invite link and code copied.":"Copy was blocked by this browser. Copy the code manually.",ok?"ok":"err")}}
+function renderWaiting(){screen("waiting");$("shareCode").textContent=matchState?.invite_code||"--------";$("waitingStatus").textContent="Invite active. Waiting for another player to join…"}
+function renderQuestion(){
+ const questions=matchState.questions||[],answers=matchState.my_answers||[];
+ const done=new Map(answers.map(a=>[Number(a.question_index),Number(a.selected_index)]));
+ $("myName").textContent=matchState.is_host?matchState.host_name:matchState.guest_name;
+ $("opponentName").textContent=matchState.is_host?matchState.guest_name:matchState.host_name;
+ $("myScore").textContent=(matchState.my_score||0)+" pts";
+ $("opponentScore").textContent=(matchState.opponent_score||0)+" pts";
+ $("progressBar").style.width=(answers.length/questions.length*100)+"%";
+ $("matchProgress").textContent="You answered "+answers.length+" of "+questions.length+" · Opponent answered "+(matchState.opponent_answered||[]).length+" of "+questions.length;
+ const next=questions.find(q=>!done.has(Number(q.question_index)));
+ if(!next){
+  $("questionArea").innerHTML='<h2>All your answers are submitted.</h2><p>Waiting for '+esc(matchState.is_host?matchState.guest_name:matchState.host_name)+' to finish. This page will update automatically.</p>';
+  return;
+ }
+ selected=-1;
+ $("questionArea").innerHTML='<div class="small">QUESTION '+next.question_index+' OF '+questions.length+'</div><h2 style="font-size:19px;margin:9px 0 14px">'+esc(next.question)+'</h2><div id="options"></div><button id="submitAnswer" class="btn" type="button" disabled>Submit answer</button>';
+ (next.options||[]).forEach((option,index)=>{const b=document.createElement("button");b.type="button";b.className="option";b.textContent=option;b.addEventListener("click",()=>{selected=index;document.querySelectorAll(".option").forEach((x,i)=>x.classList.toggle("selected",i===index));$("submitAnswer").disabled=false});$("options").appendChild(b)});
+ $("submitAnswer").addEventListener("click",async()=>{if(selected<0||busy)return;busy=true;const btn=$("submitAnswer");btn.disabled=true;btn.textContent="Saving answer…";try{const {data,error}=await db.rpc("arena_duel_submit_answer",{p_match_id:matchId,p_question_index:Number(next.question_index),p_selected_index:selected});if(error)throw error;matchState=data;renderMatch()}catch(e){message(e.message||"Could not save your answer.");btn.disabled=false;btn.textContent="Submit answer"}finally{busy=false}});
+}
+function renderResult(){
+ stopPolling();screen("result");
+ const mine=Number(matchState.my_score||0),op=Number(matchState.opponent_score||0);
+ $("finalMine").textContent=mine;$("finalOpponent").textContent=op;
+ $("winnerText").textContent=mine>op?"You won this match!":mine<op?"Your opponent won this match.":"It's a draw!";
+ const questions=matchState.questions||[],answers=new Map((matchState.my_answers||[]).map(a=>[Number(a.question_index),Number(a.selected_index)]));
+ $("review").innerHTML=questions.map(q=>{const pick=answers.get(Number(q.question_index));return '<div class="statrow"><div><b>'+q.question_index+'. '+esc(q.question)+'</b><div class="small">Your answer: '+esc((q.options||[])[pick]??"Not answered")+'</div><div class="small">Correct answer: '+esc((q.options||[])[Number(q.correct_index)]??"—")+'</div>'+(q.explanation?'<div class="small">'+esc(q.explanation)+'</div>':"")+'</div></div>'}).join("");
+}
+function renderMatch(){if(!matchState)return;if(matchState.status==="waiting"){renderWaiting();startPolling();return}if(matchState.status==="completed"){renderResult();return}if(matchState.status==="cancelled"||matchState.status==="expired"){stopPolling();screen("home");message("This invite has expired or was cancelled. Create or join another match.");return}screen("match");renderQuestion();startPolling()}
+async function refreshMatch(silent=false){if(!matchId||busy)return;const {data,error}=await db.rpc("arena_duel_state",{p_match_id:matchId});if(error){if(!silent)message(error.message||"Could not load match.");return}matchState=data;renderMatch()}
+async function enterMatch(id){matchId=id;setMatchUrl();clearMessage();await refreshMatch(false)}
+$("createBtn").addEventListener("click",async()=>{if(busy)return;busy=true;const b=$("createBtn");b.disabled=true;b.textContent="Creating match…";clearMessage();try{const {data,error}=await db.rpc("arena_duel_create",{p_category:$("category").value||null,p_count:Number($("count").value)||10});if(error)throw error;await enterMatch(data.match_id)}catch(e){message(e.message||"Could not create a match.")}finally{busy=false;b.disabled=false;b.textContent="Create a match"}});
+$("joinBtn").addEventListener("click",async()=>{if(busy)return;const code=$("inviteInput").value.trim().toUpperCase();if(!code){message("Enter your friend's invite code.");return}busy=true;const b=$("joinBtn");b.disabled=true;b.textContent="Joining…";clearMessage();try{const {data,error}=await db.rpc("arena_duel_join",{p_invite_code:code});if(error)throw error;await enterMatch(data.match_id)}catch(e){message(e.message||"Could not join this match.")}finally{busy=false;b.disabled=false;b.textContent="Join match"}});
+$("copyBtn").addEventListener("click",()=>{if(matchState?.invite_code)copyText("Join my NAIJA TASK Brain Battle match: "+inviteUrl(matchState.invite_code)+"  Invite code: "+matchState.invite_code)});
+$("cancelBtn").addEventListener("click",async()=>{if(!matchId)return;const {error}=await db.rpc("arena_duel_cancel",{p_match_id:matchId});if(error){message(error.message);return}stopPolling();matchId=null;history.replaceState({},"",location.pathname);screen("home");message("Invite cancelled.","ok")});
+$("newMatchBtn").addEventListener("click",()=>{stopPolling();matchId=null;matchState=null;history.replaceState({},"",location.pathname);clearMessage();screen("home")});
+async function init(){try{const {data,error}=await db.auth.getUser();if(error)throw error;if(!data?.user){location.replace("login.html");return}user=data.user;const {data:flag,error:flagError}=await db.from("platform_feature_flags").select("enabled").eq("key","arena").maybeSingle();if(flagError||!flag?.enabled){message("NAIJA ARENA is not open right now.");return}await loadCategories();const params=new URLSearchParams(location.search);const code=params.get("code");if(code)$("inviteInput").value=code.toUpperCase();const id=params.get("match");if(id){await enterMatch(id)}}catch(e){message(e.message||"Could not open Brain Battle Duel. Check your connection.")}}
+init();
+window.addEventListener("beforeunload",stopPolling);
+</script>
+</body>
+</html>
