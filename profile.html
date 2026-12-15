@@ -331,6 +331,17 @@ input[readonly]{
 .profile-ad-label{display:block;margin-bottom:7px;color:#7a857d;font-size:10px;font-weight:800;letter-spacing:.8px}
 .profile-ad-unit{display:flex;justify-content:center;align-items:center;width:320px;max-width:100%;min-height:50px;margin:0 auto;overflow:hidden}
 
+/* Google identity linking for authentic member profiles */
+.google-identity-box{margin:12px 0 0;padding:13px;border:1px solid #dcebe0;border-radius:14px;background:#f7fcf8;text-align:left}
+.google-identity-box p{margin:0 0 10px;color:#53645a;font-size:12px;line-height:1.5}
+.google-identity-btn{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:44px;border:1px solid #d7e1da;border-radius:11px;background:#fff;color:#26372c;font-size:13px;font-weight:800}
+.google-identity-btn:disabled{opacity:.6}
+.google-identity-state{display:block;margin-top:8px;color:#64766a;font-size:11px;line-height:1.45}
+.google-identity-state.linked{color:#087b32;font-weight:800}
+body.nt-dark .google-identity-box{background:#1e2d23;border-color:#34483a}
+body.nt-dark .google-identity-box p,body.nt-dark .google-identity-state{color:#c1d0c5}
+body.nt-dark .google-identity-btn{background:#26352b;border-color:#405344;color:#edf6ef}
+
 /* My Account layout */
 .account-hub{display:grid;gap:13px;margin:0 0 15px}
 .account-upgrade{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:17px;border-radius:18px;background:linear-gradient(120deg,#064d25,#0b8f3c);color:#fff;box-shadow:0 9px 22px rgba(6,77,37,.14)}
@@ -488,6 +499,14 @@ body.nt-dark .account-link{border-color:#2b3b30}
       <p class="profile-email" id="displayEmail" hidden>—</p>
       <div class="status-row">
         <span class="badge orange" id="verificationBadge">Checking email...</span>
+      </div>
+      <div class="google-identity-box" id="googleIdentityBox">
+        <p>Show your genuine Google profile photo beside your name on the public Tasker leaderboard. Your email address will never be displayed there.</p>
+        <button class="google-identity-btn" id="linkGoogleIdentityBtn" type="button">
+          <span aria-hidden="true" style="font-size:17px;font-weight:900;color:#4285f4">G</span>
+          <span>Link my Google profile</span>
+        </button>
+        <small class="google-identity-state" id="googleIdentityState">Optional · Your Google account is used only to verify your profile identity and photo.</small>
       </div>
     </section>
 
@@ -1240,6 +1259,19 @@ function renderProfile(){
   ).replace(/^@+/, "").trim();
   $("displayHandle").textContent = "@" + (publicHandle || "member");
 
+  const googleLinked = Array.isArray(currentUser.identities) && currentUser.identities.some(identity => identity.provider === "google");
+  const googleBox = $("googleIdentityBox");
+  const googleButton = $("linkGoogleIdentityBtn");
+  const googleState = $("googleIdentityState");
+  if (googleBox && googleButton && googleState) {
+    googleBox.hidden = false;
+    googleButton.hidden = googleLinked;
+    googleState.textContent = googleLinked
+      ? "Google profile connected. Your eligible Google photo can appear on the public leaderboard."
+      : "Optional · Your Google account is used only to verify your profile identity and photo.";
+    googleState.classList.toggle("linked", googleLinked);
+  }
+
   const avatar = $("avatar");
   avatar.replaceChildren();
   const googleIdentityPhoto = currentUser.identities?.find(identity => identity.provider === "google")?.identity_data?.picture || "";
@@ -1742,6 +1774,41 @@ $("backBtn").addEventListener(
 /* =========================
    EVENTS
 ========================= */
+
+$("linkGoogleIdentityBtn")?.addEventListener("click", startGoogleIdentityLink);
+
+async function startGoogleIdentityLink(){
+  const button=$("linkGoogleIdentityBtn");
+  if(!button||button.disabled)return;
+  button.disabled=true;
+  button.textContent="Opening Google securely…";
+  try{
+    const {data,error}=await supabaseClient.auth.linkIdentity({
+      provider:"google",
+      options:{
+        redirectTo:location.origin+"/profile.html?google_link=complete",
+        queryParams:{prompt:"select_account"}
+      }
+    });
+    if(error)throw error;
+    if(data?.url)location.assign(data.url);
+  }catch(error){
+    console.error("Google identity linking failed:",error);
+    const raw=String(error?.message||"");
+    const friendly=/manual linking|identity linking|not enabled|disabled/i.test(raw)
+      ? "Google profile linking is not enabled in the authentication settings yet. Your account is safe; please contact NAIJA TASK support."
+      : raw||"Google could not be linked. Please try again.";
+    showMessage(friendly,"error");
+    button.disabled=false;
+    button.innerHTML='<span aria-hidden="true" style="font-size:17px;font-weight:900;color:#4285f4">G</span><span>Link my Google profile</span>';
+  }
+}
+
+if(new URLSearchParams(location.search).get("google_link")==="complete"){
+  const cleanUrl=new URL(location.href);
+  cleanUrl.searchParams.delete("google_link");
+  history.replaceState({},document.title,cleanUrl.pathname+cleanUrl.search+cleanUrl.hash);
+}
 
 $("saveBtn").addEventListener(
   "click",
