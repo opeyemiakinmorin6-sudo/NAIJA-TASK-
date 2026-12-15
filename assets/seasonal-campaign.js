@@ -169,7 +169,7 @@
       #nt-home-santa-flight img{position:absolute;top:0;left:0;width:clamp(250px,48vw,470px);height:auto;max-height:100%;object-fit:contain;filter:drop-shadow(0 8px 10px #0004);animation:nt-santa-flight 11s cubic-bezier(.35,.05,.65,.95) infinite}
       @keyframes nt-santa-flight{0%{transform:translate3d(-115%,0,0) rotate(-3deg);opacity:0}8%{opacity:1}45%{transform:translate3d(35vw,-8px,0) rotate(1deg);opacity:1}90%{opacity:1}100%{transform:translate3d(115vw,-18px,0) rotate(2deg);opacity:0}}
       @media(prefers-reduced-motion:reduce){#nt-home-santa-flight img{animation-duration:5s}}
-      #nt-seasonal-campaign .nt-campaign-countdown{display:block;margin-top:11px;color:#f7e9bd;font-size:10px;font-weight:800;letter-spacing:.2px}
+      #nt-seasonal-campaign .nt-campaign-countdown{display:inline-flex;align-items:center;justify-content:center;width:max-content;max-width:100%;margin-top:15px;padding:10px 15px;border:1px solid #e5c66e;border-radius:999px;background:linear-gradient(110deg,#073b24ef,#8f2029ef);color:#fff2c6;font-size:clamp(12px,1.6vw,15px);font-weight:900;letter-spacing:.35px;text-align:center;box-shadow:0 5px 16px #001b1040}
       #nt-seasonal-campaign .nt-campaign-art{width:100%;max-width:440px;justify-self:end;filter:drop-shadow(0 14px 22px #0004)}
       #nt-seasonal-campaign .nt-campaign-art img{display:block;width:100%;height:auto}
       #nt-seasonal-campaign.nt-campaign-compact{grid-template-columns:minmax(0,1fr) minmax(110px,170px);min-height:116px;padding:13px max(14px,calc((100vw - 1050px)/2));gap:8px}
@@ -177,7 +177,7 @@
       #nt-seasonal-campaign.nt-campaign-compact .nt-campaign-title{font-size:clamp(15px,2vw,21px);letter-spacing:-.4px}
       #nt-seasonal-campaign.nt-campaign-compact .nt-campaign-copytext{margin:5px 0 7px;font-size:10px}
       #nt-seasonal-campaign.nt-campaign-compact .nt-campaign-btn{min-height:32px;padding:0 9px;font-size:8px}
-      #nt-seasonal-campaign.nt-campaign-compact .nt-campaign-countdown{margin-top:5px;font-size:8px}
+      #nt-seasonal-campaign.nt-campaign-compact .nt-campaign-countdown{margin-top:6px;padding:6px 9px;font-size:9px}
       #nt-seasonal-campaign.nt-campaign-compact .nt-campaign-art{max-width:170px}
       @media(max-width:650px){#nt-seasonal-campaign{grid-template-columns:1fr;gap:2px;min-height:0;padding:22px 15px 15px;text-align:center}#nt-seasonal-campaign .nt-campaign-copy{margin:auto}#nt-seasonal-campaign .nt-campaign-title{margin:auto;font-size:clamp(26px,7vw,36px)}#nt-seasonal-campaign .nt-campaign-copytext{margin:8px auto 11px;font-size:11px}#nt-seasonal-campaign .nt-campaign-actions{justify-content:center}#nt-seasonal-campaign .nt-campaign-btn{min-height:39px;font-size:9px}#nt-seasonal-campaign .nt-campaign-art{width:min(100%,340px);justify-self:center;margin-top:-3px}#nt-seasonal-campaign.nt-campaign-compact{grid-template-columns:minmax(0,1fr) 95px;gap:5px;padding:10px 12px;text-align:left}#nt-seasonal-campaign.nt-campaign-compact .nt-campaign-title{font-size:15px}#nt-seasonal-campaign.nt-campaign-compact .nt-campaign-copytext{font-size:9px;margin:4px 0}#nt-seasonal-campaign.nt-campaign-compact .nt-campaign-actions{justify-content:flex-start;gap:5px}#nt-seasonal-campaign.nt-campaign-compact .nt-campaign-btn{min-height:28px;padding:0 7px;font-size:7px}#nt-seasonal-campaign.nt-campaign-compact .nt-campaign-art{width:95px;margin:0}}
       /* Shared seasonal skin: only applied while the saved campaign is active. */
