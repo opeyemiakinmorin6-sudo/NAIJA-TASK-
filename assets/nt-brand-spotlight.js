@@ -5,7 +5,6 @@ window.__ntBrandSpotlightLoaded = true;
 const slides = [
  {tag:"THE OPPORTUNITY",title:"Complete tasks. Earn Naira.",copy:"Discover genuine opportunities, follow clear instructions and track your approved rewards.",cta:"Explore tasks",href:"task.html",icon:"💼"},
  {tag:"FOR BUSINESSES",title:"Put your brand in front of people.",copy:"Create campaigns and connect with people who can help promote your business.",cta:"Promote your business",href:"post-job.html",icon:"📣"},
- {tag:"CHAT & COMMUNITY",title:"Meet people across NAIJA TASK.",copy:"Join public communities, start private conversations and share useful ideas.",cta:"Join the community",href:"community.html",icon:"💬"},
  {tag:"NAIJA GAMES & ARENA",title:"Play. Challenge yourself. Climb the board.",copy:"Enjoy Brain Battle, explore the games hub and compare your scores on the leaderboard.",cta:"Explore games",href:"naija-games.html",icon:"🎮"},
  {tag:"GROW WITH US",title:"Bring people. Build the community.",copy:"Share your referral link and follow genuine member activity in your Referral Partner Centre.",cta:"Refer & earn",href:"referrals.html",icon:"🤝"},
  {tag:"TASKER ACCESS",title:"Ready to find your next task?",copy:"Create your Tasker account or sign in to continue to your task workspace.",cta:"Tasker sign up",href:"signup.html",icon:"👋"},
