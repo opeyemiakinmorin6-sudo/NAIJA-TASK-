@@ -33,7 +33,7 @@ function mount(){
  if(document.getElementById("nt-brand-spotlight"))return;
  const page=(location.pathname.split("/").pop()||"index.html").toLowerCase();
  const candidates={
-  "index.html":["#naija-task-main-banner","main"],
+  "index.html":["#main-role-access","main"],
   "dashboard.html":[".dashboard-hero","main"],
   "poster-dashboard.html":[".dashboard-hero","main"],
   "community.html":[".hero",".wrap","body"],
@@ -56,7 +56,7 @@ function mount(){
  const box=document.createElement("section");box.id="nt-brand-spotlight";box.setAttribute("aria-label","NAIJA TASK highlights");box.setAttribute("tabindex","0");
  box.innerHTML='<div class="ntbs-inner"><div class="ntbs-icon" id="ntbsIcon" aria-hidden="true">💼</div><div class="ntbs-copy" aria-live="polite"><div class="ntbs-tag" id="ntbsTag"></div><h2 id="ntbsTitle"></h2><p id="ntbsCopy"></p><a class="ntbs-action" id="ntbsCta" href="task.html"></a></div></div><div class="ntbs-controls"><div class="ntbs-dots" id="ntbsDots"></div><div class="ntbs-arrows"><button type="button" id="ntbsPrev" aria-label="Previous highlight">‹</button><button type="button" id="ntbsNext" aria-label="Next highlight">›</button></div></div>';
  const style=document.createElement("style");style.textContent=css;document.head.appendChild(style);
- if(anchor&&anchor.parentNode){if(page==="index.html")anchor.parentNode.insertBefore(box,anchor);else if(page==="task.html"||page==="referrals.html")anchor.insertAdjacentElement("afterend",box);else anchor.insertAdjacentElement("afterbegin",box);}else document.body.prepend(box);
+ if(anchor&&anchor.parentNode){if(page==="index.html"||page==="task.html"||page==="referrals.html")anchor.insertAdjacentElement("afterend",box);else anchor.insertAdjacentElement("afterbegin",box);}else document.body.prepend(box);
  let current=0,timer=null;
  const draw=()=>{const x=slides[current];document.getElementById("ntbsIcon").textContent=x.icon;document.getElementById("ntbsTag").textContent=x.tag;document.getElementById("ntbsTitle").textContent=x.title;document.getElementById("ntbsCopy").textContent=x.copy;const a=document.getElementById("ntbsCta");a.textContent=x.cta+" →";a.href=x.href;document.querySelectorAll("#ntbsDots button").forEach((b,i)=>b.setAttribute("aria-current",String(i===current)));};
  const dots=document.getElementById("ntbsDots");slides.forEach((_,i)=>{const b=document.createElement("button");b.type="button";b.className="ntbs-dot";b.setAttribute("aria-label","Show highlight "+(i+1));b.onclick=()=>{current=i;draw();restart();};dots.appendChild(b);});
