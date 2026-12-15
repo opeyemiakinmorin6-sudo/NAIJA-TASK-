@@ -2152,10 +2152,31 @@ body.nt-season-active.nt-tasker-dashboard .nt-task-card .btn.start{background:#f
 .nt-task-video-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 @media(max-width:600px){.nt-task-video-guide{grid-template-columns:1fr;gap:10px;padding:13px}.nt-task-video-copy h2{font-size:15px}}
 </style>
+<style id="nt-currency-selector-styles">
+/* Currency selector: additive only; keep the existing task-page layout intact. */
+.nt-currency-control{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 12px;border:1px solid rgba(255,255,255,.35);border-radius:22px;background:#fff;color:#173522;font-size:12px;font-weight:850;white-space:nowrap}
+.nt-currency-control .nt-currency-arrow{font-size:10px;color:#526657}
+.nt-currency-backdrop{position:fixed;inset:0;z-index:10050;display:none;align-items:flex-end;justify-content:center;background:rgba(8,25,14,.48);padding:12px}
+.nt-currency-backdrop.is-open{display:flex}
+.nt-currency-dialog{width:100%;max-width:430px;max-height:min(78vh,620px);overflow:hidden;border-radius:20px;background:#fff;box-shadow:0 18px 55px rgba(0,0,0,.25)}
+.nt-currency-head{display:flex;align-items:center;justify-content:space-between;padding:17px 18px;border-bottom:1px solid #e5ece6}
+.nt-currency-head h2{margin:0;color:#173522;font-size:18px;font-weight:850}
+.nt-currency-close{width:34px;height:34px;border:1px solid #e1e9e2;border-radius:50%;background:#fff;color:#173522;font-size:20px}
+.nt-currency-search{display:block;width:calc(100% - 28px);height:44px;margin:14px;border:1px solid #dce7de;border-radius:11px;padding:0 13px;outline:none}
+.nt-currency-list{max-height:calc(78vh - 145px);overflow:auto;padding:0 10px 12px}
+.nt-currency-option{display:flex;width:100%;align-items:center;justify-content:space-between;gap:10px;padding:12px 10px;border:0;border-radius:10px;background:#fff;text-align:left;color:#203b29}
+.nt-currency-option:active,.nt-currency-option[aria-selected=true]{background:#edf7ef}
+.nt-currency-option strong{font-size:13px}.nt-currency-option small{color:#718076;font-size:12px}
+body.nt-tasker-dashboard .nt-available-heading h1{display:block;min-width:0;max-width:100%;white-space:nowrap;overflow:visible;text-overflow:clip;overflow-wrap:normal}
+body.nt-tasker-dashboard .nt-fansup-actions{display:flex;align-items:center;gap:8px;min-width:0}
+@media(max-width:360px){.nt-currency-control{min-height:36px;padding:0 9px;font-size:11px}}
+</style>
 </head>
 <body class="nt-tasker-dashboard">
 
-<header class="nt-fansup-header" aria-label="NAIJA TASK navigation"><a class="nt-fansup-brand" href="dashboard.html" aria-label="NAIJA TASK home"><span class="nt-fansup-mark">NT</span><strong>NAIJA TASK</strong></a><div class="nt-fansup-actions"><a href="notifications.html" aria-label="Notifications" title="Notifications">♧</a><a href="more.html" aria-label="Menu" title="Menu">☰</a></div></header>
+<header class="nt-fansup-header" aria-label="NAIJA TASK navigation"><a class="nt-fansup-brand" href="dashboard.html" aria-label="NAIJA TASK home"><span class="nt-fansup-mark">NT</span><strong>NAIJA TASK</strong></a><div class="nt-fansup-actions"><button id="ntCurrencyButton" class="nt-currency-control" type="button" aria-haspopup="dialog" aria-controls="ntCurrencyPopup"><span id="ntCurrencyCode">NGN</span><span class="nt-currency-arrow" aria-hidden="true">▼</span></button><a href="notifications.html" aria-label="Notifications" title="Notifications">♧</a><a href="more.html" aria-label="Menu" title="Menu">☰</a></div></header>
+
+<div id="ntCurrencyPopup" class="nt-currency-backdrop" role="dialog" aria-modal="true" aria-labelledby="ntCurrencyTitle" aria-hidden="true"><section class="nt-currency-dialog"><header class="nt-currency-head"><h2 id="ntCurrencyTitle">Select Currency</h2><button id="ntCurrencyClose" class="nt-currency-close" type="button" aria-label="Close currency selector">×</button></header><input id="ntCurrencySearch" class="nt-currency-search" type="search" placeholder="Search currencies..." autocomplete="off" aria-label="Search currencies"><div id="ntCurrencyList" class="nt-currency-list"></div></section></div>
 <main class="container">
   <section class="nt-available-heading" aria-labelledby="availableTasksHeading">
     <h1 id="availableTasksHeading">Available Tasks</h1>
@@ -2383,10 +2404,18 @@ function hideNotice(){
   ["notice","sheetNotice"].forEach(id => { $(id).className = "notice"; $(id).textContent = ""; });
 }
 function normalize(v){return String(v ?? "").trim().toLowerCase().replace(/[\s_-]+/g, "");}
+let ntDisplayCurrency = "NGN";
+let ntCurrencyRates = {NGN:1};
+const ntCurrencySymbols = {NGN:"₦",MGA:"Ar",IDR:"Rp"};
 function money(v){
   const n = Number(v);
-  if (!Number.isFinite(n)) return "₦0";
-  return "₦" + n.toLocaleString("en-NG", {maximumFractionDigits:2});
+  if (!Number.isFinite(n)) return (ntCurrencySymbols[ntDisplayCurrency]||ntDisplayCurrency+" ")+"0";
+  const rate = Number(ntCurrencyRates[ntDisplayCurrency] || 0);
+  if (!rate) return "₦" + n.toLocaleString("en-NG", {maximumFractionDigits:2});
+  const converted = n * rate;
+  const locale = ntDisplayCurrency === "NGN" ? "en-NG" : "en";
+  try { return new Intl.NumberFormat(locale,{style:"currency",currency:ntDisplayCurrency,maximumFractionDigits:ntDisplayCurrency==="IDR"||ntDisplayCurrency==="MGA"?0:2}).format(converted); }
+  catch (_) { return (ntCurrencySymbols[ntDisplayCurrency]||ntDisplayCurrency+" ")+converted.toLocaleString(locale,{maximumFractionDigits:2}); }
 }
 function getTaskReward(t){
   const p = Number(t.reward_per_worker ?? t.reward ?? 0);
@@ -3775,6 +3804,58 @@ async function addAvailableWhatsAppStatusTasks(){
     renderTasks();
   }
 }
+
+// Currency display preference. Task rewards remain stored and paid in NGN.
+(function initTaskCurrency(){
+  const supported = ["NGN","MGA","IDR","USD","GBP","EUR","GHS","KES","ZAR","CAD","AUD","INR"];
+  const names = new Intl.DisplayNames(["en"],{type:"currency"});
+  const button=$("ntCurrencyButton"), code=$("ntCurrencyCode"), popup=$("ntCurrencyPopup");
+  const search=$("ntCurrencySearch"), list=$("ntCurrencyList");
+  if(!button||!popup||!list||!search)return;
+  try {
+    const saved=localStorage.getItem("nt_task_display_currency");
+    if(saved&&supported.includes(saved))ntDisplayCurrency=saved;
+  } catch(_){}
+  const label=(c)=>{try{return names.of(c)||c}catch(_){return c}};
+  function renderOptions(query=""){
+    const q=String(query||"").trim().toLowerCase();
+    list.replaceChildren();
+    supported.filter(c=>(c+" "+label(c)).toLowerCase().includes(q)).forEach(c=>{
+      const row=document.createElement("button");row.type="button";row.className="nt-currency-option";
+      row.setAttribute("aria-selected",String(c===ntDisplayCurrency));
+      const left=document.createElement("strong");left.textContent=c;
+      const right=document.createElement("small");right.textContent=label(c);
+      row.append(left,right);row.addEventListener("click",()=>choose(c));list.append(row);
+    });
+  }
+  function open(){popup.classList.add("is-open");popup.setAttribute("aria-hidden","false");document.body.classList.add("lock");search.value="";renderOptions();setTimeout(()=>search.focus(),30)}
+  function close(){popup.classList.remove("is-open");popup.setAttribute("aria-hidden","true");document.body.classList.remove("lock")}
+  async function loadRates(){
+    try{
+      const response=await fetch("https://open.er-api.com/v6/latest/NGN",{cache:"no-store"});
+      if(!response.ok)throw new Error("Rate service unavailable");
+      const data=await response.json();
+      if(data.result!=="success"||!data.rates)throw new Error("Invalid exchange-rate response");
+      ntCurrencyRates={...data.rates,NGN:1};
+      if(typeof renderTasks==="function")renderTasks();
+    }catch(error){console.warn("Task display currency rates unavailable; keeping NGN values.",error)}
+  }
+  function choose(c){
+    ntDisplayCurrency=c;code.textContent=c;
+    try{localStorage.setItem("nt_task_display_currency",c)}catch(_){}
+    close();renderOptions();
+    if(typeof renderTasks==="function")renderTasks();
+  }
+  button.addEventListener("click",open);
+  $("ntCurrencyClose")?.addEventListener("click",close);
+  popup.addEventListener("click",e=>{if(e.target===popup)close()});
+  search.addEventListener("input",()=>renderOptions(search.value));
+  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&popup.classList.contains("is-open"))close()});
+  code.textContent=ntDisplayCurrency;
+  renderOptions();
+  void loadRates();
+})();
+
 loadTasks().finally(() => {
   ntTaskLoadFinished = true;
   window.clearTimeout(ntTaskLoadWatchdog);
