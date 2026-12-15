@@ -7,7 +7,9 @@ const slides = [
  {tag:"FOR BUSINESSES",title:"Put your brand in front of people.",copy:"Create campaigns and connect with people who can help promote your business.",cta:"Promote your business",href:"post-job.html",icon:"📣"},
  {tag:"CHAT & COMMUNITY",title:"Meet people across NAIJA TASK.",copy:"Join public communities, start private conversations and share useful ideas.",cta:"Join the community",href:"community.html",icon:"💬"},
  {tag:"NAIJA GAMES & ARENA",title:"Play. Challenge yourself. Climb the board.",copy:"Enjoy Brain Battle, explore the games hub and compare your scores on the leaderboard.",cta:"Explore games",href:"naija-games.html",icon:"🎮"},
- {tag:"GROW WITH US",title:"Bring people. Build the community.",copy:"Share your referral link and follow genuine member activity in your Referral Partner Centre.",cta:"Refer & earn",href:"referrals.html",icon:"🤝"}
+ {tag:"GROW WITH US",title:"Bring people. Build the community.",copy:"Share your referral link and follow genuine member activity in your Referral Partner Centre.",cta:"Refer & earn",href:"referrals.html",icon:"🤝"},
+ {tag:"TASKER ACCESS",title:"Ready to find your next task?",copy:"Create your Tasker account or sign in to continue to your task workspace.",cta:"Tasker sign up",href:"signup.html",icon:"👋"},
+ {tag:"POSTER ACCESS",title:"Ready to launch a campaign?",copy:"Join as a Poster or sign in to manage your business campaigns.",cta:"Poster sign up",href:"poster-signup.html",icon:"🚀"}
 ];
 const css = `
 #nt-brand-spotlight{position:relative;isolation:isolate;overflow:hidden;width:min(100% - 24px,1040px);margin:14px auto;border-radius:18px;color:#fff;background:linear-gradient(115deg,#063c28,#087f36 62%,#a9272b);box-shadow:0 16px 38px #063d2126}
@@ -44,7 +46,11 @@ function mount(){
   "wallet.html":["main","body"],
   "referrals.html":[".hero","main","body"],
   "activation.html":["main","body"],
-  "post-job.html":["main","body"]
+  "post-job.html":["main","body"],
+  "signup.html":["form","main","body"],
+  "login.html":["form","main","body"],
+  "poster-signup.html":["form","main","body"],
+  "poster-login.html":["form","main","body"]
  }[page]||[];
  let anchor=null;
  for(const selector of candidates){anchor=document.querySelector(selector);if(anchor)break;}
