@@ -1643,6 +1643,14 @@ body{background:var(--nt-paper)!important;color:var(--nt-ink)!important}
 </style>
 
 
+<style id="nt-stars-card-styles">
+.nt-stars-card{margin:0 0 16px;padding:16px;border:1px solid #dcebd8;border-radius:17px;background:linear-gradient(145deg,#f5faed,#eaf5e5);box-shadow:0 8px 22px #123b2009}
+.nt-stars-top{display:flex;align-items:center;gap:11px}.nt-stars-icon{width:42px;height:42px;display:grid;place-items:center;border-radius:13px;background:#d9edbd;color:#397400;font-size:25px}
+.nt-stars-kicker{font-size:9px;font-weight:900;letter-spacing:1px;color:#477b35}.nt-stars-top h2{margin:2px 0 0;font-size:17px;font-weight:900;color:#123b20}
+.nt-stars-tier{display:inline-flex;margin-top:14px;padding:7px 11px;border-radius:999px;background:#0b7134;color:#fff;font-size:12px;font-weight:900}
+.nt-stars-copy{margin-top:9px;color:#4c5e4e;font-size:11px;line-height:1.55}.nt-stars-progress{height:8px;margin-top:14px;overflow:hidden;border-radius:99px;background:#dce8d7}.nt-stars-progress span{display:block;width:0;height:100%;border-radius:99px;background:linear-gradient(90deg,#0b8f3c,#a6cf32);transition:width .25s}
+.nt-stars-foot{display:flex;justify-content:space-between;gap:10px;margin-top:8px;color:#526453;font-size:10px}.nt-stars-foot strong{color:#176b32}.nt-stars-note{margin-top:12px;padding-top:10px;border-top:1px solid #dce8d7;color:#718071;font-size:9px;line-height:1.5}
+</style>
 </head>
 <body>
 
@@ -1700,6 +1708,14 @@ body{background:var(--nt-paper)!important;color:var(--nt-ink)!important}
       <a href="transactions.html" class="btn btn-outline">History</a>
     </div>
   </section>
+<section class="nt-stars-card" id="ntStarsCard" aria-live="polite">
+  <div class="nt-stars-top"><span class="nt-stars-icon" aria-hidden="true">★</span><div><span class="nt-stars-kicker">RECOGNITION FOR REAL WORK</span><h2>NAIJA TASK Stars</h2></div></div>
+  <div class="nt-stars-tier" id="ntStarsTier">Newcomer</div>
+  <p class="nt-stars-copy" id="ntStarsCopy">Your approved tasks help you build your reputation. Keep completing tasks honestly.</p>
+  <div class="nt-stars-progress"><span id="ntStarsProgressFill"></span></div>
+  <div class="nt-stars-foot"><span id="ntStarsCount">0 approved tasks</span><strong id="ntStarsNext">Next: 1 task</strong></div>
+  <p class="nt-stars-note">Recognition is based on approved submissions, not pending tasks or referrals. Stars are recognition only and do not promise cash rewards.</p>
+</section>
 <section class="nt-withdrawal-goal" id="ntWithdrawalGoal" aria-labelledby="ntWithdrawalGoalTitle">
   <div class="nt-goal-head">
     <div><span class="nt-goal-kicker">YOUR NEXT MILESTONE</span><h2 id="ntWithdrawalGoalTitle">Withdrawal Goal</h2></div>
@@ -2275,6 +2291,34 @@ async function loadAvailableTasks(){
     ? `<a class="more-link" href="task.html">See all ${tasks.length} available tasks →</a>` : "");
 }
 
+/* ---------- NAIJA TASK Stars: recognition from approved work only ---------- */
+function renderNaijaTaskStars(approvedCount){
+  const tiers=[
+    {min:0,name:"Newcomer",next:1,copy:"Your journey starts here. Complete your first task and get it approved to earn your first Star."},
+    {min:1,name:"First Star",next:5,copy:"You have earned your first recognition. Keep submitting genuine work and following task instructions."},
+    {min:5,name:"Rising Star",next:10,copy:"You're building a reliable track record. Consistent, accurate work helps the community."},
+    {min:10,name:"Trusted Star",next:25,copy:"Your approved work shows growing consistency. Keep the quality high."},
+    {min:25,name:"Pro Star",next:50,copy:"A strong record of approved work. Thank you for contributing responsibly."},
+    {min:50,name:"Elite Star",next:null,copy:"You've reached Elite Star recognition. Keep setting a good example for the community."}
+  ];
+  const count=Math.max(0,Number(approvedCount)||0);
+  const tier=[...tiers].reverse().find(item=>count>=item.min)||tiers[0];
+  const fill=document.getElementById("ntStarsProgressFill");
+  const tierNode=document.getElementById("ntStarsTier");
+  const copyNode=document.getElementById("ntStarsCopy");
+  const countNode=document.getElementById("ntStarsCount");
+  const nextNode=document.getElementById("ntStarsNext");
+  if(!fill||!tierNode||!copyNode||!countNode||!nextNode)return;
+  tierNode.textContent=tier.name;
+  copyNode.textContent=tier.copy;
+  countNode.textContent=count+" approved "+(count===1?"task":"tasks");
+  if(tier.next===null){fill.style.width="100%";nextNode.textContent="Highest current tier";return;}
+  const span=tier.next-tier.min;
+  const progress=span>0?Math.max(0,Math.min(100,((count-tier.min)/span)*100)):100;
+  fill.style.width=progress+"%";
+  nextNode.textContent="Next: "+tier.next+" approved tasks";
+}
+
 /* ---------- Submission statistics ---------- */
 async function loadSubmissionStats(){
   setText("pendingCount", "—");
@@ -2297,6 +2341,7 @@ async function loadSubmissionStats(){
   }
   setText("pendingCount", String(pending));
   setText("approvedCount", String(approved));
+  renderNaijaTaskStars(approved);
   const rejected = rows.filter(r => /REJECT|CANCEL/i.test(String(r.status || ""))).length;
   setText("centrePending", String(pending));
   setText("centreApproved", String(approved));
