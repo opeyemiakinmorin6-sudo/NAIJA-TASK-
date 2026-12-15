@@ -79,24 +79,14 @@ function setMatchUrl(){const u=new URL(location.href);u.searchParams.set("match"
 function inviteUrl(code){const u=new URL(location.href);u.search="";u.searchParams.set("code",code);return u.toString()}
 async function copyText(value){try{await navigator.clipboard.writeText(value);message("Invite link and code copied. Share it with your friend.","ok")}catch(e){const t=document.createElement("textarea");t.value=value;document.body.appendChild(t);t.select();const ok=document.execCommand("copy");t.remove();message(ok?"Invite link and code copied.":"Copy was blocked by this browser. Copy the code manually.",ok?"ok":"err")}}
 function renderWaiting(){screen("waiting");$("shareCode").textContent=matchState?.invite_code||"--------";$("waitingStatus").textContent="Invite active. Waiting for another player to join…"}
-function renderQuestion(){
- const questions=matchState.questions||[],answers=matchState.my_answers||[];
- const done=new Map(answers.map(a=>[Number(a.question_index),Number(a.selected_index)]));
- $("myName").textContent=matchState.is_host?matchState.host_name:matchState.guest_name;
- $("opponentName").textContent=matchState.is_host?matchState.guest_name:matchState.host_name;
- $("myScore").textContent=(matchState.my_score||0)+" pts";
- $("opponentScore").textContent=(matchState.opponent_score||0)+" pts";
- $("progressBar").style.width=(answers.length/questions.length*100)+"%";
- $("matchProgress").textContent="You answered "+answers.length+" of "+questions.length+" · Opponent answered "+(matchState.opponent_answered||[]).length+" of "+questions.length;
- const next=questions.find(q=>!done.has(Number(q.question_index)));
- if(!next){
-  $("questionArea").innerHTML='<h2>All your answers are submitted.</h2><p>Waiting for '+esc(matchState.is_host?matchState.guest_name:matchState.host_name)+' to finish. This page will update automatically.</p>';
-  return;
- }
- selected=-1;
- $("questionArea").innerHTML='<div class="small">QUESTION '+next.question_index+' OF '+questions.length+'</div><h2 style="font-size:19px;margin:9px 0 14px">'+esc(next.question)+'</h2><div id="options"></div><button id="submitAnswer" class="btn" type="button" disabled>Submit answer</button>';
+function renderQuestion(next,questions){
+ const area=$("questionArea");
+ if(!next){area.dataset.questionIndex="done";area.innerHTML='<h2>All your answers are submitted.</h2><p>Waiting for your opponent to finish. This page will update automatically.</p>';return}
+ if(area.dataset.questionIndex===String(next.question_index))return;
+ area.dataset.questionIndex=String(next.question_index);selected=-1;
+ area.innerHTML='<div class="small">QUESTION '+next.question_index+' OF '+questions.length+'</div><h2 style="font-size:19px;margin:9px 0 14px">'+esc(next.question)+'</h2><div id="options"></div><button id="submitAnswer" class="btn" type="button" disabled>Submit answer</button>';
  (next.options||[]).forEach((option,index)=>{const b=document.createElement("button");b.type="button";b.className="option";b.textContent=option;b.addEventListener("click",()=>{selected=index;document.querySelectorAll(".option").forEach((x,i)=>x.classList.toggle("selected",i===index));$("submitAnswer").disabled=false});$("options").appendChild(b)});
- $("submitAnswer").addEventListener("click",async()=>{if(selected<0||busy)return;busy=true;const btn=$("submitAnswer");btn.disabled=true;btn.textContent="Saving answer…";try{const {data,error}=await db.rpc("arena_duel_submit_answer",{p_match_id:matchId,p_question_index:Number(next.question_index),p_selected_index:selected});if(error)throw error;matchState=data;renderMatch()}catch(e){message(e.message||"Could not save your answer.");btn.disabled=false;btn.textContent="Submit answer"}finally{busy=false}});
+ $("submitAnswer").addEventListener("click",async()=>{if(selected<0||busy)return;busy=true;const btn=$("submitAnswer");btn.disabled=true;btn.textContent="Saving answer…";try{const {data,error}=await db.rpc("arena_duel_submit_answer",{p_match_id:matchId,p_question_index:Number(next.question_index),p_selected_index:selected});if(error)throw error;matchState=data;area.dataset.questionIndex="";renderMatch()}catch(e){message(e.message||"Could not save your answer.");btn.disabled=false;btn.textContent="Submit answer"}finally{busy=false}});
 }
 function renderResult(){
  stopPolling();screen("result");
@@ -106,7 +96,23 @@ function renderResult(){
  const questions=matchState.questions||[],answers=new Map((matchState.my_answers||[]).map(a=>[Number(a.question_index),Number(a.selected_index)]));
  $("review").innerHTML=questions.map(q=>{const pick=answers.get(Number(q.question_index));return '<div class="statrow"><div><b>'+q.question_index+'. '+esc(q.question)+'</b><div class="small">Your answer: '+esc((q.options||[])[pick]??"Not answered")+'</div><div class="small">Correct answer: '+esc((q.options||[])[Number(q.correct_index)]??"—")+'</div>'+(q.explanation?'<div class="small">'+esc(q.explanation)+'</div>':"")+'</div></div>'}).join("");
 }
-function renderMatch(){if(!matchState)return;if(matchState.status==="waiting"){renderWaiting();startPolling();return}if(matchState.status==="completed"){renderResult();return}if(matchState.status==="cancelled"||matchState.status==="expired"){stopPolling();screen("home");message("This invite has expired or was cancelled. Create or join another match.");return}screen("match");renderQuestion();startPolling()}
+function renderMatch(){
+ if(!matchState)return;
+ if(matchState.status==="waiting"){if($("waiting").classList.contains("hide"))screen("waiting");$("shareCode").textContent=matchState.invite_code||"--------";$("waitingStatus").textContent="Invite active. Waiting for another player to join…";startPolling();return}
+ if(matchState.status==="completed"){renderResult();return}
+ if(matchState.status==="cancelled"||matchState.status==="expired"){stopPolling();screen("home");message("This invite has expired or was cancelled. Create or join another match.");return}
+ if($("match").classList.contains("hide"))screen("match");
+ const questions=matchState.questions||[],answers=matchState.my_answers||[];
+ const done=new Map(answers.map(a=>[Number(a.question_index),Number(a.selected_index)]));
+ $("myName").textContent=matchState.is_host?matchState.host_name:matchState.guest_name;
+ $("opponentName").textContent=matchState.is_host?matchState.guest_name:matchState.host_name;
+ $("myScore").textContent=(matchState.my_score||0)+" pts";
+ $("opponentScore").textContent=(matchState.opponent_score||0)+" pts";
+ $("progressBar").style.width=(answers.length/questions.length*100)+"%";
+ $("matchProgress").textContent="You answered "+answers.length+" of "+questions.length+" · Opponent answered "+(matchState.opponent_answered||[]).length+" of "+questions.length;
+ const next=questions.find(q=>!done.has(Number(q.question_index)));
+ renderQuestion(next,questions);startPolling();
+}
 async function refreshMatch(silent=false){if(!matchId||busy)return;const {data,error}=await db.rpc("arena_duel_state",{p_match_id:matchId});if(error){if(!silent)message(error.message||"Could not load match.");return}matchState=data;renderMatch()}
 async function enterMatch(id){matchId=id;setMatchUrl();clearMessage();await refreshMatch(false)}
 $("createBtn").addEventListener("click",async()=>{if(busy)return;busy=true;const b=$("createBtn");b.disabled=true;b.textContent="Creating match…";clearMessage();try{const {data,error}=await db.rpc("arena_duel_create",{p_category:$("category").value||null,p_count:Number($("count").value)||10});if(error)throw error;await enterMatch(data.match_id)}catch(e){message(e.message||"Could not create a match.")}finally{busy=false;b.disabled=false;b.textContent="Create a match"}});
