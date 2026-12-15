@@ -166,7 +166,7 @@
 
       
       #nt-home-santa-flight{position:absolute;top:0;left:0;width:100%;height:clamp(88px,18vw,150px);overflow:hidden;pointer-events:none;z-index:5;contain:layout paint}
-      #nt-home-santa-flight img{position:absolute;top:0;left:0;width:clamp(250px,48vw,470px);height:auto;max-height:100%;object-fit:contain;filter:drop-shadow(0 8px 10px #0004);animation:nt-santa-flight 9s cubic-bezier(.35,.05,.65,.95) 1 both}
+      #nt-home-santa-flight img{position:absolute;top:0;left:0;width:clamp(250px,48vw,470px);height:auto;max-height:100%;object-fit:contain;filter:drop-shadow(0 8px 10px #0004);animation:nt-santa-flight 11s cubic-bezier(.35,.05,.65,.95) infinite}
       @keyframes nt-santa-flight{0%{transform:translate3d(-115%,0,0) rotate(-3deg);opacity:0}8%{opacity:1}45%{transform:translate3d(35vw,-8px,0) rotate(1deg);opacity:1}90%{opacity:1}100%{transform:translate3d(115vw,-18px,0) rotate(2deg);opacity:0}}
       @media(prefers-reduced-motion:reduce){#nt-home-santa-flight img{animation-duration:5s}}
       #nt-seasonal-campaign .nt-campaign-countdown{display:block;margin-top:11px;color:#f7e9bd;font-size:10px;font-weight:800;letter-spacing:.2px}
@@ -937,9 +937,10 @@
     else copy.append(kicker,title,desc,countdown);
     section.append(copy,art);
     if (!/^(auth-callback|yandex_c2a77bf75d610e9f)\.html$/i.test(page)) {
-      const homeHero = document.querySelector('.nt-legacy-hero');
-      if (homeHero && !document.getElementById('nt-home-santa-flight')) {
-        homeHero.style.position = 'relative';
+      if (isHome && !document.getElementById('nt-home-santa-flight')) {
+        /* Keep the flying Santa and reindeer inside the actual seasonal campaign,
+           not in the old hero/carousel which is positioned lower on the page. */
+        section.style.position = 'relative';
         const flight = document.createElement('div');
         flight.id = 'nt-home-santa-flight';
         flight.setAttribute('aria-hidden','true');
@@ -949,8 +950,7 @@
         sleigh.decoding = 'async';
         sleigh.fetchPriority = 'high';
         flight.append(sleigh);
-        homeHero.insertBefore(flight, homeHero.firstChild);
-        window.setTimeout(() => flight.remove(), 9500);
+        section.append(flight);
       }
       if (isHome && homeHero && !document.getElementById('nt-home-snowman')) {
         const snowman = document.createElement('img');
