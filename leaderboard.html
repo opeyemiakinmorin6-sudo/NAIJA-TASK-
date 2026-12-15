@@ -42,6 +42,8 @@
     .identity{min-width:0;flex:1}
     .name{font-size:13px;font-weight:900;color:#1d3026;overflow-wrap:anywhere}
     .meta{margin-top:4px;color:#778279;font-size:10px}
+    .google-profile-tag{display:inline-flex;align-items:center;gap:4px;margin-left:7px;padding:3px 6px;border-radius:999px;background:#edf7ef;color:#176b38;font-size:9px;font-weight:850;vertical-align:middle;white-space:nowrap}
+    .google-profile-tag .check{font-size:10px}
     .earned{text-align:right;white-space:nowrap;font-size:13px;font-weight:950;color:#0b6337}
     .earned small{display:block;margin-top:4px;color:#7b877d;font-size:9px;font-weight:600}
     .state{padding:28px 12px;text-align:center;color:#738077;font-size:12px;line-height:1.6}
@@ -118,6 +120,12 @@
         const identity=document.createElement("div");identity.className="identity";
         const name=document.createElement("div");name.className="name";name.textContent=person.display_name||"Tasker";
         const meta=document.createElement("div");meta.className="meta";meta.textContent=(Number(person.approved_tasks)||0).toLocaleString("en-NG")+" approved task"+(Number(person.approved_tasks)===1?"":"s");
+        const googlePhoto=String(person.avatar_url||"");
+        if(/^https:\/\/(lh[0-9]+\.googleusercontent\.com|googleusercontent\.com|.*\.googleusercontent\.com)\//i.test(googlePhoto)){
+          const googleTag=document.createElement("span");googleTag.className="google-profile-tag";
+          const check=document.createElement("span");check.className="check";check.textContent="✓";
+          googleTag.append(check,document.createTextNode("Google profile"));meta.appendChild(googleTag);
+        }
         identity.append(name,meta);
         const amount=document.createElement("div");amount.className="earned";amount.textContent=money(person.total_earned);
         const amountLabel=document.createElement("small");amountLabel.textContent="approved rewards";amount.appendChild(amountLabel);
