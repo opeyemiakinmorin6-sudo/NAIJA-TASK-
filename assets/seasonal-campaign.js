@@ -1025,38 +1025,40 @@
     window.setInterval(update,1000);
   }
 
-  /* Remove the obsolete combined Poster/Tasker role panel shown on the homepage.
-     Keep the separate account pages and navigation links untouched. */
+  /* Remove only the old combined Poster/Tasker banner-and-links panel. */
   function removeObsoleteHomeRolePanel() {
     if (!/^(?:index)?\.html$/i.test(page)) return;
-    const wanted = [
-      ['poster-signup.html'],
-      ['poster-login.html'],
-      ['signup.html'],
-      ['login.html']
-    ];
-    const links = wanted.map(paths => Array.from(document.querySelectorAll('a[href]')).find(a => {
-      const href = (a.getAttribute('href') || '').split('?')[0].split('#')[0].toLowerCase();
-      return paths.includes(href.replace(/^\//, ''));
-    }));
-    if (links.some(link => !link)) return;
-    let node = links[0].parentElement;
-    while (node && node !== document.body && node.tagName !== 'MAIN') {
-      if (links.every(link => node.contains(link))) {
-        const text = (node.innerText || node.textContent || '').toUpperCase();
-        if (text.includes('POSTER') && text.includes('TASKER') &&
-            text.includes('PROMOTE YOUR BUSINESS') && text.includes('EARN NAIRA')) {
-          node.remove();
-        }
-        return;
-      }
-      node = node.parentElement;
+    const paths = ['poster-signup.html','poster-login.html','signup.html','login.html'];
+    const containers = Array.from(document.querySelectorAll('main * , body > div, body > section'));
+    const matches = [];
+    for (const node of containers) {
+      if (node.closest('header, nav, footer') || node.tagName === 'MAIN') continue;
+      const links = paths.map(path => Array.from(node.querySelectorAll('a[href]')).find(a => {
+        const href = (a.getAttribute('href') || '').split('?')[0].split('#')[0].replace(/^\//,'').toLowerCase();
+        return href === path;
+      }));
+      if (links.some(link => !link)) continue;
+      const copy = (node.innerText || node.textContent || '').toUpperCase();
+      if (!copy.includes('POSTER') || !copy.includes('TASKER') ||
+          !copy.includes('PROMOTE YOUR BUSINESS') || !copy.includes('EARN NAIRA')) continue;
+      if (node.querySelector('main, section#testimonials, section#faq')) continue;
+      matches.push(node);
     }
+    if (!matches.length) return;
+    matches.sort((x,y) => x.querySelectorAll('*').length - y.querySelectorAll('*').length);
+    const target = matches[0];
+    if (target && target.parentElement && target.tagName !== 'MAIN') target.remove();
+  }
+  function watchForObsoleteHomeRolePanel() {
+    removeObsoleteHomeRolePanel();
+    const observer = new MutationObserver(() => removeObsoleteHomeRolePanel());
+    observer.observe(document.body, { childList: true, subtree: true });
+    window.setTimeout(() => observer.disconnect(), 15000);
   }
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', removeObsoleteHomeRolePanel, { once: true });
-  } else {
-    removeObsoleteHomeRolePanel();
+    document.addEventListener('DOMContentLoaded', watchForObsoleteHomeRolePanel, { once: true });
+  } else if (document.body) {
+    watchForObsoleteHomeRolePanel();
   }
 
   loadCampaign()
