@@ -252,6 +252,20 @@
       body.nt-season-active .message.error{background:#fff0ed!important;border:1px solid #e5b0a9!important}
       #nt-seasonal-campaign{grid-column:1/-1}
 
+      /* Permanent homepage role access: independent of the seasonal campaign. */
+      #nt-home-role-access{width:min(420px,calc(100% - 28px));margin:18px auto 26px;display:flex;flex-direction:column;gap:7px;position:relative;z-index:2}
+      #nt-home-role-access .nt-role-panel{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:88px;padding:14px 17px;border:2px solid #d9b54e;border-radius:12px;text-decoration:none;box-shadow:0 8px 18px #153b2520;color:#fff}
+      #nt-home-role-access .nt-role-panel.poster{background:linear-gradient(105deg,#07552f 0%,#0b8f3c 58%,#a51f36 100%)}
+      #nt-home-role-access .nt-role-panel.tasker{background:linear-gradient(105deg,#a51f36 0%,#07552f 48%,#0b8f3c 100%)}
+      #nt-home-role-access .nt-role-copy{display:flex;flex-direction:column;gap:4px;min-width:0}
+      #nt-home-role-access .nt-role-name{font-size:clamp(20px,5vw,25px);font-weight:1000;line-height:1;letter-spacing:.8px;color:#fff}
+      #nt-home-role-access .nt-role-desc{font-size:10px;font-weight:750;line-height:1.35;color:#fff2d0}
+      #nt-home-role-access .nt-role-arrow{flex:0 0 38px;width:38px;height:38px;display:grid;place-items:center;border:1px solid #fff2c5;border-radius:50%;background:linear-gradient(135deg,#ffe28a,#d7ad42);color:#173b26;font-size:22px;font-weight:1000}
+      #nt-home-role-access .nt-role-links{display:flex;justify-content:center;gap:22px;padding:2px 0 0}
+      #nt-home-role-access .nt-role-links a{color:#07552f;text-decoration:underline;text-underline-offset:3px;font-size:11px;font-weight:900}
+      @media(max-width:480px){#nt-home-role-access{width:min(420px,calc(100% - 24px));gap:6px;margin:14px auto 22px}#nt-home-role-access .nt-role-panel{min-height:82px;padding:12px 14px}#nt-home-role-access .nt-role-name{font-size:22px}}
+
+
 
       /* Platform-wide Christmas/New Year finish: applies to Tasker, Poster and public pages,
          while Admin pages are excluded by the shared loader. */
@@ -892,6 +906,29 @@
     const isPosterAuth = /^(poster-login|poster-signup)\.html$/i.test(page);
     const isTaskerAuth = /^(login|signup)\.html$/i.test(page);
     const isAuth = isPosterAuth || isTaskerAuth;
+
+    /* Restore the original Poster/Tasker access bars below the campaign.
+       This is a separate, permanent homepage block; it never replaces or edits
+       any existing main-page section and remains after the campaign expires. */
+    let homeRoleAccess = null;
+    if (isHome && !document.getElementById('nt-home-role-access')) {
+      homeRoleAccess = document.createElement('section');
+      homeRoleAccess.id = 'nt-home-role-access';
+      homeRoleAccess.setAttribute('aria-label','Choose Poster or Tasker');
+      homeRoleAccess.innerHTML = `
+        <a class="nt-role-panel poster" href="/poster-dashboard.html" aria-label="Poster: promote your business">
+          <span class="nt-role-copy"><span class="nt-role-name">POSTER</span><span class="nt-role-desc">Promote your business · Post tasks</span></span>
+          <span class="nt-role-arrow" aria-hidden="true">›</span>
+        </a>
+        <div class="nt-role-links"><a href="/poster-signup.html">Create Poster Account</a><a href="/poster-login.html">Poster Log In</a></div>
+        <a class="nt-role-panel tasker" href="/dashboard.html" aria-label="Tasker: complete tasks and earn">
+          <span class="nt-role-copy"><span class="nt-role-name">TASKER</span><span class="nt-role-desc">Complete tasks · Earn Naira</span></span>
+          <span class="nt-role-arrow" aria-hidden="true">›</span>
+        </a>
+        <div class="nt-role-links"><a href="/signup.html">Create Tasker Account</a><a href="/login.html">Tasker Log In</a></div>
+      `;
+    }
+
     const section = document.createElement('section');
     section.id = 'nt-seasonal-campaign';
     if (!isHome && !isTaskerDashboard) section.classList.add('nt-campaign-compact');
@@ -1002,6 +1039,7 @@
         document.body.insertBefore(section, main);
       } else if (main) {
         main.insertBefore(section, main.firstChild);
+        if (isHome && homeRoleAccess && section.parentElement) section.insertAdjacentElement('afterend', homeRoleAccess);
       } else if (header) {
         header.insertAdjacentElement('afterend', section);
       } else {
