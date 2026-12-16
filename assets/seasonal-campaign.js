@@ -140,6 +140,11 @@
     swapBrandAssets(true);
     const isHome = page === 'index.html';
     const isTaskerDashboard = /^dashboard\.html$/i.test(page);
+    /* Resolve the restored homepage's hero artwork container explicitly.
+       This prevents an undefined homeHero reference from aborting campaign rendering. */
+    const homeHero = isHome
+      ? document.querySelector('main > section:first-child .relative.mt-12.pb-8.pt-2')
+      : null;
     
     document.body.classList.add('nt-season-active');
     if (isTaskerAreaPage) document.body.classList.add('nt-tasker-dashboard');
@@ -896,10 +901,10 @@
     copy.className = 'nt-campaign-copy';
     const kicker = document.createElement('span');
     kicker.className = 'nt-campaign-kicker';
-    kicker.textContent = '🎄 NAIJA TASK • ' + (campaign.name || 'SEASONAL CAMPAIGN');
+    kicker.textContent = '🎄 NAIJA TASK • ' + (isHome ? 'Christmas & New Year 2026/27' : (campaign.name || 'SEASONAL CAMPAIGN'));
     const title = document.createElement('strong');
     title.className = 'nt-campaign-title';
-    title.textContent = campaign.headline || 'Seasonal opportunities with NAIJA TASK';
+    title.textContent = isHome ? 'THIS CHRISTMAS, LET OPPORTUNITY FIND YOU!' : (campaign.headline || 'Seasonal opportunities with NAIJA TASK');
     const desc = document.createElement('p');
     desc.className = 'nt-campaign-copytext';
     desc.textContent = isPosterAuth
