@@ -1025,6 +1025,40 @@
     window.setInterval(update,1000);
   }
 
+  /* Remove the obsolete combined Poster/Tasker role panel shown on the homepage.
+     Keep the separate account pages and navigation links untouched. */
+  function removeObsoleteHomeRolePanel() {
+    if (!/^(?:index)?\.html$/i.test(page)) return;
+    const wanted = [
+      ['poster-signup.html'],
+      ['poster-login.html'],
+      ['signup.html'],
+      ['login.html']
+    ];
+    const links = wanted.map(paths => Array.from(document.querySelectorAll('a[href]')).find(a => {
+      const href = (a.getAttribute('href') || '').split('?')[0].split('#')[0].toLowerCase();
+      return paths.includes(href.replace(/^\//, ''));
+    }));
+    if (links.some(link => !link)) return;
+    let node = links[0].parentElement;
+    while (node && node !== document.body && node.tagName !== 'MAIN') {
+      if (links.every(link => node.contains(link))) {
+        const text = (node.innerText || node.textContent || '').toUpperCase();
+        if (text.includes('POSTER') && text.includes('TASKER') &&
+            text.includes('PROMOTE YOUR BUSINESS') && text.includes('EARN NAIRA')) {
+          node.remove();
+        }
+        return;
+      }
+      node = node.parentElement;
+    }
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', removeObsoleteHomeRolePanel, { once: true });
+  } else {
+    removeObsoleteHomeRolePanel();
+  }
+
   loadCampaign()
     .catch(error => {
       console.warn('[NAIJA TASK] Seasonal campaign settings unavailable; using Tasker festive fallback:',error);
