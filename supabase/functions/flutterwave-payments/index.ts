@@ -152,12 +152,11 @@ async function reconcileStaleMembershipPayment(payment: {
     const txRef = String(payment.tx_ref || "").trim();
     if (!txRef) return { status: "unresolved" as const };
     const ageMs = Date.now() - new Date(payment.created_at).getTime();
-    if (!Number.isFinite(ageMs) || ageMs < 90 * 60 * 1000) {
-        return { status: "pending" as const };
-    }
 
-    // Never release an old pending lock based only on elapsed time. Ask
-    // Flutterwave first, because a delayed bank transfer may still settle.
+    // Check Flutterwave immediately on every reconciliation request. The
+    // 90-minute window below applies only to releasing a reference that the
+    // provider explicitly says does not exist; it never delays status checks.
+    // Never release a pending lock based only on elapsed time.
     const response = await fetch(
         "https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=" + encodeURIComponent(txRef),
         { method: "GET", headers: { Authorization: "Bearer " + FLW_SECRET_KEY, "Content-Type": "application/json" } }
@@ -218,7 +217,7 @@ async function reconcileStaleMembershipPayment(payment: {
     const providerMessage = String(providerResult?.message || providerResult?.error || "").toLowerCase();
     const definitelyNotFound = response.status === 400 &&
         /(not found|no transaction|transaction does not exist|invalid tx_ref)/i.test(providerMessage);
-    if (definitelyNotFound) {
+    if (definitelyNotFound && Number.isFinite(ageMs) && ageMs >= 90 * 60 * 1000) {
         const { error } = await db.from("membership_payments").update({
             status: "failed",
             provider_status: "not_found",
@@ -233,6 +232,31 @@ async function reconcileStaleMembershipPayment(payment: {
         provider_checked_at: now,
     }).eq("id", payment.id).eq("status", "pending");
     return { status: "unresolved" as const };
+}
+
+async function reconcileMembershipForUser(userId: string, purpose: string, txRef: string) {
+    if (!["activation", "vip"].includes(purpose) || !txRef || txRef.length > 200) {
+        throw new Error("A valid membership payment reference is required.");
+    }
+    const { data: payment, error } = await db.from("membership_payments")
+        .select("id,user_id,purpose,amount,tx_ref,status,created_at,provider_checked_at")
+        .eq("user_id", userId).eq("purpose", purpose).eq("tx_ref", txRef)
+        .maybeSingle();
+    if (error || !payment) throw new Error("The pending membership payment could not be found.");
+    if (["successful", "verified"].includes(String(payment.status).toLowerCase())) {
+        return { success: true, status: "successful", already_verified: true };
+    }
+    if (String(payment.status).toLowerCase() !== "pending") {
+        return { success: false, status: String(payment.status).toLowerCase() };
+    }
+    // A short server-side cooldown prevents rapid browser polling from repeatedly
+    // querying Flutterwave. The signed webhook can still update the row immediately.
+    const lastChecked = payment.provider_checked_at ? new Date(payment.provider_checked_at).getTime() : 0;
+    if (Number.isFinite(lastChecked) && lastChecked > 0 && Date.now() - lastChecked < 15000) {
+        return { success: false, status: "pending" };
+    }
+    const result = await reconcileStaleMembershipPayment(payment as any);
+    return { success: result.status === "successful", status: result.status };
 }
 
 async function initiateMembership(user: {
@@ -1870,6 +1894,11 @@ Deno.serve(async (req: Request) => {
         }
         if (action === "admin_reconcile_pending_membership") {
             return response(req, await adminReconcilePendingMembershipPayments(user.id));
+        }
+        if (action === "reconcile_membership") {
+            return response(req, await reconcileMembershipForUser(
+                user.id, purpose, String(body.tx_ref || "")
+            ));
         }
         if (action === "initiate") {
             if (purpose === "activation" || purpose === "vip") {
