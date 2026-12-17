@@ -441,7 +441,7 @@
             </div>
           </article>
 
-          <article class="feature-card">
+          <article class="feature-card" id="homepageTopTaskersCard">
             <div class="flex items-center gap-3"><span class="mini-icon">🏆</span><div><h3>Top Taskers</h3><p>Recognising members with the highest approved task rewards.</p></div></div>
             <div class="feature-mock">
               <div class="flex items-center justify-between gap-2 mb-3"><span class="text-[9px] font-extrabold uppercase tracking-[1px] text-[#47725f]">Verified leaderboard</span><span id="leaderboardStatus" class="text-[9px] font-semibold text-[#777]" aria-live="polite">Loading rankings…</span></div>
@@ -452,7 +452,7 @@
             </div>
           </article>
 
-          <article class="feature-card referral-leader-card">
+          <article class="feature-card referral-leader-card" id="homepageReferralLeaderboardCard">
             <div class="flex items-center gap-3"><span class="mini-icon">🤝</span><div><h3>Top Referrers</h3><p>Celebrating members who bring new people to NAIJA TASK.</p></div></div>
             <div class="feature-mock">
               <div class="flex items-center justify-between gap-2 mb-3"><span class="text-[9px] font-extrabold uppercase tracking-[1px] text-[#47725f]">Referral leaderboard</span><span id="referralLeaderboardStatus" class="text-[9px] font-semibold text-[#777]" aria-live="polite">Loading referrals…</span></div>
@@ -737,6 +737,8 @@
   const referralBox=document.getElementById('homepageReferralLeaderboard');
   const referralStatus=document.getElementById('referralLeaderboardStatus');
   const statIds={approvedTasks:'statApprovedTasks',approvedRewards:'statApprovedRewards',registeredUsers:'statRegisteredUsers',activeTaskers:'statActiveTaskers'};
+  const topCard=document.getElementById('homepageTopTaskersCard');
+  const referralCard=document.getElementById('homepageReferralLeaderboardCard');
   if(!taskBox || !rankBox) return;
   const money=value=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:0}).format(Number(value)||0);
   const safeText=(value,fallback)=>String(value??fallback).replace(/[\\u0000-\\u001f]/g,' ').trim() || fallback;
@@ -770,10 +772,18 @@
   async function load(){
     if(!window.supabase?.createClient){state(taskBox,'Task listings are temporarily unavailable. Please visit the Task Marketplace.');state(rankBox,'The leaderboard is temporarily unavailable.');taskStatus.textContent='Unavailable';rankStatus.textContent='Unavailable';return;}
     const db=window.supabase.createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+    // Fail closed: a missing/unreadable flag keeps public leaderboards hidden.
+    const {data:flags,error:flagsError}=await db.from('platform_feature_flags')
+      .select('key,enabled').in('key',['top_taskers_leaderboard','referral_leaderboard']);
+    const flagsReady=!flagsError&&Array.isArray(flags);
+    const topTaskersEnabled=flagsReady&&flags.some(flag=>flag.key==='top_taskers_leaderboard'&&flag.enabled===true);
+    const referralLeaderboardEnabled=flagsReady&&flags.some(flag=>flag.key==='referral_leaderboard'&&flag.enabled===true);
+    if(topCard)topCard.style.display=topTaskersEnabled?'':'none';
+    if(referralCard)referralCard.style.display=referralLeaderboardEnabled?'':'none';
     const results=await Promise.allSettled([
       db.rpc('get_public_task_previews',{p_limit:3}),
-      db.rpc('get_tasker_leaderboard',{p_limit:5}),
-      db.rpc('get_public_referral_leaderboard',{p_limit:5}),
+      topTaskersEnabled?db.rpc('get_tasker_leaderboard',{p_limit:5}):Promise.resolve({data:null,error:null}),
+      referralLeaderboardEnabled?db.rpc('get_public_referral_leaderboard',{p_limit:5}):Promise.resolve({data:null,error:null}),
       db.rpc('get_public_platform_totals')
     ]);
     const tasks=results[0];
@@ -783,17 +793,20 @@
       else{state(taskBox,'No live funded tasks are available right now. Please check back soon.');taskStatus.textContent='No open tasks';}
     }else{state(taskBox,'Live task listings could not be loaded. Please open the Task Marketplace to try again.');taskStatus.textContent='Could not load';}
     const leaders=results[1];
-    if(leaders.status==='fulfilled'&&!leaders.value.error&&Array.isArray(leaders.value.data)){
-      rankBox.replaceChildren();
-      if(leaders.value.data.length){leaders.value.data.forEach(person=>rankBox.appendChild(leaderRow(person)));rankStatus.textContent='Updated rankings';}
-      else{state(rankBox,'No approved task rewards have been recorded yet. Complete tasks and get approved to appear here.');rankStatus.textContent='Awaiting results';}
-    }else{state(rankBox,'The verified leaderboard could not be loaded right now.');rankStatus.textContent='Could not load';}
+    if(topTaskersEnabled){
+      if(leaders.status==='fulfilled'&&!leaders.value.error&&Array.isArray(leaders.value.data)){
+        rankBox.replaceChildren();
+        if(leaders.value.data.length){leaders.value.data.forEach(person=>rankBox.appendChild(leaderRow(person)));rankStatus.textContent='Updated rankings';}
+        else{state(rankBox,'No approved task rewards have been recorded yet. Complete tasks and get approved to appear here.');rankStatus.textContent='Awaiting results';}
+      }else{state(rankBox,'The verified leaderboard could not be loaded right now.');rankStatus.textContent='Could not load';}
+    }
     const referrals=results[2];
-    if(referrals.status==='fulfilled'&&!referrals.value.error&&Array.isArray(referrals.value.data)){
-      referralBox.replaceChildren();
-      if(referrals.value.data.length){referrals.value.data.forEach(person=>referralBox.appendChild(referralRow(person)));referralStatus.textContent='Updated rankings';}
-      else{state(referralBox,'No registered referrals yet. Invite friends and help grow the NAIJA TASK community.');referralStatus.textContent='Awaiting referrals';}
-    }else{state(referralBox,'Referral rankings could not be loaded right now.');referralStatus.textContent='Could not load';}
+    if(referralLeaderboardEnabled){
+      if(referrals.status==='fulfilled'&&!referrals.value.error&&Array.isArray(referrals.value.data)){
+        referralBox.replaceChildren();
+        if(referrals.value.data.length){referrals.value.data.forEach(person=>referralBox.appendChild(referralRow(person)));referralStatus.textContent='Updated rankings';}
+        else{state(referralBox,'No registered referrals yet. Invite friends and help grow the NAIJA TASK community.');referralStatus.textContent='Awaiting referrals';}
+      }else{state(referralBox,'Referral rankings could not be loaded right now.');referralStatus.textContent='Could not load';}
     const totals=results[3];
     if(totals.status==='fulfilled'&&!totals.value.error&&Array.isArray(totals.value.data)&&totals.value.data[0]){
       const data=totals.value.data[0];
