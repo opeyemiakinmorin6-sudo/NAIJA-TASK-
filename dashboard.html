@@ -2583,6 +2583,21 @@ async function loadTaskerPointsLeaderboard(period = "weekly"){
     section.style.display = "none";
     return;
   }
+  // Public visibility is controlled by the Admin Feature Switches page.
+  // If the flag is missing or cannot be read, keep the leaderboard hidden.
+  try{
+    const {data:flag,error:flagError}=await supabaseClient
+      .from("platform_feature_flags").select("enabled")
+      .eq("key","top_taskers_leaderboard").maybeSingle();
+    if(flagError||!flag||flag.enabled!==true){
+      section.style.display = "none";
+      return;
+    }
+  }catch(flagError){
+    console.warn("Tasker leaderboard visibility could not be checked:",flagError);
+    section.style.display = "none";
+    return;
+  }
   section.style.display = "block";
   const weekly = period === "weekly";
   const weeklyBtn = $("leaderboardWeeklyBtn");
