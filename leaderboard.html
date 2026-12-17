@@ -140,6 +140,13 @@
       refresh.disabled=true;refresh.textContent="Loading…";status.textContent="Checking approved task records…";
       try{
         const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
+        const {data:flag,error:flagError}=await db.from("platform_feature_flags")
+          .select("enabled").eq("key","top_taskers_leaderboard").maybeSingle();
+        if(flagError||!flag||flag.enabled!==true){
+          document.querySelectorAll(".panel,.rules").forEach(section=>section.hidden=true);
+          status.textContent="This leaderboard is temporarily unavailable.";
+          return;
+        }
         const {data,error}=await db.rpc("get_tasker_leaderboard_with_profiles",{p_limit:25});
         if(error)throw error;
         render(Array.isArray(data)?data:[]);
