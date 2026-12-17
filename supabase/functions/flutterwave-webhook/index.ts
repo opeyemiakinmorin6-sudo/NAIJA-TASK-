@@ -1,0 +1,360 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
+const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+const FLW_SECRET_KEY = Deno.env.get("FLUTTERWAVE_SECRET_KEY") || Deno.env.get("FLW_SECRET_KEY") || "";
+const WEBHOOK_SECRET = Deno.env.get("FLW_WEBHOOK_SECRET_HASH") || "";
+
+const db = createClient(SUPABASE_URL, SERVICE_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+
+function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+  });
+}
+
+function safeEqual(a: string, b: string): boolean {
+  const left = new TextEncoder().encode(a);
+  const right = new TextEncoder().encode(b);
+  if (left.length !== right.length) return false;
+  let diff = 0;
+  for (let i = 0; i < left.length; i++) diff |= left[i] ^ right[i];
+  return diff === 0;
+}
+
+async function verifyWithFlutterwave(transactionId: string) {
+  if (!FLW_SECRET_KEY) throw new Error("Flutterwave API secret is not configured.");
+  const response = await fetch(
+    "https://api.flutterwave.com/v3/transactions/" + encodeURIComponent(transactionId) + "/verify",
+    { headers: { Authorization: "Bearer " + FLW_SECRET_KEY, "Content-Type": "application/json" } },
+  );
+  let result: any;
+  try { result = await response.json(); } catch { throw new Error("Flutterwave returned an unreadable verification response."); }
+  if (!response.ok || result?.status !== "success" || !result?.data) {
+    throw new Error("Flutterwave transaction verification is temporarily unavailable.");
+  }
+  return result.data;
+}
+
+async function handleMembershipTransaction(transactionId: string, webhookRef: string) {
+  const { data: payment, error } = await db.from("membership_payments")
+    .select("id,user_id,purpose,amount,currency,tx_ref,status,flw_transaction_id")
+    .eq("tx_ref", webhookRef)
+    .maybeSingle();
+
+  if (error) throw new Error("Could not locate the membership payment.");
+  if (!payment) return { ignored: true, reason: "No membership payment uses this reference." };
+  if (!["activation", "vip"].includes(String(payment.purpose))) {
+    return { ignored: true, reason: "Unsupported membership purpose." };
+  }
+
+  const tx = await verifyWithFlutterwave(transactionId);
+  const verifiedId = String(tx.id || "");
+  const verifiedRef = String(tx.tx_ref || "");
+  const providerStatus = String(tx.status || "").toLowerCase();
+  const now = new Date().toISOString();
+
+  if (verifiedId !== transactionId || verifiedRef !== String(payment.tx_ref)) {
+    throw new Error("Flutterwave transaction identity did not match the pending payment.");
+  }
+
+  if (providerStatus !== "successful") {
+    if (["failed", "cancelled", "canceled", "expired", "declined"].includes(providerStatus)) {
+      const { error: failedError } = await db.from("membership_payments")
+        .update({ status: "failed", provider_status: providerStatus, provider_transaction_id: verifiedId, provider_checked_at: now })
+        .eq("id", payment.id).eq("status", "pending").is("flw_transaction_id", null);
+      if (failedError) throw new Error("Could not save the provider-confirmed failed payment.");
+      return { status: "failed" };
+    }
+    await db.from("membership_payments")
+      .update({ provider_status: providerStatus || "pending", provider_transaction_id: verifiedId, provider_checked_at: now })
+      .eq("id", payment.id).eq("status", "pending");
+    return { status: "pending" };
+  }
+
+  const amountMatches = Math.round(Number(tx.amount) * 100) === Math.round(Number(payment.amount) * 100);
+  const currencyMatches = String(tx.currency || "").toUpperCase() === "NGN";
+  if (!amountMatches || !currencyMatches || !verifiedId) {
+    await db.from("membership_payments")
+      .update({ provider_status: "review_required", provider_transaction_id: verifiedId || null, provider_checked_at: now })
+      .eq("id", payment.id).eq("status", "pending");
+    return { status: "review_required" };
+  }
+
+  const { error: ledgerError } = await db.from("flutterwave_transaction_ledger").insert({
+    transaction_id: verifiedId,
+    payment_table: "membership_payments",
+    payment_record_id: String(payment.id),
+    tx_ref: String(payment.tx_ref),
+    user_id: payment.user_id,
+    amount: Number(payment.amount),
+    currency: "NGN",
+  });
+
+  if (ledgerError && ledgerError.code !== "23505") {
+    throw new Error("Could not securely record the Flutterwave transaction.");
+  }
+  if (ledgerError?.code === "23505") {
+    const { data: existing, error: existingError } = await db.from("flutterwave_transaction_ledger")
+      .select("transaction_id,payment_table,payment_record_id,tx_ref,user_id,amount")
+      .eq("transaction_id", verifiedId).maybeSingle();
+    if (existingError || !existing ||
+        existing.payment_table !== "membership_payments" ||
+        String(existing.payment_record_id) !== String(payment.id) ||
+        existing.tx_ref !== payment.tx_ref ||
+        existing.user_id !== payment.user_id ||
+        Math.round(Number(existing.amount) * 100) !== Math.round(Number(payment.amount) * 100)) {
+      await db.from("membership_payments")
+        .update({ provider_status: "review_required", provider_transaction_id: verifiedId, provider_checked_at: now })
+        .eq("id", payment.id).eq("status", "pending");
+      return { status: "review_required", reason: "Transaction already claimed by another payment." };
+    }
+  }
+
+  const alreadyPaid = ["successful", "verified"].includes(String(payment.status).toLowerCase());
+  if (!alreadyPaid) {
+    const { data: prior, error: priorError } = await db.from("membership_payments")
+      .select("id").eq("user_id", payment.user_id).eq("purpose", payment.purpose)
+      .in("status", ["successful", "verified"]).neq("id", payment.id).limit(1).maybeSingle();
+    if (priorError) throw new Error("Could not check for an earlier successful membership payment.");
+
+    if (prior) {
+      const { error: duplicateError } = await db.from("membership_payments")
+        .update({
+          status: "duplicate_success_review",
+          flw_transaction_id: verifiedId,
+          verified_at: now,
+          provider_status: "successful",
+          provider_transaction_id: verifiedId,
+          provider_checked_at: now,
+        }).eq("id", payment.id).eq("status", "pending").is("flw_transaction_id", null);
+      if (duplicateError) throw new Error("Could not flag the second successful payment for review.");
+      return { status: "duplicate_success_review" };
+    }
+
+    const { error: updateError } = await db.from("membership_payments")
+      .update({
+        status: "successful",
+        flw_transaction_id: verifiedId,
+        verified_at: now,
+        provider_status: "successful",
+        provider_transaction_id: verifiedId,
+        provider_checked_at: now,
+      }).eq("id", payment.id).eq("status", "pending").is("flw_transaction_id", null);
+    if (updateError) throw new Error("Could not save the verified membership payment.");
+  }
+
+  const profileUpdate = payment.purpose === "activation" ? { is_activated: true } : { is_vip: true };
+  const { error: profileError } = await db.from("profiles").update(profileUpdate).eq("id", payment.user_id);
+  if (profileError) throw new Error("Payment was verified, but the membership profile update failed.");
+  return { status: "successful" };
+}
+
+async function notifyPosterPaymentIssue(payment: any, title: string, message: string, eventKey: string) {
+  const { data: admins, error: adminError } = await db.from("admin_users")
+    .select("user_id").eq("active", true);
+  if (adminError) throw new Error("Could not load administrators for payment review notification.");
+  const { data: existing, error: existingError } = await db.from("admin_notifications")
+    .select("user_id").eq("event_key", eventKey);
+  if (existingError) throw new Error("Could not check existing payment review notifications.");
+  const seen = new Set((existing || []).map((row: any) => String(row.user_id)));
+  const rows = (admins || []).filter((admin: any) => !seen.has(String(admin.user_id))).map((admin: any) => ({
+    user_id: admin.user_id,
+    type: "poster_payment_review_required",
+    title,
+    message: String(message).slice(0, 1000),
+    severity: "important",
+    action_url: "/admin.html#tasks",
+    event_key: eventKey,
+  }));
+  if (rows.length) {
+    const { error } = await db.from("admin_notifications").insert(rows);
+    if (error) throw new Error("Could not save the payment review notification.");
+  }
+}
+
+async function handlePosterTaskTransaction(transactionId: string, webhookRef: string) {
+  const { data: payment, error } = await db.from("poster_payments")
+    .select("id,poster_id,task_id,amount,payment_method,tx_ref,payment_status,flw_transaction_id,status")
+    .eq("tx_ref", webhookRef)
+    .maybeSingle();
+
+  if (error) throw new Error("Could not locate the Poster task payment.");
+  if (!payment) return { ignored: true, reason: "No Poster task payment uses this reference." };
+  if (String(payment.payment_method || "").toLowerCase() !== "flutterwave") {
+    return { ignored: true, reason: "This reference is not a Flutterwave Poster payment." };
+  }
+
+  const tx = await verifyWithFlutterwave(transactionId);
+  const verifiedId = String(tx.id || "");
+  const verifiedRef = String(tx.tx_ref || "");
+  const providerStatus = String(tx.status || "").toLowerCase();
+  const now = new Date().toISOString();
+
+  if (!verifiedId || verifiedId !== transactionId || verifiedRef !== String(payment.tx_ref)) {
+    throw new Error("Flutterwave transaction identity did not match the Poster payment.");
+  }
+
+  if (providerStatus !== "successful") {
+    if (["failed", "cancelled", "canceled", "expired", "declined"].includes(providerStatus)) {
+      if (String(payment.payment_status || "").toLowerCase() !== "paid") {
+        const { error: failedError } = await db.from("poster_payments")
+          .update({
+            status: "REJECTED",
+            payment_status: "failed",
+            rejection_reason: "Flutterwave confirmed that this payment did not succeed (" + providerStatus + ").",
+          })
+          .eq("id", payment.id)
+          .eq("payment_status", "pending")
+          .is("flw_transaction_id", null);
+        if (failedError) throw new Error("Could not save the provider-confirmed failed Poster payment.");
+      }
+      return { status: "failed", payment_id: payment.id, task_id: payment.task_id };
+    }
+    return { status: "pending", payment_id: payment.id, task_id: payment.task_id };
+  }
+
+  const amountMatches = Math.round(Number(tx.amount) * 100) === Math.round(Number(payment.amount) * 100);
+  const currencyMatches = String(tx.currency || "").toUpperCase() === "NGN";
+  if (!amountMatches || !currencyMatches) {
+    await notifyPosterPaymentIssue(
+      payment,
+      "Poster payment needs investigation",
+      "Flutterwave reports a successful transaction for Poster payment #" + payment.id +
+        " / task #" + payment.task_id + ", but the amount or currency does not match the payment record. Do not publish this task.",
+      "poster-payment-mismatch:" + payment.id + ":" + verifiedId
+    );
+    return { status: "review_required", payment_id: payment.id, task_id: payment.task_id };
+  }
+
+  const { data: task, error: taskError } = await db.from("tasks")
+    .select("id,created_by,total_funding_required")
+    .eq("id", payment.task_id)
+    .maybeSingle();
+  if (taskError || !task || String(task.created_by) !== String(payment.poster_id)) {
+    await notifyPosterPaymentIssue(
+      payment,
+      "Poster payment needs task verification",
+      "Flutterwave reports a successful transaction for Poster payment #" + payment.id +
+        ", but the linked task or Poster ownership could not be verified. Do not publish this task.",
+      "poster-payment-task-check:" + payment.id + ":" + verifiedId
+    );
+    return { status: "review_required", payment_id: payment.id, task_id: payment.task_id };
+  }
+
+  if (!Number.isFinite(Number(task.total_funding_required)) ||
+      Math.round(Number(task.total_funding_required) * 100) !== Math.round(Number(payment.amount) * 100)) {
+    await notifyPosterPaymentIssue(
+      payment,
+      "Poster task funding mismatch",
+      "Flutterwave reports a successful payment for task #" + payment.task_id +
+        ", but the payment does not match the task's current funding requirement. Admin review is required.",
+      "poster-payment-funding-check:" + payment.id + ":" + verifiedId
+    );
+    return { status: "review_required", payment_id: payment.id, task_id: payment.task_id };
+  }
+
+  if (payment.flw_transaction_id && String(payment.flw_transaction_id) !== verifiedId) {
+    await notifyPosterPaymentIssue(
+      payment,
+      "Conflicting Flutterwave transaction",
+      "Poster payment #" + payment.id + " is already linked to a different Flutterwave transaction. Do not publish task #" + payment.task_id + ".",
+      "poster-payment-conflict:" + payment.id + ":" + verifiedId
+    );
+    return { status: "review_required", payment_id: payment.id, task_id: payment.task_id };
+  }
+
+  const { error: ledgerError } = await db.from("flutterwave_transaction_ledger").insert({
+    transaction_id: verifiedId,
+    payment_table: "poster_payments",
+    payment_record_id: String(payment.id),
+    tx_ref: String(payment.tx_ref),
+    user_id: payment.poster_id,
+    amount: Number(payment.amount),
+    currency: "NGN",
+  });
+
+  if (ledgerError && ledgerError.code !== "23505") {
+    throw new Error("Could not securely record the verified Poster payment transaction.");
+  }
+  if (ledgerError?.code === "23505") {
+    const { data: existingLedger, error: existingLedgerError } = await db.from("flutterwave_transaction_ledger")
+      .select("transaction_id,payment_table,payment_record_id,tx_ref,user_id,amount,currency")
+      .eq("transaction_id", verifiedId)
+      .maybeSingle();
+    if (existingLedgerError || !existingLedger ||
+        existingLedger.payment_table !== "poster_payments" ||
+        String(existingLedger.payment_record_id) !== String(payment.id) ||
+        existingLedger.tx_ref !== payment.tx_ref ||
+        String(existingLedger.user_id) !== String(payment.poster_id) ||
+        Math.round(Number(existingLedger.amount) * 100) !== Math.round(Number(payment.amount) * 100) ||
+        String(existingLedger.currency).toUpperCase() !== "NGN") {
+      await notifyPosterPaymentIssue(
+        payment,
+        "Flutterwave transaction already claimed",
+        "Flutterwave transaction " + verifiedId + " is already linked to another payment record. Poster payment #" + payment.id + " requires investigation.",
+        "poster-payment-ledger-conflict:" + payment.id + ":" + verifiedId
+      );
+      return { status: "review_required", payment_id: payment.id, task_id: payment.task_id };
+    }
+  }
+
+  const { data: finalized, error: finalizeError } = await db.rpc("finalize_verified_poster_payment", {
+    p_payment_id: Number(payment.id),
+    p_tx_ref: String(payment.tx_ref),
+    p_transaction_id: verifiedId,
+  });
+  if (finalizeError || !finalized || finalized.success !== true) {
+    console.error("Verified Poster payment could not be finalized:", finalizeError);
+    throw new Error("Flutterwave verified the Poster payment, but NAIJA TASK could not finalize its payment and task records. Flutterwave should retry this webhook.");
+  }
+
+  return {
+    status: "successful",
+    payment_approved: true,
+    payment_id: payment.id,
+    task_id: payment.task_id,
+    task_status: finalized.task_status,
+    task_moderation_status: finalized.task_moderation_status,
+    task_published: finalized.task_published === true,
+  };
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method !== "POST") return json({ success: false, error: "Use POST." }, 405);
+  if (!SUPABASE_URL || !SERVICE_KEY || !FLW_SECRET_KEY) {
+    return json({ success: false, error: "Payment webhook server configuration is incomplete." }, 503);
+  }
+  if (!WEBHOOK_SECRET) {
+    return json({ success: false, error: "Flutterwave webhook secret hash is not configured." }, 503);
+  }
+  const signature = req.headers.get("verif-hash") || "";
+  if (!signature || !safeEqual(signature, WEBHOOK_SECRET)) {
+    return json({ success: false, error: "Invalid webhook signature." }, 401);
+  }
+
+  let payload: any;
+  try { payload = await req.json(); } catch { return json({ success: false, error: "Invalid JSON." }, 400); }
+  const event = String(payload?.event || "");
+  const transactionId = String(payload?.data?.id || "");
+  const webhookRef = String(payload?.data?.tx_ref || "");
+
+  if (event !== "charge.completed" || !transactionId || !webhookRef) {
+    return json({ success: true, ignored: true });
+  }
+
+  try {
+    const posterResult = await handlePosterTaskTransaction(transactionId, webhookRef);
+    if (!posterResult.ignored) {
+      return json({ success: true, ...posterResult });
+    }
+    const result = await handleMembershipTransaction(transactionId, webhookRef);
+    return json({ success: true, ...result });
+  } catch (error) {
+    console.error("flutterwave-webhook:", error);
+    return json({ success: false, error: "Webhook processing failed; Flutterwave should retry." }, 500);
+  }
+});
