@@ -69,14 +69,14 @@
       <p class="intro">Celebrating members who have earned the most from genuine, approved task completions on NAIJA TASK.</p>
       <div class="live-pill"><span class="live-dot"></span><span id="status">Loading verified rankings…</span></div>
     </section>
-    <section class="panel" aria-label="Top taskers leaderboard">
+    <section class="panel" aria-label="Top taskers leaderboard" style="display:none">
       <div class="panel-head">
         <div><strong>Highest approved task rewards</strong><small>Rankings are calculated from verified completion records</small></div>
         <button class="refresh" id="refresh" type="button">↻ Refresh</button>
       </div>
       <div id="leaderboard" aria-live="polite"><div class="state">Loading the latest approved task records…</div></div>
     </section>
-    <section class="rules">
+    <section class="rules" style="display:none">
       <strong>How the leaderboard works</strong>
       <p>Only approved task completion rewards count. Pending submissions, rejected work, wallet balances, activation payments, VIP payments and withdrawals do not increase a member’s position. Names are shortened to protect member privacy. Rankings update when this page is refreshed.</p>
     </section>
@@ -143,10 +143,10 @@
         const {data:flag,error:flagError}=await db.from("platform_feature_flags")
           .select("enabled").eq("key","top_taskers_leaderboard").maybeSingle();
         if(flagError||!flag||flag.enabled!==true){
-          document.querySelectorAll(".panel,.rules").forEach(section=>section.hidden=true);
           status.textContent="This leaderboard is temporarily unavailable.";
           return;
         }
+        document.querySelectorAll(".panel,.rules").forEach(section=>section.style.display="");
         const {data,error}=await db.rpc("get_tasker_leaderboard_with_profiles",{p_limit:25});
         if(error)throw error;
         render(Array.isArray(data)?data:[]);
