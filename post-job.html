@@ -170,6 +170,11 @@ textarea{
 .proof-item input{
   width:auto;
 }
+.proof-item.proof-auto{display:flex;align-items:center;gap:9px;min-height:58px;border-color:#9dcc9f;background:#eff8e8;color:#174a27;cursor:default}
+.proof-auto-check{display:grid;place-items:center;flex:0 0 23px;width:23px;height:23px;border-radius:50%;background:#0b8f3c;color:#fff;font-weight:900}
+.proof-auto strong,.proof-auto small{display:block}
+.proof-auto strong{font-size:13px}
+.proof-auto small{margin-top:3px;color:#54705a;font-size:11px;font-weight:600}
 
 .timer-box{
   display:none;
@@ -529,23 +534,23 @@ textarea{min-height:112px;line-height:1.5}
 
     <h2>3. What should Taskers submit?</h2>
 
-    <div class="help">Choose the evidence needed to check that the task was completed.</div>
+    <div class="help">Photo/screenshot and username proof are automatically included for platform tasks. You do not need to select them.</div>
 
     <div class="proof-grid">
 
-      <div class="proof-item">
-        <label>
-          <input type="checkbox" id="proofPhoto">
-          Photo / Screenshot
-        </label>
+      <div class="proof-item proof-auto" id="autoPhotoProof">
+        <span class="proof-auto-check" aria-hidden="true">✓</span>
+        <span><strong>Photo / Screenshot</strong><small>Automatically required</small></span>
       </div>
 
-      <div class="proof-item">
-        <label>
-          <input type="checkbox" id="proofUsername">
-          Username
-        </label>
+      <div class="proof-item proof-auto" id="autoUsernameProof">
+        <span class="proof-auto-check" aria-hidden="true">✓</span>
+        <span><strong>Username</strong><small>Automatically required</small></span>
       </div>
+    </div>
+    <div class="help" id="proofAutoNote" style="margin-top:10px;display:none">Private-feedback tasks automatically collect a written answer instead of photo and username proof.</div>
+
+    <div class="proof-grid" style="margin-top:10px">
 
       <div class="proof-item">
         <label>
@@ -1033,26 +1038,20 @@ document
 ========================================= */
 
 const PRIVATE_FEEDBACK_KEYS=new Set(["facebook_private_feedback","google_play_private_feedback","apple_app_private_feedback","google_business_private_feedback","website_trustpilot_private_feedback"]);
+function syncAutomaticProofDisplay(){
+  const privateFeedback=PRIVATE_FEEDBACK_KEYS.has(document.getElementById("category").value);
+  const photo=document.getElementById("autoPhotoProof");
+  const username=document.getElementById("autoUsernameProof");
+  const note=document.getElementById("proofAutoNote");
+  if(photo)photo.style.display=privateFeedback?"none":"flex";
+  if(username)username.style.display=privateFeedback?"none":"flex";
+  if(note)note.style.display=privateFeedback?"block":"none";
+}
 function getProofRequirements(){
   const selectedKey=document.getElementById("category").value;
   if(PRIVATE_FEEDBACK_KEYS.has(selectedKey))return ["text"];
-  const requirements = [];
-
-  if(
-    document
-      .getElementById("proofPhoto")
-      .checked
-  ){
-    requirements.push("photo");
-  }
-
-  if(
-    document
-      .getElementById("proofUsername")
-      .checked
-  ){
-    requirements.push("username");
-  }
+  // Standard platform tasks always require both evidence types.
+  const requirements = ["photo","username"];
 
   if(
     document
@@ -1114,7 +1113,7 @@ document
     function(){
 
       updateRewardRules();
-
+      syncAutomaticProofDisplay();
       updateSummary();
       ntRefreshPosterCommentSuggestions();
 
@@ -1792,6 +1791,7 @@ if(requestedMode==="business"){
 document.getElementById("businessFields")?.classList.toggle("active",selectedTaskKind()==="business_job");
 document.getElementById("normalSocialServiceFields").style.display=selectedTaskKind()==="business_job"?"none":"block";
 updateRewardRules();
+syncAutomaticProofDisplay();
 updateSummary();
 // Restore and validate the poster session before calling the protected pricing RPC.
 // Running both at once can send the pricing request before Supabase restores the saved session.
