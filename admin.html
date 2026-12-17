@@ -6607,7 +6607,7 @@ function renderTasks(tasks) {
 }
 
 
-function viewTaskDetails(taskId) {
+async function viewTaskDetails(taskId) {
   const task = allTasks.find(row => String(row.id) === String(taskId));
   if (!task) {
     toast("Task not found. Refresh the task list and try again.", "warning");
@@ -6619,6 +6619,30 @@ function viewTaskDetails(taskId) {
     toast("The task review panel is unavailable. Refresh Admin and try again.", "danger");
     return;
   }
+  if (typeof dialog.showModal === "function") dialog.showModal();
+  else dialog.setAttribute("open", "");
+  content.innerHTML = '<div style="padding:18px;text-align:center;color:#647568">Loading full task, Poster and payment details…</div>';
+
+  let paymentRows = [];
+  let posterProfile = null;
+  try {
+    const [paymentResult, profileResult] = await Promise.all([
+      supabaseClient.from("poster_payments")
+        .select("id,status,payment_status,amount,payment_method,payment_reference,tx_ref,flw_transaction_id,verified_at,confirmed_at,created_at")
+        .eq("task_id", task.id)
+        .order("created_at", { ascending: false })
+        .limit(10),
+      supabaseClient.from("profiles")
+        .select("full_name,phone,role")
+        .eq("id", task.created_by)
+        .maybeSingle()
+    ]);
+    if (!paymentResult.error) paymentRows = paymentResult.data || [];
+    if (!profileResult.error) posterProfile = profileResult.data || null;
+  } catch (error) {
+    console.warn("Could not load supplementary Poster task review details:", error);
+  }
+
   const value = v => (v === null || v === undefined || String(v).trim() === "") ? "Not provided" : String(v);
   const linkValue = v => {
     const raw = String(v || "").trim();
@@ -6637,9 +6661,24 @@ function viewTaskDetails(taskId) {
     if (raw === null || raw === undefined) return "Not provided";
     try { return JSON.stringify(raw, null, 2); } catch (_) { return String(raw); }
   };
+  const paymentText = paymentRows.length
+    ? paymentRows.map(p => [
+        "Payment #" + p.id,
+        "Status: " + value(p.status),
+        "Payment status: " + value(p.payment_status),
+        "Method: " + value(p.payment_method),
+        "Amount: " + money(p.amount),
+        "Flutterwave reference: " + value(p.tx_ref || p.payment_reference),
+        "Flutterwave transaction ID: " + value(p.flw_transaction_id),
+        "Verified: " + value(p.verified_at),
+        "Confirmed: " + value(p.confirmed_at)
+      ].join("\n")).join("\n\n")
+    : "No payment record was found for this task.";
   const fields = [
-    ["Task ID", task.id], ["Task title", task.title], ["Task type", task.task_type],
-    ["Task kind", task.task_kind], ["Platform / service", task.service_key],
+    ["Task ID", task.id], ["Task title", task.title], ["Poster name", posterProfile?.full_name],
+    ["Poster phone", posterProfile?.phone], ["Poster role", posterProfile?.role],
+    ["Task type", task.task_type], ["Task kind", task.task_kind],
+    ["Platform / service", task.service_key || task.task_platform],
     ["Task description", task.description], ["Task link", task.task_link, true],
     ["Post link", task.post_link, true], ["Copy / caption", task.copy_text],
     ["Required proof instructions", task.required_proof], ["Requirements", jsonText(task.requirements)],
@@ -6647,13 +6686,13 @@ function viewTaskDetails(taskId) {
     ["Image upload required", task.upload_required], ["Reward per completion", money(task.reward)],
     ["Available slots", task.slots], ["Maximum completions", task.max_total_completions],
     ["Total funding required", money(task.total_funding_required)],
-    ["Funded amount", money(task.funded_amount)], ["Payment status", task.payment_status],
-    ["Payment record", (allPosterPayments || []).filter(p => String(p.task_id) === String(task.id)).map(p => "Payment #" + p.id + " · " + p.status + " · " + p.payment_status + " · " + money(p.amount) + " · " + (p.tx_ref || p.payment_reference || "No reference")).join("\n") || "Open Poster Payments for transaction details"],
+    ["Funded amount", money(task.funded_amount)], ["Task payment status", task.payment_status],
+    ["Payment and Flutterwave records", paymentText],
     ["Moderation status", task.moderation_status], ["Task status", task.status],
     ["Risk score / level", String(task.risk_score ?? "—") + " / " + value(task.risk_level)],
     ["Risk flags", jsonText(task.risk_reasons)], ["Task audience", task.task_audience],
-    ["Expiry date", task.expiry_date], ["Created at", task.created_at],
-    ["Business details / attached data", jsonText(task.business_details)]
+    ["Promotion tier", task.promotion_tier], ["Expiry date", task.expiry_date],
+    ["Created at", task.created_at], ["Business details / attached data", jsonText(task.business_details)]
   ];
   content.innerHTML =
     '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">' +
@@ -6663,8 +6702,6 @@ function viewTaskDetails(taskId) {
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:9px">' +
     fields.map(f => field(f[0], f[1], f[2] === true)).join("") + '</div>' +
     '<p style="font-size:12px;color:#647568;margin:13px 0 0">Payment approval and task publication are separate. A paid task stays hidden from Taskers until Admin approves it.</p>';
-  if (typeof dialog.showModal === "function") dialog.showModal();
-  else dialog.setAttribute("open", "");
 }
 
 async function approveTask(taskId) {
