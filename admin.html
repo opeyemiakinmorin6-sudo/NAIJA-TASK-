@@ -1631,6 +1631,14 @@ td,th{padding:13px 11px}
 </section>
 
 
+<dialog id="taskReviewDialog" style="width:min(780px,calc(100% - 24px));max-height:88vh;border:0;border-radius:18px;padding:18px;box-shadow:0 20px 60px #0004">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px">
+    <div><h2 style="margin:0">Poster Task Review</h2><small style="color:#647568">Inspect the complete task before approving or rejecting it.</small></div>
+    <button type="button" class="secondary" onclick="document.getElementById('taskReviewDialog').close()">Close ✕</button>
+  </div>
+  <div id="taskReviewDialogContent"></div>
+</dialog>
+
 <!-- =====================================================
      SUBMISSIONS / PROOF MODERATION
      ===================================================== -->
@@ -6584,6 +6592,7 @@ function renderTasks(tasks) {
         <td>${formatDate(task.created_at)}</td>
         <td>
           <div class="row-actions">
+            <button type="button" class="small-btn" onclick="viewTaskDetails('${safeId}')">Review details</button>
             ${canReview ? `
               <button type="button" class="small-btn" onclick="approveTask('${safeId}')">Approve</button>
               <button type="button" class="small-btn danger-btn" onclick="rejectTask('${safeId}')">Reject</button>
@@ -6597,6 +6606,66 @@ function renderTasks(tasks) {
   }).join("");
 }
 
+
+function viewTaskDetails(taskId) {
+  const task = allTasks.find(row => String(row.id) === String(taskId));
+  if (!task) {
+    toast("Task not found. Refresh the task list and try again.", "warning");
+    return;
+  }
+  const dialog = document.getElementById("taskReviewDialog");
+  const content = document.getElementById("taskReviewDialogContent");
+  if (!dialog || !content) {
+    toast("The task review panel is unavailable. Refresh Admin and try again.", "danger");
+    return;
+  }
+  const value = v => (v === null || v === undefined || String(v).trim() === "") ? "Not provided" : String(v);
+  const linkValue = v => {
+    const raw = String(v || "").trim();
+    if (!raw) return "Not provided";
+    try {
+      const url = new URL(raw);
+      if (url.protocol !== "https:") return escapeHTML(raw) + ' <span style="color:#a15c00">(Not an HTTPS link)</span>';
+      return '<a href="' + escapeHTML(url.href) + '" target="_blank" rel="noopener noreferrer">Open link ↗</a><div style="font-size:12px;overflow-wrap:anywhere;color:#647568">' + escapeHTML(url.href) + '</div>';
+    } catch (_) { return escapeHTML(raw); }
+  };
+  const field = (label, raw, isLink = false) =>
+    '<div style="background:#f6faf7;border:1px solid #e1ebe3;border-radius:11px;padding:11px;min-width:0">' +
+    '<strong style="display:block;font-size:11px;color:#647568;margin-bottom:5px">' + escapeHTML(label) + '</strong>' +
+    '<div style="white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5">' + (isLink ? linkValue(raw) : escapeHTML(value(raw))) + '</div></div>';
+  const jsonText = raw => {
+    if (raw === null || raw === undefined) return "Not provided";
+    try { return JSON.stringify(raw, null, 2); } catch (_) { return String(raw); }
+  };
+  const fields = [
+    ["Task ID", task.id], ["Task title", task.title], ["Task type", task.task_type],
+    ["Task kind", task.task_kind], ["Platform / service", task.service_key],
+    ["Task description", task.description], ["Task link", task.task_link, true],
+    ["Post link", task.post_link, true], ["Copy / caption", task.copy_text],
+    ["Required proof instructions", task.required_proof], ["Requirements", jsonText(task.requirements)],
+    ["Proof type", task.proof_type], ["Proof required", task.proof_required],
+    ["Image upload required", task.upload_required], ["Reward per completion", money(task.reward)],
+    ["Available slots", task.slots], ["Maximum completions", task.max_total_completions],
+    ["Total funding required", money(task.total_funding_required)],
+    ["Funded amount", money(task.funded_amount)], ["Payment status", task.payment_status],
+    ["Payment record", (allPosterPayments || []).filter(p => String(p.task_id) === String(task.id)).map(p => "Payment #" + p.id + " · " + p.status + " · " + p.payment_status + " · " + money(p.amount) + " · " + (p.tx_ref || p.payment_reference || "No reference")).join("\n") || "Open Poster Payments for transaction details"],
+    ["Moderation status", task.moderation_status], ["Task status", task.status],
+    ["Risk score / level", String(task.risk_score ?? "—") + " / " + value(task.risk_level)],
+    ["Risk flags", jsonText(task.risk_reasons)], ["Task audience", task.task_audience],
+    ["Expiry date", task.expiry_date], ["Created at", task.created_at],
+    ["Business details / attached data", jsonText(task.business_details)]
+  ];
+  content.innerHTML =
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">' +
+    '<span class="badge">' + escapeHTML(value(task.payment_status)) + '</span>' +
+    '<span class="badge">' + escapeHTML(value(task.moderation_status)) + '</span>' +
+    '<span class="badge">' + escapeHTML(value(task.status)) + '</span></div>' +
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:9px">' +
+    fields.map(f => field(f[0], f[1], f[2] === true)).join("") + '</div>' +
+    '<p style="font-size:12px;color:#647568;margin:13px 0 0">Payment approval and task publication are separate. A paid task stays hidden from Taskers until Admin approves it.</p>';
+  if (typeof dialog.showModal === "function") dialog.showModal();
+  else dialog.setAttribute("open", "");
+}
 
 async function approveTask(taskId) {
   const task = allTasks.find(row => String(row.id) === String(taskId));
