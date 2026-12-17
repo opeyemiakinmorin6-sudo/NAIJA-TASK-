@@ -1146,7 +1146,7 @@ async function adminReconcilePendingMembershipPayments(adminUserId: string) {
 VERIFY POSTER PAYMENT
 ========================================================= */
 async function verifyPosterPayment(userId: string, txRef: string, transactionId: string, paymentId: string, userClient: ReturnType<typeof createClient>) {
-    if (!paymentId || !/^\d+$/.test(paymentId)) {
+    if (!paymentId || !/^\\d+$/.test(paymentId)) {
         throw new Error("A valid poster payment ID is required.");
     }
     if (!txRef || !transactionId) {
@@ -1165,12 +1165,13 @@ async function verifyPosterPayment(userId: string, txRef: string, transactionId:
     if (String(payment.payment_method || "").toLowerCase() !== "flutterwave") {
         throw new Error("Only Flutterwave payments can be verified here.");
     }
+
     const t = await verifyTransaction(transactionId, txRef);
     const alreadyPaid = String(payment.payment_status || "").toLowerCase() === "paid";
-    if (alreadyPaid &&
-        String(payment.flw_transaction_id || "") !== String(t.id)) {
+    if (alreadyPaid && String(payment.flw_transaction_id || "") !== String(t.id)) {
         throw new Error("This payment was already verified with a different transaction.");
     }
+
     const { data: task, error: taskError } = await db
         .from("tasks")
         .select("id, created_by, active, payment_status")
@@ -1180,54 +1181,42 @@ async function verifyPosterPayment(userId: string, txRef: string, transactionId:
     if (taskError || !task) {
         throw new Error("The task was not found or does not belong to this poster.");
     }
+
     const { data: expectedAmount, error: amountError } = await userClient.rpc("get_poster_task_payment_amount", { p_task_id: String(payment.task_id) });
     if (amountError) {
         throw new Error("Could not recalculate the required task payment.");
     }
     requireExactAmount(payment.amount, expectedAmount);
     requireExactAmount(t.amount, expectedAmount);
+
     if (!alreadyPaid &&
-        (task.active === true ||
-            String(task.payment_status || "").toUpperCase() === "PAID")) {
+        (task.active === true || String(task.payment_status || "").toUpperCase() === "PAID")) {
         throw new Error("This task is already active or paid. Contact support if payment was deducted.");
     }
+
+    // Reserve the provider transaction in the immutable ledger before finalizing
+    // payment approval and task moderation state in one database transaction.
     await claimFlutterwaveTransaction(String(t.id), "poster_payments", String(payment.id), txRef, userId, payment.amount);
-    if (!alreadyPaid) {
-        const { data: updated, error: updateError } = await db
-            .from("poster_payments")
-            .update({
-            payment_status: "paid",
-            flw_transaction_id: String(t.id),
-            verified_at: new Date().toISOString(),
-        })
-            .eq("id", payment.id)
-            .eq("poster_id", userId)
-            .eq("tx_ref", txRef)
-            .neq("payment_status", "paid")
-            .is("flw_transaction_id", null)
-            .select("id");
-        if (updateError) {
-            throw new Error("Could not save the verified poster payment.");
-        }
-        if (!updated || updated.length !== 1) {
-            const { data: latest, error: latestError } = await db
-                .from("poster_payments")
-                .select("payment_status, flw_transaction_id")
-                .eq("id", payment.id)
-                .eq("poster_id", userId)
-                .maybeSingle();
-            if (latestError ||
-                String(latest?.payment_status || "").toLowerCase() !== "paid" ||
-                String(latest?.flw_transaction_id || "") !== String(t.id)) {
-                throw new Error("The payment record changed during verification. Please retry.");
-            }
-        }
+
+    const { data: finalized, error: finalizeError } = await db.rpc("finalize_verified_poster_payment", {
+        p_payment_id: Number(payment.id),
+        p_tx_ref: txRef,
+        p_transaction_id: String(t.id),
+    });
+    if (finalizeError || !finalized || finalized.success !== true) {
+        console.error("Verified Flutterwave poster payment could not be finalized:", finalizeError);
+        throw new Error("Flutterwave verified your payment, but NAIJA TASK could not finish recording it. Do not pay again. Refresh the payment status or contact support with reference " + txRef + ".");
     }
-    // Payment is verified, but the task remains subject to admin approval.
+
     return {
         success: true,
         already_verified: alreadyPaid,
-        awaiting_admin_review: true,
+        payment_approved: true,
+        payment_status: "paid",
+        task_status: finalized.task_status,
+        task_moderation_status: finalized.task_moderation_status,
+        awaiting_admin_review: String(finalized.task_moderation_status || "").toUpperCase() === "PENDING_REVIEW",
+        task_published: finalized.task_published === true,
     };
 }
 /* =========================================================
