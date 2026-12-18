@@ -1813,6 +1813,69 @@ async function adminSendOrCheckWithdrawalTransfer(adminUserId: string, withdrawa
         return { success: false, status: "unknown", transfer_reference: attempt.transfer_reference, message: "Flutterwave did not return a conclusive response. The payout is locked against duplicate sending; use Check payout status before retrying." };
     }
 }
+
+/* =========================================================
+POSTER WALLET DEPOSITS
+========================================================= */
+async function initiatePosterWalletDeposit(user: { id: string; email?: string }, amountInput: unknown, redirectUrl: string) {
+    const amount = amountOf(amountInput);
+    const { data: profile, error: profileError } = await db.from("profiles").select("role").eq("id", user.id).maybeSingle();
+    if (profileError || !profile || !["poster", "task_poster"].includes(String(profile.role || "").toLowerCase())) throw new Error("Only a registered Poster can deposit into the Poster Wallet.");
+    if (!user.email || !user.email.includes("@")) throw new Error("Your Poster account needs a valid email address.");
+    const txRef = newReference();
+    const { data: deposit, error: insertError } = await db.from("deposits").insert({
+        user_id: user.id, amount, payment_method: "FLUTTERWAVE", reference: txRef,
+        status: "pending", currency: "NGN", provider_status: "checkout_created"
+    }).select("id").single();
+    if (insertError || !deposit) throw new Error("Could not create the deposit record. No checkout was started.");
+    try {
+        const checkoutResult = await checkout(user.id, user.email, "Poster Wallet deposit", txRef, amount, redirectUrl, { deposit_id: deposit.id, wallet_type: "poster" });
+        return { ...checkoutResult, deposit_id: deposit.id, amount, currency: "NGN" };
+    } catch (error) {
+        await db.from("deposits").update({ provider_status: "checkout_initialization_failed", updated_at: new Date().toISOString() }).eq("id", deposit.id).eq("status", "pending");
+        throw error;
+    }
+}
+async function verifyPosterWalletDeposit(userId: string, txRef: string, transactionId: string) {
+    if (!txRef || !transactionId) throw new Error("The deposit payment reference is incomplete.");
+    const { data: deposit, error } = await db.from("deposits").select("id,user_id,amount,payment_method,reference,status,currency,provider_transaction_id").eq("user_id", userId).eq("reference", txRef).maybeSingle();
+    if (error || !deposit) throw new Error("The Poster Wallet deposit could not be found.");
+    if (String(deposit.payment_method || "").toLowerCase() !== "flutterwave") throw new Error("This deposit was not created through Flutterwave.");
+    if (["successful","success","verified","paid","completed"].includes(String(deposit.status || "").toLowerCase())) {
+        const { data: wallet } = await db.from("poster_wallets").select("balance").eq("user_id", userId).maybeSingle();
+        return { success: true, status: "successful", already_credited: true, balance: Number(wallet?.balance || 0) };
+    }
+    const response = await fetch("https://api.flutterwave.com/v3/transactions/" + encodeURIComponent(transactionId) + "/verify", { headers: { Authorization: "Bearer " + FLW_SECRET_KEY, "Content-Type": "application/json" } });
+    let result: any; try { result = await response.json(); } catch { throw new Error("Flutterwave returned an unreadable verification response."); }
+    const tx = result?.data;
+    if (!response.ok || result?.status !== "success" || !tx) throw new Error("Flutterwave could not verify this deposit yet. Please try again.");
+    const verifiedId = String(tx.id || ""), verifiedRef = String(tx.tx_ref || ""), status = String(tx.status || "").toLowerCase();
+    if (verifiedId !== transactionId || verifiedRef !== txRef) throw new Error("The provider transaction does not match this deposit.");
+    if (status !== "successful") {
+        if (["failed","cancelled","canceled","expired","declined"].includes(status)) {
+            await db.from("deposits").update({ status: "failed", provider_status: status, updated_at: new Date().toISOString() }).eq("id", deposit.id).eq("status", "pending");
+            return { success: false, status: "failed" };
+        }
+        await db.from("deposits").update({ provider_status: status || "pending", updated_at: new Date().toISOString() }).eq("id", deposit.id).eq("status", "pending");
+        return { success: false, status: "pending" };
+    }
+    const amountMatches = Math.round(Number(tx.amount) * 100) === Math.round(Number(deposit.amount) * 100);
+    const currencyMatches = String(tx.currency || "").toUpperCase() === "NGN";
+    if (!amountMatches || !currencyMatches) {
+        await db.from("deposits").update({ provider_status: "review_required", updated_at: new Date().toISOString() }).eq("id", deposit.id);
+        throw new Error("The payment amount or currency does not match. Your wallet has not been credited; Admin review is required.");
+    }
+    const ledger = { transaction_id: verifiedId, payment_table: "deposits", payment_record_id: String(deposit.id), tx_ref: txRef, user_id: userId, amount: Number(deposit.amount), currency: "NGN" };
+    const { error: ledgerError } = await db.from("flutterwave_transaction_ledger").insert(ledger);
+    if (ledgerError) {
+        const { data: old } = await db.from("flutterwave_transaction_ledger").select("*").eq("transaction_id", verifiedId).maybeSingle();
+        if (!old || old.payment_table !== "deposits" || String(old.payment_record_id) !== String(deposit.id) || old.tx_ref !== txRef || old.user_id !== userId || Math.round(Number(old.amount)*100) !== Math.round(Number(deposit.amount)*100) || old.currency !== "NGN") throw new Error("This provider transaction is already linked to another payment. The wallet was not credited.");
+    }
+    const { data: credited, error: creditError } = await db.rpc("credit_verified_poster_deposit", { p_deposit_id: Number(deposit.id), p_tx_ref: txRef, p_transaction_id: verifiedId });
+    if (creditError || !credited?.success) throw new Error("Payment was verified, but wallet crediting is still processing. Do not pay again; refresh the wallet shortly.");
+    return { success: true, status: "successful", ...credited };
+}
+
 /* =========================================================
 MAIN EDGE FUNCTION
 ========================================================= */
@@ -1907,6 +1970,9 @@ Deno.serve(async (req: Request) => {
             if (purpose === "poster_task") {
                 return response(req, await initiatePosterPayment(user, String(metadata.task_id || ""), redirectUrl, userClient));
             }
+            if (purpose === "poster_wallet_deposit") {
+                return response(req, await initiatePosterWalletDeposit(user, body.amount, redirectUrl));
+            }
             if (purpose === "marketplace") {
                 return response(req, await initiateMarketplacePayment(user, String(metadata.order_id || ""), redirectUrl));
             }
@@ -1930,6 +1996,9 @@ Deno.serve(async (req: Request) => {
             }
             if (purpose === "poster_task") {
                 return response(req, await verifyPosterPayment(user.id, txRef, transactionId, String(metadata.payment_id || ""), userClient));
+            }
+            if (purpose === "poster_wallet_deposit") {
+                return response(req, await verifyPosterWalletDeposit(user.id, txRef, transactionId));
             }
             if (purpose === "marketplace") {
                 return response(req, await verifyMarketplacePayment(user.id, txRef, transactionId, String(metadata.order_id || "")));
