@@ -87,7 +87,8 @@ begin
   if v_user is null then raise exception 'Please sign in as a Poster.'; end if;
   if not exists(select 1 from public.profiles p where p.id=v_user and lower(coalesce(p.role,'')) in ('task_poster','poster')) then raise exception 'Only a registered Poster can fund tasks from the Poster Wallet.'; end if;
   v_task:=public.create_poster_task(p_task);
-  v_amount:=public.get_poster_task_payment_amount(v_task.id);
+  v_amount:=round(coalesce(v_task.total_funding_required,0),2);
+  if v_amount<=0 then raise exception 'The server could not calculate a valid task funding amount.'; end if;
   insert into public.poster_wallets(user_id,balance) values(v_user,0) on conflict(user_id) do nothing;
   select balance into v_balance from public.poster_wallets where user_id=v_user for update;
   if v_balance<v_amount then raise exception 'INSUFFICIENT_POSTER_BALANCE: Required ₦%, available ₦%, shortfall ₦%.',to_char(v_amount,'FM999,999,999,990.00'),to_char(v_balance,'FM999,999,999,990.00'),to_char(v_amount-v_balance,'FM999,999,999,990.00'); end if;
