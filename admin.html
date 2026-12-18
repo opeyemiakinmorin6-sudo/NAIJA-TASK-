@@ -6626,7 +6626,7 @@ async function viewTaskDetails(taskId) {
   let paymentRows = [];
   let posterProfile = null;
   try {
-    const [paymentResult, profileResult] = await Promise.all([
+    const [paymentResult, profileResult, walletResult] = await Promise.all([
       supabaseClient.from("poster_payments")
         .select("id,status,payment_status,amount,payment_method,payment_reference,tx_ref,flw_transaction_id,verified_at,confirmed_at,created_at")
         .eq("task_id", task.id)
@@ -6635,10 +6635,16 @@ async function viewTaskDetails(taskId) {
       supabaseClient.from("profiles")
         .select("full_name,phone,role")
         .eq("id", task.created_by)
-        .maybeSingle()
+        .maybeSingle(),
+      supabaseClient.from("poster_wallet_transactions")
+        .select("id,entry_type,amount,reference,description,created_at")
+        .eq("user_id", task.created_by)
+        .eq("reference", "poster-task:" + String(task.id))
+        .limit(1)
     ]);
     if (!paymentResult.error) paymentRows = paymentResult.data || [];
     if (!profileResult.error) posterProfile = profileResult.data || null;
+    const walletFunding = !walletResult.error && walletResult.data?.[0] ? walletResult.data[0] : null;
   } catch (error) {
     console.warn("Could not load supplementary Poster task review details:", error);
   }
@@ -6673,7 +6679,9 @@ async function viewTaskDetails(taskId) {
         "Verified: " + value(p.verified_at),
         "Confirmed: " + value(p.confirmed_at)
       ].join("\n")).join("\n\n")
-    : "No payment record was found for this task.";
+    : walletFunding
+      ? ["Poster Wallet funding", "Entry: " + value(walletFunding.entry_type), "Amount: " + money(walletFunding.amount), "Reference: " + value(walletFunding.reference), "Recorded: " + value(walletFunding.created_at)].join("\n")
+      : "No payment record was found for this task.";
   const fields = [
     ["Task ID", task.id], ["Task title", task.title], ["Poster name", posterProfile?.full_name],
     ["Poster phone", posterProfile?.phone], ["Poster role", posterProfile?.role],
