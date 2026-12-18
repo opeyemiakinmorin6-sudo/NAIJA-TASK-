@@ -90,7 +90,7 @@ async function start(){
   return;
  }
  const taskerOnlyModules=["more","applied-jobs","approved","retry","cancelled","arena","ai-care","appeals","community","ai-assistant"];
- if(taskerOnlyModules.includes(moduleName)&&["task_poster","poster","task poster"].includes(memberRole)){location.replace("poster-dashboard.html");return}
+ if(taskerOnlyModules.includes(moduleName)&&["task_poster","poster","task poster"].includes(memberRole)){app.innerHTML='<section class="panel"><h2>Tasker section</h2><p class="muted">This section is available only to Tasker accounts. Your Poster account, workspace, payments and records remain separate and unchanged.</p></section>';return}
 
  if(moduleName==="appeals"){
    const [submissionsResult,taskAppealsResult,generalAppealsResult,withdrawalsResult]=await Promise.all([
