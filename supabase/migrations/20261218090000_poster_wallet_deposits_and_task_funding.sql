@@ -75,7 +75,7 @@ begin
   update public.deposits set status='successful',provider_transaction_id=p_transaction_id,provider_status='successful',credited_at=coalesce(credited_at,now()),updated_at=now() where id=v_deposit.id;
   v_event_key:='poster-wallet-deposit:'||v_deposit.id::text;
   insert into public.admin_notifications(user_id,type,title,message,severity,action_url,event_key)
-  select a.user_id,'poster_wallet_deposit','Poster wallet deposit confirmed',left('A Poster wallet deposit of ₦'||to_char(v_deposit.amount,'FM999,999,999,990.00')||' was verified and credited. Deposit #'||v_deposit.id::text||'.',1000),'important','/admin.html#payments',v_event_key
+  select a.user_id,'poster_wallet_deposit','Poster wallet deposit confirmed',left('A Poster wallet deposit of ₦'||to_char(v_deposit.amount,'FM999,999,999,990.00')||' was verified and credited. Deposit #'||v_deposit.id::text||'.',1000),'important','/admin.html',v_event_key
   from public.admin_users a where a.active is true and not exists(select 1 from public.admin_notifications n where n.user_id=a.user_id and n.event_key=v_event_key);
   return jsonb_build_object('success',true,'already_credited',false,'balance',v_balance,'deposit_id',v_deposit.id);
 end; $$;
