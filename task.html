@@ -2806,7 +2806,7 @@ async function loadTasks(){
     const {data:roleProfile,error:roleError}=await withTaskTimeout(db.from("profiles").select("role").eq("id",currentUser.id).maybeSingle(),"Account role lookup");
     if(roleError||!roleProfile)throw roleError||new Error("Your account role could not be verified.");
     const accountRole=String(roleProfile.role||"user").toLowerCase();
-    if(accountRole==="task_poster"||accountRole==="poster"){window.location.replace("poster-dashboard.html");return;}
+    if(accountRole==="task_poster"||accountRole==="poster"){showNotice("This task-browsing area is reserved for Tasker accounts. Your Poster workspace and funds remain separate.","error");return;}
     if(accountRole==="admin"){window.location.replace("admin.html");return;}
     if(!["tasker","user"].includes(accountRole)){await db.auth.signOut();window.location.replace("login.html");return;}
     let tasks = null, rpcError = null, usedRpc = false;
