@@ -6625,6 +6625,7 @@ async function viewTaskDetails(taskId) {
 
   let paymentRows = [];
   let posterProfile = null;
+  let walletFunding = null;
   try {
     const [paymentResult, profileResult, walletResult] = await Promise.all([
       supabaseClient.from("poster_payments")
@@ -6644,7 +6645,7 @@ async function viewTaskDetails(taskId) {
     ]);
     if (!paymentResult.error) paymentRows = paymentResult.data || [];
     if (!profileResult.error) posterProfile = profileResult.data || null;
-    const walletFunding = !walletResult.error && walletResult.data?.[0] ? walletResult.data[0] : null;
+    walletFunding = !walletResult.error && walletResult.data?.[0] ? walletResult.data[0] : null;
   } catch (error) {
     console.warn("Could not load supplementary Poster task review details:", error);
   }
