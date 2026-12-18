@@ -84,6 +84,11 @@ async function start(){
  const roleResult=await sb.from("profiles").select("role").eq("id",user.id).maybeSingle();
  const roleMeta=user.user_metadata||{};
  const memberRole=String(roleResult.data?.role||roleMeta.role||roleMeta.user_type||roleMeta.account_type||"").trim().toLowerCase();
+ // Fail closed when the account role cannot be verified. Never guess a role or expose the default Tasker feed.
+ if(roleResult.error||!memberRole){
+  app.innerHTML='<section class="panel"><h2>Verifying your account</h2><p class="muted">We could not confirm your account type right now. Your account and data are safe. Please try again.</p><button class="btn" type="button" onclick="location.reload()">Try again</button></section>';
+  return;
+ }
  const taskerOnlyModules=["more","applied-jobs","approved","retry","cancelled","arena","ai-care","appeals","community","ai-assistant"];
  if(taskerOnlyModules.includes(moduleName)&&["task_poster","poster","task poster"].includes(memberRole)){location.replace("poster-dashboard.html");return}
 
