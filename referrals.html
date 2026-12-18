@@ -60,6 +60,20 @@ h1{font-size:clamp(30px,7vw,46px);line-height:1.04;letter-spacing:-1.7px;margin:
 
 
 @media(max-width:560px){.rewards{grid-template-columns:1fr}.stats{grid-template-columns:repeat(3,1fr)}.card{padding:15px}.reward-amount{font-size:23px}}
+.championship-boards{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.championship-board{border:1px solid #e0eadb;border-radius:15px;padding:13px;background:#fbfef9;min-width:0}
+.championship-board h3{margin:0 0 9px;color:#073b2b;font-size:14px}
+.championship-row{display:flex;align-items:center;gap:9px;padding:9px 0;border-top:1px solid #eaf0e7;min-width:0}
+.championship-row:first-child{border-top:0}
+.championship-rank{width:22px;flex:0 0 22px;font-size:11px;font-weight:950;color:#647568;text-align:center}
+.championship-avatar{width:34px;height:34px;flex:0 0 34px;border-radius:50%;object-fit:cover;background:#e5f1df;display:grid;place-items:center;color:#176b36;font-size:12px;font-weight:900}
+.championship-person{min-width:0;flex:1}
+.championship-person strong{display:block;font-size:11px;color:#203d2a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.championship-person small{display:block;font-size:9px;color:#78877b;margin-top:3px}
+.championship-points{font-size:12px;font-weight:950;color:#087b37;white-space:nowrap}
+.championship-empty{font-size:11px;line-height:1.6;color:#758277;padding:9px 0}
+@media(max-width:620px){.championship-boards{grid-template-columns:1fr}}
+
 
 .hero-points{display:flex;flex-wrap:wrap;gap:8px;margin-top:17px}.hero-points span{font-size:10px;font-weight:850;color:#f2ffe8;border:1px solid #ffffff38;background:#ffffff12;border-radius:30px;padding:7px 11px;letter-spacing:.2px}
 .growth-journey{margin-top:17px;padding:17px;border:1px solid #dcebd7;border-radius:16px;background:linear-gradient(145deg,#fbfef8,#f0f7eb)}.growth-journey h3{font-size:15px;color:var(--forest);margin:0 0 5px}.growth-journey>p{font-size:11px;line-height:1.6;color:#66766a;margin:0 0 13px}.journey-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.journey-step{position:relative;padding:12px 10px;background:#fff;border:1px solid #e3ecdf;border-radius:12px;min-height:112px}.journey-step b{display:block;font-size:10px;color:#0b8f3c;letter-spacing:.8px;margin-bottom:8px}.journey-step strong{display:block;font-size:12px;color:#173b28;margin-bottom:5px}.journey-step span{display:block;font-size:10px;line-height:1.5;color:#718075}.people-note{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:11px 12px;background:#fff;border-left:3px solid #9acb54;border-radius:8px;color:#5f6f63;font-size:10px;line-height:1.6}.people-note b{color:#23452f}.activity-note{padding:11px 12px;border-radius:11px;background:#f5f8f2;color:#657469;font-size:10px;line-height:1.6;margin-top:12px}
@@ -91,6 +105,16 @@ h1{font-size:clamp(30px,7vw,46px);line-height:1.04;letter-spacing:-1.7px;margin:
  </div>
  <div class="notice">Only genuine referrals with successfully verified activity count. The platform checks eligibility automatically. Tasker and Poster standings are tracked separately. Your existing referral bonuses and commissions below continue as normal and are not replaced by the Championship.</div>
  <p class="muted" style="margin:12px 0 0;font-weight:800">Season dates, prize details and live leaderboard will be displayed here when the Championship is officially opened.</p>
+</section>
+
+<section class="card" id="championshipStandings">
+ <h2>🏆 Championship standings</h2>
+ <p class="muted">40-day season · 20 December 2026 – 28 January 2027 (Nigeria time). Tasker and Poster points are tracked separately. Each qualifying referred Tasker earns one point after activation and a first approved task. Each verified paid Poster campaign earns one point; selected slots do not increase points.</p>
+ <div class="championship-boards">
+  <div class="championship-board"><h3>🧑🏽‍💻 Tasker leaderboard</h3><div id="championshipTaskerBoard" class="championship-empty">Loading verified standings…</div></div>
+  <div class="championship-board"><h3>🏢 Poster leaderboard</h3><div id="championshipPosterBoard" class="championship-empty">Loading verified standings…</div></div>
+ </div>
+ <div class="notice">Only genuine referrals and successfully verified qualifying activity count. Existing referral bonuses and commissions remain separate and unchanged.</div>
 </section>
 
 <section class="card"><h2>Your festive referral rewards</h2><p class="muted">Choose the right invitation for each person. Your dashboard separates people who have only registered from referrals with a recorded qualifying reward event.</p>
@@ -147,6 +171,37 @@ async function shareLink(id,role){
  }
 }
 
+async function loadChampionshipBoards(){
+ const render=(rows,elementId)=>{
+  const box=byId(elementId);if(!box)return;
+  if(!Array.isArray(rows)||!rows.length){
+   box.innerHTML='<div class="championship-empty">No verified qualifying points yet. Standings will update automatically when eligible activity is confirmed.</div>';
+   return;
+  }
+  box.innerHTML=rows.map(row=>{
+   const name=String(row.display_name||"NAIJA TASK member");
+   const safeUrl=(()=>{try{const u=new URL(String(row.avatar_url||""));return ["https:","http:"].includes(u.protocol)?u.href:"";}catch(_){return "";}})();
+   const initials=name.trim().split(/\\s+/).slice(0,2).map(x=>x.charAt(0)).join("").toUpperCase()||"N";
+   const avatar=safeUrl
+    ?'<img class="championship-avatar" src="'+escapeHtml(safeUrl)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML=\'<span class=&quot;championship-avatar&quot;>'+initials+'</span>\'">'
+    :'<span class="championship-avatar">'+escapeHtml(initials)+'</span>';
+   return '<div class="championship-row"><span class="championship-rank">#'+Number(row.rank)+'</span>'+avatar+'<span class="championship-person"><strong>'+escapeHtml(name)+'</strong><small>Verified points</small></span><span class="championship-points">'+Number(row.points||0)+' pts</span></div>';
+  }).join("");
+ };
+ const [taskers,posters]=await Promise.all([
+  db.rpc("get_referral_championship_leaderboard",{p_category:"tasker",p_limit:10}),
+  db.rpc("get_referral_championship_leaderboard",{p_category:"poster",p_limit:10})
+ ]);
+ if(taskers.error){byId("championshipTaskerBoard").textContent="Tasker standings are temporarily unavailable.";}
+ else render(taskers.data,"championshipTaskerBoard");
+ if(posters.error){byId("championshipPosterBoard").textContent="Poster standings are temporarily unavailable.";}
+ else render(posters.data,"championshipPosterBoard");
+}
+
+function escapeHtml(value){
+ return String(value??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#039;");
+}
+
 async function loadReferralCentre(){
  const {data:{user},error:userError}=await db.auth.getUser();
  if(userError||!user){location.replace("login.html?next="+encodeURIComponent("referrals.html"));return;}
@@ -154,6 +209,7 @@ async function loadReferralCentre(){
  if(profileError||!profile||!profile.referral_code){document.body.style.visibility="visible";setMessage("We could not load your referral code. Refresh the page or contact support.");return;}
  const code=encodeURIComponent(profile.referral_code);
  const isPoster=["task_poster","poster"].includes(String(profile.role||"").trim().toLowerCase());
+ await loadChampionshipBoards();
  const referralWalletLink=byId("referralWalletLink");
  if(referralWalletLink){
   referralWalletLink.href=isPoster?"poster-job.html?filter=PAYMENT":"wallet.html";
