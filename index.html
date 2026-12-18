@@ -536,17 +536,17 @@ main>section:nth-of-type(2){background:linear-gradient(145deg,#eaf5ee 0%,#f2f8f2
           <article class="stat-card nt-public-stat" data-stat="approvedTasks">
             <span class="nt-stat-icon" aria-hidden="true">✓</span>
             <div class="stat-number" id="statApprovedTasks">—</div>
-            <div class="stat-label">Approved Task Completions</div>
+            <div class="stat-label">Approved Task Completions</div><div class="nt-stat-goal" id="goalApprovedTasks"><span>Target: 2,000</span><strong>0%</strong></div>
           </article>
           <article class="stat-card nt-public-stat nt-stat-gold" data-stat="approvedRewards">
             <span class="nt-stat-icon" aria-hidden="true">₦</span>
             <div class="stat-number" id="statApprovedRewards">—</div>
-            <div class="stat-label">Approved Task Rewards</div>
+            <div class="stat-label">Approved Task Rewards</div><div class="nt-stat-goal" id="goalApprovedRewards"><span>Target: ₦500,000</span><strong>0%</strong></div>
           </article>
           <article class="stat-card nt-public-stat" data-stat="registeredUsers">
             <span class="nt-stat-icon" aria-hidden="true">👥</span>
             <div class="stat-number" id="statRegisteredUsers">—</div>
-            <div class="stat-label">Registered Members</div>
+            <div class="stat-label">Registered Members</div><div class="nt-stat-goal" id="goalRegisteredUsers"><span>Target: 7,000</span><strong>0%</strong></div>
           </article>
           <article class="stat-card nt-public-stat nt-stat-deep" data-stat="taskerAccounts">
             <span class="nt-stat-icon" aria-hidden="true">🙋</span>
@@ -561,7 +561,7 @@ main>section:nth-of-type(2){background:linear-gradient(145deg,#eaf5ee 0%,#f2f8f2
           <article class="stat-card nt-public-stat" data-stat="activeTaskers">
             <span class="nt-stat-icon" aria-hidden="true">⚡</span>
             <div class="stat-number" id="statActiveTaskers">—</div>
-            <div class="stat-label">Active Taskers · Last 30 Days</div>
+            <div class="stat-label">Active Taskers · Last 30 Days</div><div class="nt-stat-goal" id="goalActiveTaskers"><span>Target: 6,900</span><strong>0%</strong></div>
           </article>
         </div>
       </div>
@@ -978,6 +978,17 @@ main>section:nth-of-type(2){background:linear-gradient(145deg,#eaf5ee 0%,#f2f8f2
   const referralBox=document.getElementById('homepageReferralLeaderboard');
   const referralStatus=document.getElementById('referralLeaderboardStatus');
   const statIds={approvedTasks:'statApprovedTasks',approvedRewards:'statApprovedRewards',registeredUsers:'statRegisteredUsers',taskerAccounts:'statTaskerAccounts',posterAccounts:'statPosterAccounts',activeTaskers:'statActiveTaskers'};
+  const statTargets={approvedTasks:2000,approvedRewards:500000,registeredUsers:7000,activeTaskers:6900};
+  function updateGoal(key,value){
+    const goal=document.getElementById('goal'+key.charAt(0).toUpperCase()+key.slice(1));
+    if(!goal)return;
+    const target=statTargets[key],amount=Math.max(0,Number(value)||0);
+    const percent=Math.min(100,Math.round(amount/target*100));
+    const label=goal.querySelector('span'),progress=goal.querySelector('strong');
+    if(label)label.textContent='Target: '+(key==='approvedRewards'?money(target):count(target));
+    if(progress)progress.textContent=percent+'%';
+    goal.setAttribute('aria-label',count(amount)+' of '+count(target)+' target reached');
+  }
   const topCard=document.getElementById('homepageTopTaskersCard');
   const referralCard=document.getElementById('homepageReferralLeaderboardCard');
   if(!taskBox || !rankBox) return;
@@ -1063,10 +1074,13 @@ main>section:nth-of-type(2){background:linear-gradient(145deg,#eaf5ee 0%,#f2f8f2
       };
       ['approvedTasks','approvedRewards','registeredUsers','activeTaskers'].forEach(key=>{
         const el=document.getElementById(statIds[key]);if(el)el.textContent=values[key];
+        const sourceKey={approvedTasks:'approved_completions',approvedRewards:'approved_reward_total',registeredUsers:'registered_users',activeTaskers:'active_taskers_30d'}[key];
+        updateGoal(key,data[sourceKey]);
       });
     }else{
       ['approvedTasks','approvedRewards','registeredUsers','activeTaskers'].forEach(key=>{
         const el=document.getElementById(statIds[key]);if(el)el.textContent='—';
+        updateGoal(key,0);
       });
     }
     if(roleTotals.status==='fulfilled'&&!roleTotals.value.error&&Array.isArray(roleTotals.value.data)&&roleTotals.value.data[0]){
