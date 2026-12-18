@@ -19,6 +19,9 @@ create table if not exists public.poster_wallet_transactions (
   created_at timestamptz not null default now()
 );
 
+create index if not exists poster_wallet_transactions_user_created_idx
+  on public.poster_wallet_transactions(user_id,created_at desc);
+
 alter table public.deposits
   add column if not exists currency text not null default 'NGN',
   add column if not exists provider_transaction_id text,
