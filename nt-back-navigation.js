@@ -42,61 +42,44 @@
     },true);
     window.addEventListener("pagehide",markNavigating,{once:true});
     window.addEventListener("popstate",()=>markNavigating());
-    const adminFiles = ["admin-payments.html"];
-    const posterFiles = ["poster-job.html", "poster-payment.html", "post-job.html", "post-business.html"];
-    const fallback = adminFiles.includes(file) ? "admin.html" :
-      (posterFiles.includes(file) ? "poster-dashboard.html" :
-      (file === "admin.html" || file === "poster-dashboard.html" || file === "dashboard.html" ? "index.html" : "dashboard.html"));
-
+    const posterFiles = ["poster-job.html", "poster-payment.html", "post-job.html", "post-business.html", "poster-wallet.html"];
     const existing = document.querySelector('a.back, button.back, a.back-button, button.back-button, [data-back]');
-    if (existing) {
-      existing.setAttribute("aria-label", existing.getAttribute("aria-label") || "Go back");
-      existing.setAttribute("title", existing.getAttribute("title") || "Go back");
+    const navigateBackToOwnWorkspace = async () => {
+      markNavigating();
+      const button = existing || document.querySelector(".nt-global-back");
+      if(button) button.disabled = true;
+      try {
+        const client = window.supabaseClient || window.supabase;
+        const auth = await client?.auth?.getUser?.();
+        const user = auth?.data?.user;
+        if(!user) { if(button) button.disabled=false; document.documentElement.classList.remove("nt-page-leaving"); return; }
+        const profile = await client.from("profiles").select("role").eq("id",user.id).maybeSingle();
+        if(profile.error || !profile.data?.role) throw new Error("Account role could not be verified.");
+        const role=String(profile.data.role).trim().toLowerCase();
+        if(["poster","task_poster","task poster"].includes(role)) { location.assign("poster-dashboard.html"); return; }
+        if(["tasker","user"].includes(role)) { location.assign("dashboard.html"); return; }
+        if(role==="admin") { location.assign("admin.html"); return; }
+        throw new Error("This account has no recognized workspace.");
+      } catch(error) {
+        if(button) button.disabled=false;
+        document.documentElement.classList.remove("nt-page-leaving");
+        let notice=document.getElementById("ntBackRoleNotice");
+        if(!notice){notice=document.createElement("p");notice.id="ntBackRoleNotice";notice.setAttribute("role","alert");notice.style.cssText="margin:12px;padding:12px;border:1px solid #d7a94b;border-radius:10px;background:#fff8e7;color:#604400;font:600 13px/1.5 Arial,sans-serif";(document.querySelector("header, .topbar, .header")||document.body).appendChild(notice);}
+        notice.textContent="We couldn't verify your account workspace, so we kept you on this page. Please refresh and try again.";
+      }
+    };
+    if(existing){
+      existing.addEventListener("click",event=>{event.preventDefault();event.stopImmediatePropagation();navigateBackToOwnWorkspace();},true);
+      existing.setAttribute("aria-label","Return to your own dashboard");
       return;
     }
-
     const button = document.createElement("button");
     button.type = "button";
     button.className = "nt-global-back";
-    button.setAttribute("aria-label", "Go back");
-    button.setAttribute("title", "Go back");
+    button.setAttribute("aria-label", "Return to your own dashboard");
+    button.setAttribute("title", "Return to your own dashboard");
     button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>';
-    button.addEventListener("click", () => {
-      const referrer = document.referrer;
-      let safeReferrer = false;
-      try {
-        const url = new URL(referrer);
-        safeReferrer = url.origin === location.origin &&
-          url.href !== location.href &&
-          !/(^|\/)(login|poster-login|admin-login|signup|poster-signup)(\.html)?([?#]|$)/i.test(url.pathname);
-      } catch (_) {}
-      markNavigating();
-      // Never let a shared Back control follow browser history into another
-      // account workspace. Resolve the signed-in account role first.
-      (async()=>{
-        try{
-          const client=window.supabaseClient||window.supabase;
-          if(client&&typeof client.from==="function"){
-            const auth=await client.auth.getUser();
-            const user=auth.data?.user;
-            if(user){
-              const profile=await client.from("profiles").select("role").eq("id",user.id).maybeSingle();
-              const role=String(profile.data?.role||"").trim().toLowerCase();
-              if(["poster","task_poster","task poster"].includes(role)){location.href="poster-dashboard.html";return;}
-              if(["tasker","user"].includes(role)){location.href="dashboard.html";return;}
-              if(role==="admin"){location.href="admin.html";return;}
-            }
-          }
-        }catch(_){}
-        // If role lookup is unavailable, stay within the page's known workspace.
-        if(posterFiles.includes(file)){location.href="poster-dashboard.html";return;}
-        if(file==="poster-dashboard.html"){location.href="poster-dashboard.html";return;}
-        if(file==="dashboard.html"){location.href="dashboard.html";return;}
-        if(safeReferrer&&history.length>1)history.back();
-        else location.href=fallback;
-      })();
-    });
-
+    button.addEventListener("click", navigateBackToOwnWorkspace);
     const style = document.createElement("style");
     style.textContent = `
       .nt-global-back{width:42px;height:42px;min-width:42px;display:inline-flex;align-items:center;justify-content:center;
