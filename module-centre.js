@@ -80,8 +80,10 @@ async function start(){
    else if(ntShowOnline&&ntPresenceChannel.state==="joined")await ntPresenceChannel.track({user_id:user.id,name:ntPresenceProfile.data?.full_name||user.user_metadata?.full_name||"NAIJA TASK member",active_area:moduleName,active_room:null,online_at:new Date().toISOString()});
  });
  window.addEventListener("beforeunload",()=>ntPresenceChannel.untrack());
+ // Use the database profile as the authoritative account role. Auth metadata may be empty or stale.
+ const roleResult=await sb.from("profiles").select("role").eq("id",user.id).maybeSingle();
  const roleMeta=user.user_metadata||{};
- const memberRole=String(roleMeta.role||roleMeta.user_type||roleMeta.account_type||"").toLowerCase();
+ const memberRole=String(roleResult.data?.role||roleMeta.role||roleMeta.user_type||roleMeta.account_type||"").trim().toLowerCase();
  const taskerOnlyModules=["more","applied-jobs","approved","retry","cancelled","arena","ai-care","appeals","community","ai-assistant"];
  if(taskerOnlyModules.includes(moduleName)&&["task_poster","poster","task poster"].includes(memberRole)){location.replace("poster-dashboard.html");return}
 
