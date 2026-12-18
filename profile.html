@@ -1721,8 +1721,8 @@ function accountBottomNavigate(event,destination){
   const role=String(verifiedProfileRole||profileData?.role||"").trim().toLowerCase();
   const isPoster=["poster","task_poster"].includes(role);
   if(isPoster){
-    if(destination==="home"||destination==="earn"){window.location.href="poster-dashboard.html";return false;}
-    if(destination==="rewards"){window.location.href="poster-job.html?filter=PAYMENT";return false;}
+    if(destination==="home"||destination==="earn"){showMessage("Tasker navigation is not available in a Poster account. Your Poster workspace is separate.","error");return false;}
+    if(destination==="rewards"){showMessage("Poster payments are managed in the Poster workspace, separately from Tasker earnings.","error");return false;}
   }
   const routes={home:"dashboard.html",earn:"task.html",rewards:"wallet.html"};
   window.location.href=routes[destination]||"referrals.html";
@@ -1736,7 +1736,7 @@ function goTo(page){
 
   // Keep Poster navigation out of the Tasker earnings wallet.
   if(isPoster && page === "wallet.html"){
-    window.location.href = "poster-job.html?filter=PAYMENT";
+    showMessage("The Tasker earnings wallet is separate. Use your Poster payment area for Poster funds.","error");
     return;
   }
   if(isPoster && page === "withdrawal.html"){
@@ -1744,7 +1744,7 @@ function goTo(page){
     return;
   }
   if(isPoster && page === "task.html"){
-    window.location.href = "poster-dashboard.html";
+    showMessage("Task browsing is available only to Tasker accounts. Your Poster workspace remains separate.","error");
     return;
   }
   window.location.href = page;
