@@ -1008,6 +1008,8 @@ main>section:nth-of-type(2){background:linear-gradient(145deg,#eaf5ee 0%,#f2f8f2
   function animateStat(el,target,isMoney){
     if(!el)return;
     const end=Math.max(0,Number(target)||0);
+    if(el.dataset.statValue===String(end))return;
+    el.dataset.statValue=String(end);
     const duration=950,start=performance.now();
     const formatter=isMoney
       ? value=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:0}).format(value)
@@ -1096,7 +1098,11 @@ main>section:nth-of-type(2){background:linear-gradient(145deg,#eaf5ee 0%,#f2f8f2
 
     }
   }
+  // Refresh live totals and public homepage data automatically while the page is open.
   load();
+  window.setInterval(load,30000);
+  window.addEventListener('focus',load);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)load();});
 })();
 </script>
 
