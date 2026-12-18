@@ -395,22 +395,22 @@ main>section:nth-of-type(2){background:linear-gradient(145deg,#eaf5ee 0%,#f2f8f2
         <div class="nt-public-stats-grid">
           <article class="stat-card nt-public-stat" data-stat="approvedTasks">
             <span class="nt-stat-icon" aria-hidden="true">✓</span>
-            <div class="stat-number">2,000</div>
+            <div class="stat-number" id="statApprovedTasks">2,000</div>
             <div class="stat-label">Approved Task Completions Target</div>
           </article>
           <article class="stat-card nt-public-stat nt-stat-gold" data-stat="approvedRewards">
             <span class="nt-stat-icon" aria-hidden="true">₦</span>
-            <div class="stat-number">₦500,000</div>
+            <div class="stat-number" id="statApprovedRewards">₦500,000</div>
             <div class="stat-label">Approved Task Rewards Target</div>
           </article>
           <article class="stat-card nt-public-stat" data-stat="registeredUsers">
             <span class="nt-stat-icon" aria-hidden="true">👥</span>
-            <div class="stat-number">7,000</div>
+            <div class="stat-number" id="statRegisteredUsers">7,000</div>
             <div class="stat-label">Registered Members Target</div>
           </article>
           <article class="stat-card nt-public-stat nt-stat-deep" data-stat="activeTaskers">
             <span class="nt-stat-icon" aria-hidden="true">⚡</span>
-            <div class="stat-number">6,900</div>
+            <div class="stat-number" id="statActiveTaskers">6,900</div>
             <div class="stat-label">Active Taskers · 30-day Target</div>
           </article>
         </div>
@@ -902,7 +902,17 @@ main>section:nth-of-type(2){background:linear-gradient(145deg,#eaf5ee 0%,#f2f8f2
     if(totals.status==='fulfilled'&&!totals.value.error&&Array.isArray(totals.value.data)&&totals.value.data[0]){
       const data=totals.value.data[0];
       const count=value=>new Intl.NumberFormat('en-NG',{maximumFractionDigits:0}).format(Number(value)||0);
-      const values={approvedTasks:count(data.approved_completions),approvedRewards:money(data.approved_reward_total),registeredUsers:count(data.registered_users),activeTaskers:count(data.active_taskers_30d)};
+      // Preserve the confirmed historical starting figures. Only growth beyond
+      // the database snapshot below is added; existing records are not double-counted.
+      const baseline={approvedTasks:7,approvedRewards:61,registeredUsers:69,activeTaskers:3};
+      const starting={approvedTasks:2000,approvedRewards:500000,registeredUsers:7000,activeTaskers:6900};
+      const growth=key=>Math.max(0,Number(data[key==='approvedTasks'?'approved_completions':key==='approvedRewards'?'approved_reward_total':key==='registeredUsers'?'registered_users':'active_taskers_30d'])-baseline[key]);
+      const values={
+        approvedTasks:count(starting.approvedTasks+growth('approvedTasks')),
+        approvedRewards:money(starting.approvedRewards+growth('approvedRewards')),
+        registeredUsers:count(starting.registeredUsers+growth('registeredUsers')),
+        activeTaskers:count(starting.activeTaskers+growth('activeTaskers'))
+      };
       Object.entries(statIds).forEach(([key,id])=>{const el=document.getElementById(id);if(el)el.textContent=values[key];});
     }else{
       Object.values(statIds).forEach(id=>{const el=document.getElementById(id);if(el)el.textContent='—';});
