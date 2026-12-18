@@ -260,6 +260,7 @@
 #nt-public-platform-stats .nt-public-stat{position:relative;min-width:0;min-height:172px;overflow:hidden;padding:17px 14px 14px;border:1px solid #dce9de;border-top:5px solid #0b8f45;border-radius:19px;background:linear-gradient(145deg,#fff 0%,#f4fbf1 100%);box-shadow:0 9px 24px rgba(6,77,37,.09)}
 #nt-public-platform-stats .nt-public-stat:after{content:"";position:absolute;width:95px;height:95px;right:-38px;top:-42px;border:13px solid rgba(11,143,69,.07);border-radius:50%;pointer-events:none}
 #nt-public-platform-stats .nt-public-stat .nt-stat-icon{display:grid;place-items:center;width:35px;height:35px;margin-bottom:9px;border-radius:11px;background:#e3f5e7;color:#087b37;font-size:20px;font-weight:950}
+#nt-public-platform-stats .nt-member-breakdown{position:relative;z-index:1;margin-top:8px;color:#587261;font-size:10px;font-weight:800;letter-spacing:.1px}
 #nt-public-platform-stats .nt-public-stat .stat-number{position:relative;z-index:1;color:#087b37;font-size:clamp(24px,5vw,33px);font-weight:950;letter-spacing:-1.1px;line-height:1.15;overflow-wrap:anywhere}
 #nt-public-platform-stats .nt-public-stat .stat-label{margin-top:6px;color:#344d3b;font-size:11px;font-weight:800;line-height:1.4}
 #nt-public-platform-stats .nt-stat-goal{margin-top:12px;padding-top:9px;border-top:1px solid #e1ecdf;color:#758579;font-size:10px;font-weight:700}
@@ -547,16 +548,7 @@ main>section:nth-of-type(2){background:linear-gradient(145deg,#eaf5ee 0%,#f2f8f2
             <span class="nt-stat-icon" aria-hidden="true">👥</span>
             <div class="stat-number" id="statRegisteredUsers">—</div>
             <div class="stat-label">Registered Members</div><div class="nt-stat-goal" id="goalRegisteredUsers"><span>Target: 7,000</span><strong>0%</strong></div>
-          </article>
-          <article class="stat-card nt-public-stat nt-stat-deep" data-stat="taskerAccounts">
-            <span class="nt-stat-icon" aria-hidden="true">🙋</span>
-            <div class="stat-number" id="statTaskerAccounts">—</div>
-            <div class="stat-label">Tasker Accounts</div>
-          </article>
-          <article class="stat-card nt-public-stat nt-stat-gold" data-stat="posterAccounts">
-            <span class="nt-stat-icon" aria-hidden="true">🏢</span>
-            <div class="stat-number" id="statPosterAccounts">—</div>
-            <div class="stat-label">Poster Accounts</div>
+            <div class="nt-member-breakdown" id="ntMemberBreakdown">Taskers and Posters</div>
           </article>
           <article class="stat-card nt-public-stat" data-stat="activeTaskers">
             <span class="nt-stat-icon" aria-hidden="true">⚡</span>
@@ -977,7 +969,7 @@ main>section:nth-of-type(2){background:linear-gradient(145deg,#eaf5ee 0%,#f2f8f2
 
   const referralBox=document.getElementById('homepageReferralLeaderboard');
   const referralStatus=document.getElementById('referralLeaderboardStatus');
-  const statIds={approvedTasks:'statApprovedTasks',approvedRewards:'statApprovedRewards',registeredUsers:'statRegisteredUsers',taskerAccounts:'statTaskerAccounts',posterAccounts:'statPosterAccounts',activeTaskers:'statActiveTaskers'};
+  const statIds={approvedTasks:'statApprovedTasks',approvedRewards:'statApprovedRewards',registeredUsers:'statRegisteredUsers',activeTaskers:'statActiveTaskers'};
   const statTargets={approvedTasks:2000,approvedRewards:500000,registeredUsers:7000,activeTaskers:6900};
   function updateGoal(key,value){
     const goal=document.getElementById('goal'+key.charAt(0).toUpperCase()+key.slice(1));
@@ -1082,11 +1074,11 @@ main>section:nth-of-type(2){background:linear-gradient(145deg,#eaf5ee 0%,#f2f8f2
     const count=value=>new Intl.NumberFormat('en-NG',{maximumFractionDigits:0}).format(Number(value)||0);
     if(totals.status==='fulfilled'&&!totals.value.error&&Array.isArray(totals.value.data)&&totals.value.data[0]){
       const data=totals.value.data[0];
-      const values={approvedTasks:data.approved_completions,approvedRewards:data.approved_reward_total,activeTaskers:data.active_taskers_30d};
-      ['approvedTasks','approvedRewards','activeTaskers'].forEach(key=>{
-        const el=document.getElementById(statIds[key]);animateStat(el,values[key],key==='approvedRewards');
-        const sourceKey={approvedTasks:'approved_completions',approvedRewards:'approved_reward_total',registeredUsers:'registered_users',activeTaskers:'active_taskers_30d'}[key];
-        updateGoal(key,data[sourceKey]);
+      const statValues={approvedTasks:data.approved_completions,approvedRewards:data.approved_reward_total,registeredUsers:data.registered_users,activeTaskers:data.active_taskers_30d};
+      ['approvedTasks','approvedRewards','registeredUsers','activeTaskers'].forEach(key=>{
+        const el=document.getElementById(statIds[key]);
+        animateStat(el,statValues[key],key==='approvedRewards');
+        updateGoal(key,statValues[key]);
       });
     }else{
       ['approvedTasks','approvedRewards','activeTaskers'].forEach(key=>{
@@ -1096,19 +1088,12 @@ main>section:nth-of-type(2){background:linear-gradient(145deg,#eaf5ee 0%,#f2f8f2
     }
     if(roleTotals.status==='fulfilled'&&!roleTotals.value.error&&Array.isArray(roleTotals.value.data)&&roleTotals.value.data[0]){
       const roles=roleTotals.value.data[0];
-      const taskers=document.getElementById(statIds.taskerAccounts);
-      const posters=document.getElementById(statIds.posterAccounts);
-      animateStat(taskers,roles.tasker_accounts,false);
-      animateStat(posters,roles.poster_accounts,false);
-      // Registered Members is the live sum of genuine Tasker and Poster accounts.
-      const memberTotal=Number(roles.tasker_accounts||0)+Number(roles.poster_accounts||0);
-      const members=document.getElementById(statIds.registeredUsers);
-      animateStat(members,memberTotal,false);
-      updateGoal('registeredUsers',memberTotal);
+      const breakdown=document.getElementById('ntMemberBreakdown');
+      if(breakdown)breakdown.textContent=count(roles.tasker_accounts)+' Taskers · '+count(roles.poster_accounts)+' Posters';
     }else{
-      ['taskerAccounts','posterAccounts'].forEach(key=>{
-        const el=document.getElementById(statIds[key]);if(el)el.textContent='—';
-      });
+      const breakdown=document.getElementById('ntMemberBreakdown');
+      if(breakdown)breakdown.textContent='Member breakdown temporarily unavailable';
+
     }
   }
   load();
