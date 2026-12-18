@@ -977,7 +977,7 @@ main>section:nth-of-type(2){background:linear-gradient(145deg,#eaf5ee 0%,#f2f8f2
     const target=statTargets[key],amount=Math.max(0,Number(value)||0);
     const percent=Math.min(100,Math.round(amount/target*100));
     const label=goal.querySelector('span'),progress=goal.querySelector('strong');
-    if(label)label.textContent='Target: '+(key==='approvedRewards'?money(target):count(target));
+    if(label)label.textContent='Combined target + live results';
     if(progress)progress.textContent=percent+'%';
     goal.setAttribute('aria-label',count(amount)+' of '+count(target)+' target reached');
   }
@@ -1079,7 +1079,8 @@ main>section:nth-of-type(2){background:linear-gradient(145deg,#eaf5ee 0%,#f2f8f2
       const statValues={approvedTasks:data.approved_completions,approvedRewards:data.approved_reward_total,registeredUsers:data.registered_users,activeTaskers:data.active_taskers_30d};
       ['approvedTasks','approvedRewards','registeredUsers','activeTaskers'].forEach(key=>{
         const el=document.getElementById(statIds[key]);
-        animateStat(el,statValues[key],key==='approvedRewards');
+        // Show one cumulative figure: fixed target baseline + live database total.
+        animateStat(el,statTargets[key]+Math.max(0,Number(statValues[key])||0),key==='approvedRewards');
         updateGoal(key,statValues[key]);
       });
     }else{
