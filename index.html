@@ -329,6 +329,25 @@ main>section:nth-of-type(2){background:linear-gradient(145deg,#eaf5ee 0%,#f2f8f2
 .nt-championship-promo a{display:inline-flex;align-items:center;justify-content:center;margin-top:12px;min-height:40px;padding:0 14px;border-radius:10px;background:#0b8f3c;color:#fff;font-size:12px;font-weight:850;text-decoration:none}
 @media(max-width:380px){.nt-championship-promo{padding:16px 14px;gap:11px}.nt-championship-promo .nt-cp-icon{width:46px;height:46px;flex-basis:46px}}
 </style>
+<style id="nt-home-championship-leaderboard-style">
+.nt-home-championship-leaderboard{width:min(100% - 32px,980px);margin:12px auto 32px;padding:23px 18px;border:1px solid #dce9df;border-radius:20px;background:#fff;color:#173d2a;box-shadow:0 5px 18px #123b2010}
+.nt-hcl-heading{text-align:center;margin:0 auto 17px;max-width:620px}
+.nt-hcl-kicker{color:#47725f;font-size:10px;font-weight:850;letter-spacing:1.5px}
+.nt-hcl-heading h2{margin:8px 0 7px;color:#0b3d2e;font-size:clamp(21px,5vw,27px);font-weight:900;line-height:1.2}
+.nt-hcl-heading p{margin:0;color:#647269;font-size:13px;line-height:1.6}
+.nt-hcl-boards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.nt-hcl-board{min-width:0;padding:13px;border:1px solid #e0eadb;border-radius:15px;background:#fbfef9}
+.nt-hcl-board h3{margin:0 0 9px;color:#073b2b;font-size:13px;font-weight:850}
+.nt-hcl-list{color:#758277;font-size:11px;line-height:1.6}
+.nt-hcl-row{display:flex;align-items:center;gap:8px;padding:9px 0;border-top:1px solid #eaf0e7;min-width:0}
+.nt-hcl-row:first-child{border-top:0}
+.nt-hcl-rank{width:21px;flex:0 0 21px;text-align:center;color:#647568;font-size:11px;font-weight:950}
+.nt-hcl-avatar{width:32px;height:32px;flex:0 0 32px;display:grid;place-items:center;border-radius:50%;background:#e5f1df;color:#176b36;font-size:11px;font-weight:900}
+.nt-hcl-person{min-width:0;flex:1;color:#203d2a;font-size:11px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nt-hcl-points{color:#087b37;font-size:11px;font-weight:950;white-space:nowrap}
+.nt-hcl-link{display:flex;width:max-content;max-width:100%;min-height:41px;align-items:center;justify-content:center;margin:16px auto 0;padding:0 15px;border-radius:10px;background:#0b8f3c;color:#fff;font-size:12px;font-weight:850;text-decoration:none}
+@media(max-width:620px){.nt-hcl-boards{grid-template-columns:1fr}.nt-home-championship-leaderboard{padding:19px 14px}}
+</style>
 </head>
 <body>
 
@@ -709,6 +728,24 @@ main>section:nth-of-type(2){background:linear-gradient(145deg,#eaf5ee 0%,#f2f8f2
         <p>Invite eligible Taskers and Posters, qualify through genuine activity and compete on separate leaderboards during the 40-day championship.</p>
         <a href="referrals.html">Explore the championship →</a>
       </div>
+    </section>
+    <section id="homepageChampionshipLeaderboard" class="nt-home-championship-leaderboard" aria-label="Referral Championship leaderboards">
+      <div class="nt-hcl-heading">
+        <span class="nt-hcl-kicker">THE NAIJA TASK LEADERBOARD</span>
+        <h2>Who's leading the championship?</h2>
+        <p>See the top referrers in the separate Tasker and Poster competitions.</p>
+      </div>
+      <div class="nt-hcl-boards">
+        <article class="nt-hcl-board">
+          <h3>🧑🏽‍💻 Tasker leaderboard</h3>
+          <div id="homepageChampionshipTaskers" class="nt-hcl-list" aria-live="polite">Loading verified standings…</div>
+        </article>
+        <article class="nt-hcl-board">
+          <h3>🏢 Poster leaderboard</h3>
+          <div id="homepageChampionshipPosters" class="nt-hcl-list" aria-live="polite">Loading verified standings…</div>
+        </article>
+      </div>
+      <a class="nt-hcl-link" href="referrals.html#championshipStandings">View full championship leaderboards →</a>
     </section>
   </main>
 
@@ -1293,5 +1330,43 @@ footer,body>footer{background:#063d29!important;color:#fff0c8!important;border-t
 })();
 </script>
 
+<script id="nt-home-championship-leaderboard-loader">
+(function(){
+ const url='https://jwakveeiynpakunwjzkj.supabase.co';
+ const key='sb_publishable_iT-y7ZOr_7g_SOx6ZPzR2A_ZjjnLZ6D';
+ const safe=(v)=>String(v??'').replace(/[\\u0000-\\u001f]/g,' ').trim();
+ function render(rows,id){
+  const box=document.getElementById(id);if(!box)return;
+  box.replaceChildren();
+  if(!Array.isArray(rows)||!rows.length){box.textContent='No verified qualifying points yet. Standings will appear here as eligible activity is confirmed.';return;}
+  rows.forEach(item=>{
+   const row=document.createElement('div');row.className='nt-hcl-row';
+   const rank=document.createElement('span');rank.className='nt-hcl-rank';rank.textContent='#'+Number(item.rank||0);
+   const name=safe(item.display_name)||'NAIJA TASK member';
+   const avatar=document.createElement('span');avatar.className='nt-hcl-avatar';avatar.textContent=name.split(/\\s+/).slice(0,2).map(x=>x.charAt(0)).join('').toUpperCase()||'N';
+   const person=document.createElement('span');person.className='nt-hcl-person';person.textContent=name;
+   const points=document.createElement('strong');points.className='nt-hcl-points';points.textContent=Number(item.points||0)+' pts';
+   row.append(rank,avatar,person,points);box.appendChild(row);
+  });
+ }
+ async function load(){
+  const task=document.getElementById('homepageChampionshipTaskers'),poster=document.getElementById('homepageChampionshipPosters');
+  if(!task||!poster)return;
+  if(!window.supabase?.createClient){task.textContent='Leaderboard temporarily unavailable.';poster.textContent='Leaderboard temporarily unavailable.';return;}
+  try{
+   const db=window.supabase.createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+   const results=await Promise.all([
+    db.rpc('get_referral_championship_leaderboard',{p_category:'tasker',p_limit:5}),
+    db.rpc('get_referral_championship_leaderboard',{p_category:'poster',p_limit:5})
+   ]);
+   if(results[0].error)task.textContent='Tasker standings are temporarily unavailable.';
+   else render(results[0].data,'homepageChampionshipTaskers');
+   if(results[1].error)poster.textContent='Poster standings are temporarily unavailable.';
+   else render(results[1].data,'homepageChampionshipPosters');
+  }catch(_){task.textContent='Leaderboard temporarily unavailable.';poster.textContent='Leaderboard temporarily unavailable.';}
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',load,{once:true});else load();
+})();
+</script>
 </body>
 </html>
