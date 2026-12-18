@@ -1399,7 +1399,7 @@ if(
         error:taskError
       } =
         await supabaseClient.rpc(
-          "create_poster_task_secure",
+          "create_poster_task_from_wallet",
           {
             p_task:
               taskPayload
@@ -1427,6 +1427,7 @@ if(
 
       if(
         !taskData ||
+        taskData.success !== true ||
         !taskData.id
       ){
 
@@ -1440,25 +1441,13 @@ if(
         taskData.id;
 
 
-      /* =====================================
-         FLUTTERWAVE CHECKOUT
-         The Edge Function creates the payment
-         row with a real transaction reference.
-         Never insert an empty/manual payment row
-         from this browser page.
-      ===================================== */
-
       showMessage(
-        "Job created. Opening secure Flutterwave checkout…",
+        "Task submitted successfully. ₦"+Number(taskData.funded_amount||0).toLocaleString("en-NG",{maximumFractionDigits:2})+" was deducted from your Poster Wallet. Your task is awaiting Admin review.",
         "success"
       );
-
-
-      window.location.href =
-        "poster-payment.html?task_id=" +
-        encodeURIComponent(
-          taskId
-        );
+      window.setTimeout(function(){
+        window.location.href = "poster-dashboard.html";
+      }, 1200);
 
     }
     catch(error){
@@ -1469,18 +1458,28 @@ if(
       );
 
 
+      const errorText = error.message || "Unable to create the job.";
       showMessage(
-        error.message ||
-        "Unable to create the job.",
+        errorText.startsWith("INSUFFICIENT_POSTER_BALANCE:")
+          ? errorText.replace("INSUFFICIENT_POSTER_BALANCE:","Your Poster Wallet balance is insufficient.")
+          : errorText,
         "error"
       );
+      if(errorText.startsWith("INSUFFICIENT_POSTER_BALANCE:")){
+        const depositLink=document.createElement("a");
+        depositLink.href="poster-wallet.html";
+        depositLink.textContent="Deposit Funds";
+        depositLink.style.cssText="display:inline-block;margin:12px auto 0;padding:10px 18px;border-radius:9px;background:#0b8f3c;color:#fff;font-weight:800;text-decoration:none";
+        message.appendChild(document.createElement("br"));
+        message.appendChild(depositLink);
+      }
 
 
       publishBtn.disabled =
         false;
 
       publishBtn.textContent =
-        "Continue to Payment";
+        "Submit Task";
 
     }
 
