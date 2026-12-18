@@ -84,6 +84,20 @@ async function start(){
  const roleResult=await sb.from("profiles").select("role").eq("id",user.id).maybeSingle();
  const roleMeta=user.user_metadata||{};
  const memberRole=String(roleResult.data?.role||roleMeta.role||roleMeta.user_type||roleMeta.account_type||"").trim().toLowerCase();
+ // Keep the header Back link inside the verified account workspace.
+ const workspaceBack=document.querySelector(".top .back");
+ if(workspaceBack){
+  if(["task_poster","poster","task poster"].includes(memberRole)){
+   workspaceBack.href="poster-dashboard.html";workspaceBack.textContent="← Poster Dashboard";
+  }else if(["tasker","user"].includes(memberRole)){
+   workspaceBack.href="dashboard.html";workspaceBack.textContent="← Tasker Dashboard";
+  }else if(memberRole==="admin"){
+   workspaceBack.href="admin.html";workspaceBack.textContent="← Admin";
+  }else{
+   workspaceBack.removeAttribute("href");workspaceBack.textContent="← Workspace unavailable";
+   workspaceBack.addEventListener("click",event=>event.preventDefault());
+  }
+ }
  // Fail closed when the account role cannot be verified. Never guess a role or expose the default Tasker feed.
  if(roleResult.error||!memberRole){
   app.innerHTML='<section class="panel"><h2>Verifying your account</h2><p class="muted">We could not confirm your account type right now. Your account and data are safe. Please try again.</p><button class="btn" type="button" onclick="location.reload()">Try again</button></section>';
