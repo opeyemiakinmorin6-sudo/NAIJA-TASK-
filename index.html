@@ -250,11 +250,6 @@
 @media(max-width:650px){.nt-member-growth{padding:38px 0}.nt-growth-grid{grid-template-columns:1fr;gap:11px}.nt-growth-panel{padding:15px}}
 </style>
 
-<style id="nt-temporary-leaderboard-hide">
-/* Temporarily hidden while the community grows. Existing leaderboard data and logic remain untouched. */
-#homepageTopTaskersCard,#homepageReferralLeaderboardCard{display:none!important}
-</style>
-
 <style id="nt-public-platform-stats-upgrade">
 #nt-public-platform-stats{padding-top:8px;padding-bottom:42px}
 #nt-public-platform-stats .nt-stats-heading{margin:0 auto 18px;max-width:1050px}
@@ -534,29 +529,39 @@ main>section:nth-of-type(2){background:linear-gradient(145deg,#eaf5ee 0%,#f2f8f2
       <div class="page-width">
         <div class="nt-stats-heading">
           <span class="nt-stats-kicker">NAIJA TASK COMMUNITY</span>
-          <h2 id="nt-platform-stats-title">Our Community Growth Targets</h2>
-          <p>Big milestones we're working towards, alongside verified live platform figures.</p>
+          <h2 id="nt-platform-stats-title">Our Community at a Glance</h2>
+          <p>Live platform figures from verified account and task records.</p>
         </div>
         <div class="nt-public-stats-grid">
           <article class="stat-card nt-public-stat" data-stat="approvedTasks">
             <span class="nt-stat-icon" aria-hidden="true">✓</span>
-            <div class="stat-number" id="statApprovedTasks">2,000</div>
-            <div class="stat-label">Approved Task Completions Target</div>
+            <div class="stat-number" id="statApprovedTasks">—</div>
+            <div class="stat-label">Approved Task Completions</div>
           </article>
           <article class="stat-card nt-public-stat nt-stat-gold" data-stat="approvedRewards">
             <span class="nt-stat-icon" aria-hidden="true">₦</span>
-            <div class="stat-number" id="statApprovedRewards">₦500,000</div>
-            <div class="stat-label">Approved Task Rewards Target</div>
+            <div class="stat-number" id="statApprovedRewards">—</div>
+            <div class="stat-label">Approved Task Rewards</div>
           </article>
           <article class="stat-card nt-public-stat" data-stat="registeredUsers">
             <span class="nt-stat-icon" aria-hidden="true">👥</span>
-            <div class="stat-number" id="statRegisteredUsers">7,000</div>
-            <div class="stat-label">Registered Members Target</div>
+            <div class="stat-number" id="statRegisteredUsers">—</div>
+            <div class="stat-label">Registered Members</div>
           </article>
-          <article class="stat-card nt-public-stat nt-stat-deep" data-stat="activeTaskers">
+          <article class="stat-card nt-public-stat nt-stat-deep" data-stat="taskerAccounts">
+            <span class="nt-stat-icon" aria-hidden="true">🙋</span>
+            <div class="stat-number" id="statTaskerAccounts">—</div>
+            <div class="stat-label">Tasker Accounts</div>
+          </article>
+          <article class="stat-card nt-public-stat nt-stat-gold" data-stat="posterAccounts">
+            <span class="nt-stat-icon" aria-hidden="true">🏢</span>
+            <div class="stat-number" id="statPosterAccounts">—</div>
+            <div class="stat-label">Poster Accounts</div>
+          </article>
+          <article class="stat-card nt-public-stat" data-stat="activeTaskers">
             <span class="nt-stat-icon" aria-hidden="true">⚡</span>
-            <div class="stat-number" id="statActiveTaskers">6,900</div>
-            <div class="stat-label">Active Taskers · 30-day Target</div>
+            <div class="stat-number" id="statActiveTaskers">—</div>
+            <div class="stat-label">Active Taskers · Last 30 Days</div>
           </article>
         </div>
       </div>
@@ -972,7 +977,7 @@ main>section:nth-of-type(2){background:linear-gradient(145deg,#eaf5ee 0%,#f2f8f2
 
   const referralBox=document.getElementById('homepageReferralLeaderboard');
   const referralStatus=document.getElementById('referralLeaderboardStatus');
-  const statIds={approvedTasks:'statApprovedTasks',approvedRewards:'statApprovedRewards',registeredUsers:'statRegisteredUsers',activeTaskers:'statActiveTaskers'};
+  const statIds={approvedTasks:'statApprovedTasks',approvedRewards:'statApprovedRewards',registeredUsers:'statRegisteredUsers',taskerAccounts:'statTaskerAccounts',posterAccounts:'statPosterAccounts',activeTaskers:'statActiveTaskers'};
   const topCard=document.getElementById('homepageTopTaskersCard');
   const referralCard=document.getElementById('homepageReferralLeaderboardCard');
   if(!taskBox || !rankBox) return;
@@ -1020,7 +1025,8 @@ main>section:nth-of-type(2){background:linear-gradient(145deg,#eaf5ee 0%,#f2f8f2
       db.rpc('get_public_task_previews',{p_limit:3}),
       topTaskersEnabled?db.rpc('get_tasker_leaderboard',{p_limit:5}):Promise.resolve({data:null,error:null}),
       referralLeaderboardEnabled?db.rpc('get_public_referral_leaderboard',{p_limit:5}):Promise.resolve({data:null,error:null}),
-      db.rpc('get_public_platform_totals')
+      db.rpc('get_public_platform_totals'),
+      db.rpc('get_public_member_role_totals')
     ]);
     const tasks=results[0];
     if(tasks.status==='fulfilled'&&!tasks.value.error&&Array.isArray(tasks.value.data)){
@@ -1045,23 +1051,34 @@ main>section:nth-of-type(2){background:linear-gradient(145deg,#eaf5ee 0%,#f2f8f2
       }else{state(referralBox,'Referral rankings could not be loaded right now.');referralStatus.textContent='Could not load';}
     }
     const totals=results[3];
+    const roleTotals=results[4];
+    const count=value=>new Intl.NumberFormat('en-NG',{maximumFractionDigits:0}).format(Number(value)||0);
     if(totals.status==='fulfilled'&&!totals.value.error&&Array.isArray(totals.value.data)&&totals.value.data[0]){
       const data=totals.value.data[0];
-      const count=value=>new Intl.NumberFormat('en-NG',{maximumFractionDigits:0}).format(Number(value)||0);
-      // Preserve the confirmed historical starting figures. Only growth beyond
-      // the database snapshot below is added; existing records are not double-counted.
-      const baseline={approvedTasks:7,approvedRewards:61,registeredUsers:69,activeTaskers:3};
-      const starting={approvedTasks:2000,approvedRewards:500000,registeredUsers:7000,activeTaskers:6900};
-      const growth=key=>Math.max(0,Number(data[key==='approvedTasks'?'approved_completions':key==='approvedRewards'?'approved_reward_total':key==='registeredUsers'?'registered_users':'active_taskers_30d'])-baseline[key]);
       const values={
-        approvedTasks:count(starting.approvedTasks+growth('approvedTasks')),
-        approvedRewards:money(starting.approvedRewards+growth('approvedRewards')),
-        registeredUsers:count(starting.registeredUsers+growth('registeredUsers')),
-        activeTaskers:count(starting.activeTaskers+growth('activeTaskers'))
+        approvedTasks:count(data.approved_completions),
+        approvedRewards:money(data.approved_reward_total),
+        registeredUsers:count(data.registered_users),
+        activeTaskers:count(data.active_taskers_30d)
       };
-      Object.entries(statIds).forEach(([key,id])=>{const el=document.getElementById(id);if(el)el.textContent=values[key];});
+      ['approvedTasks','approvedRewards','registeredUsers','activeTaskers'].forEach(key=>{
+        const el=document.getElementById(statIds[key]);if(el)el.textContent=values[key];
+      });
     }else{
-      Object.values(statIds).forEach(id=>{const el=document.getElementById(id);if(el)el.textContent='—';});
+      ['approvedTasks','approvedRewards','registeredUsers','activeTaskers'].forEach(key=>{
+        const el=document.getElementById(statIds[key]);if(el)el.textContent='—';
+      });
+    }
+    if(roleTotals.status==='fulfilled'&&!roleTotals.value.error&&Array.isArray(roleTotals.value.data)&&roleTotals.value.data[0]){
+      const roles=roleTotals.value.data[0];
+      const taskers=document.getElementById(statIds.taskerAccounts);
+      const posters=document.getElementById(statIds.posterAccounts);
+      if(taskers)taskers.textContent=count(roles.tasker_accounts);
+      if(posters)posters.textContent=count(roles.poster_accounts);
+    }else{
+      ['taskerAccounts','posterAccounts'].forEach(key=>{
+        const el=document.getElementById(statIds[key]);if(el)el.textContent='—';
+      });
     }
   }
   load();
