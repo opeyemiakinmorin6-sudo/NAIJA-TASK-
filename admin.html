@@ -5679,6 +5679,41 @@ async function handleAdminAuthSession(session) {
   }
 }
 
+
+// Revalidate protected Admin content when Android/browser restores this page
+// from the back-forward cache. A cached dashboard must never bypass role checks.
+window.addEventListener("pageshow", async (event) => {
+  if (!event.persisted) return;
+  const app = $("app");
+  if (app) app.classList.add("hidden");
+  appShownForUser = null;
+  currentUser = null;
+  setLoading(true, "Rechecking administrator access...");
+  try {
+    const { data, error } = await withTimeout(
+      supabaseClient.auth.getUser(),
+      10000,
+      "Administrator session recheck"
+    );
+    if (error || !data?.user) {
+      showLogin("Your administrator session is no longer active. Please sign in again.");
+      return;
+    }
+    const allowed = await verifyAdmin(data.user.id);
+    if (!allowed) {
+      try { await supabaseClient.auth.signOut({ scope: "local" }); } catch (_) {}
+      showLogin("This account does not have active administrator access.");
+      return;
+    }
+    currentUser = data.user;
+    showAdminApp();
+  } catch (error) {
+    showLogin("We could not revalidate administrator access. Please sign in again.");
+  } finally {
+    setLoading(false);
+  }
+});
+
 function registerAdminAuthStateListener() {
   if (adminAuthListenerRegistered || !supabaseClient?.auth) return;
   adminAuthListenerRegistered = true;
