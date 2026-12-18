@@ -356,7 +356,7 @@ async function handlePosterWalletDepositTransaction(transactionId: string, webho
     if (admins?.length) await db.from("admin_notifications").insert(admins.map((a: any) => ({
       user_id: a.user_id, type: "poster_wallet_deposit_review", title: "Poster deposit needs review",
       message: "Flutterwave reports a successful payment for deposit #" + deposit.id + ", but its amount or currency does not match. The Poster Wallet was not credited.",
-      severity: "important", action_url: "/admin.html#payments", event_key: eventKey
+      severity: "important", action_url: "/admin.html", event_key: eventKey
     })));
     return { status: "review_required", deposit_id: deposit.id };
   }
