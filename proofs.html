@@ -201,7 +201,7 @@ async function load(){
     const {data:profile,error:profileError}=await db.from("profiles").select("role").eq("id",auth.user.id).maybeSingle();
     if(profileError)throw profileError;
     const role=String(profile?.role||"").trim().toLowerCase();
-    if(role==="task_poster"||role==="poster"){location.replace("poster-dashboard.html");return;}
+    if(role==="task_poster"||role==="poster"){showMessage("Proof history is reserved for Tasker accounts. Your Poster workspace remains separate.","error");$("submissionList").innerHTML='<div class="empty"><strong>Tasker section</strong>Proof submissions are available only in a Tasker account.</div>';return;}
     if(role==="admin"){location.replace("admin.html");return;}
     if(!["tasker","user"].includes(role)){await db.auth.signOut();location.replace("login.html");return;}
     let result=await db.from("task_submissions")
