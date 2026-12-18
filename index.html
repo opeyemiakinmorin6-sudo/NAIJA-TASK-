@@ -1013,6 +1013,22 @@ main>section:nth-of-type(2){background:linear-gradient(145deg,#eaf5ee 0%,#f2f8f2
     const amount=document.createElement('strong');amount.className='leader-amount';amount.textContent=money(person.total_earned);
     row.append(rank,name,amount);return row;
   }
+  function animateStat(el,target,isMoney){
+    if(!el)return;
+    const end=Math.max(0,Number(target)||0);
+    const duration=950,start=performance.now();
+    const formatter=isMoney
+      ? value=>new Intl.NumberFormat('en-NG',{style:'currency',currency:'NGN',maximumFractionDigits:0}).format(value)
+      : value=>new Intl.NumberFormat('en-NG',{maximumFractionDigits:0}).format(value);
+    el.textContent=formatter(0);
+    function frame(now){
+      const progress=Math.min(1,(now-start)/duration);
+      const eased=1-Math.pow(1-progress,3);
+      el.textContent=formatter(Math.round(end*eased));
+      if(progress<1)requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
   function referralRow(person){
     const row=document.createElement('div');row.className='leader-row';
     const rank=document.createElement('span');rank.className='leader-rank';rank.textContent='#'+person.rank;
@@ -1066,19 +1082,14 @@ main>section:nth-of-type(2){background:linear-gradient(145deg,#eaf5ee 0%,#f2f8f2
     const count=value=>new Intl.NumberFormat('en-NG',{maximumFractionDigits:0}).format(Number(value)||0);
     if(totals.status==='fulfilled'&&!totals.value.error&&Array.isArray(totals.value.data)&&totals.value.data[0]){
       const data=totals.value.data[0];
-      const values={
-        approvedTasks:count(data.approved_completions),
-        approvedRewards:money(data.approved_reward_total),
-        registeredUsers:count(data.registered_users),
-        activeTaskers:count(data.active_taskers_30d)
-      };
-      ['approvedTasks','approvedRewards','registeredUsers','activeTaskers'].forEach(key=>{
-        const el=document.getElementById(statIds[key]);if(el)el.textContent=values[key];
+      const values={approvedTasks:data.approved_completions,approvedRewards:data.approved_reward_total,activeTaskers:data.active_taskers_30d};
+      ['approvedTasks','approvedRewards','activeTaskers'].forEach(key=>{
+        const el=document.getElementById(statIds[key]);animateStat(el,values[key],key==='approvedRewards');
         const sourceKey={approvedTasks:'approved_completions',approvedRewards:'approved_reward_total',registeredUsers:'registered_users',activeTaskers:'active_taskers_30d'}[key];
         updateGoal(key,data[sourceKey]);
       });
     }else{
-      ['approvedTasks','approvedRewards','registeredUsers','activeTaskers'].forEach(key=>{
+      ['approvedTasks','approvedRewards','activeTaskers'].forEach(key=>{
         const el=document.getElementById(statIds[key]);if(el)el.textContent='—';
         updateGoal(key,0);
       });
@@ -1087,12 +1098,12 @@ main>section:nth-of-type(2){background:linear-gradient(145deg,#eaf5ee 0%,#f2f8f2
       const roles=roleTotals.value.data[0];
       const taskers=document.getElementById(statIds.taskerAccounts);
       const posters=document.getElementById(statIds.posterAccounts);
-      if(taskers)taskers.textContent=count(roles.tasker_accounts);
-      if(posters)posters.textContent=count(roles.poster_accounts);
+      animateStat(taskers,roles.tasker_accounts,false);
+      animateStat(posters,roles.poster_accounts,false);
       // Registered Members is the live sum of genuine Tasker and Poster accounts.
       const memberTotal=Number(roles.tasker_accounts||0)+Number(roles.poster_accounts||0);
       const members=document.getElementById(statIds.registeredUsers);
-      if(members)members.textContent=count(memberTotal);
+      animateStat(members,memberTotal,false);
       updateGoal('registeredUsers',memberTotal);
     }else{
       ['taskerAccounts','posterAccounts'].forEach(key=>{
