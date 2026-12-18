@@ -323,6 +323,62 @@ async function handlePosterTaskTransaction(transactionId: string, webhookRef: st
   };
 }
 
+
+async function handlePosterWalletDepositTransaction(transactionId: string, webhookRef: string) {
+  const { data: deposit, error } = await db.from("deposits")
+    .select("id,user_id,amount,payment_method,reference,status,currency")
+    .eq("reference", webhookRef).maybeSingle();
+  if (error) throw new Error("Could not locate the Poster Wallet deposit.");
+  if (!deposit) return { ignored: true, reason: "No Poster Wallet deposit uses this reference." };
+  if (String(deposit.payment_method || "").toLowerCase() !== "flutterwave") return { ignored: true, reason: "This is not a Flutterwave Poster Wallet deposit." };
+
+  const tx = await verifyWithFlutterwave(transactionId);
+  const verifiedId = String(tx.id || ""), verifiedRef = String(tx.tx_ref || ""), providerStatus = String(tx.status || "").toLowerCase();
+  if (verifiedId !== transactionId || verifiedRef !== String(deposit.reference)) throw new Error("Flutterwave transaction identity did not match the Poster Wallet deposit.");
+
+  if (providerStatus !== "successful") {
+    if (["failed","cancelled","canceled","expired","declined"].includes(providerStatus)) {
+      await db.from("deposits").update({ status: "failed", provider_status: providerStatus, updated_at: new Date().toISOString() })
+        .eq("id", deposit.id).eq("status", "pending");
+      return { status: "failed", deposit_id: deposit.id };
+    }
+    await db.from("deposits").update({ provider_status: providerStatus || "pending", updated_at: new Date().toISOString() })
+      .eq("id", deposit.id).eq("status", "pending");
+    return { status: "pending", deposit_id: deposit.id };
+  }
+
+  const amountMatches = Math.round(Number(tx.amount) * 100) === Math.round(Number(deposit.amount) * 100);
+  const currencyMatches = String(tx.currency || "").toUpperCase() === "NGN";
+  if (!amountMatches || !currencyMatches) {
+    await db.from("deposits").update({ provider_status: "review_required", updated_at: new Date().toISOString() }).eq("id", deposit.id);
+    const { data: admins } = await db.from("admin_users").select("user_id").eq("active", true);
+    const eventKey = "poster-wallet-deposit-mismatch:" + deposit.id + ":" + verifiedId;
+    if (admins?.length) await db.from("admin_notifications").insert(admins.map((a: any) => ({
+      user_id: a.user_id, type: "poster_wallet_deposit_review", title: "Poster deposit needs review",
+      message: "Flutterwave reports a successful payment for deposit #" + deposit.id + ", but its amount or currency does not match. The Poster Wallet was not credited.",
+      severity: "important", action_url: "/admin.html#payments", event_key: eventKey
+    })));
+    return { status: "review_required", deposit_id: deposit.id };
+  }
+
+  const ledger = { transaction_id: verifiedId, payment_table: "deposits", payment_record_id: String(deposit.id),
+    tx_ref: String(deposit.reference), user_id: deposit.user_id, amount: Number(deposit.amount), currency: "NGN" };
+  const { error: ledgerError } = await db.from("flutterwave_transaction_ledger").insert(ledger);
+  if (ledgerError) {
+    const { data: old } = await db.from("flutterwave_transaction_ledger").select("*").eq("transaction_id", verifiedId).maybeSingle();
+    if (!old || old.payment_table !== "deposits" || String(old.payment_record_id) !== String(deposit.id) ||
+      old.tx_ref !== deposit.reference || old.user_id !== deposit.user_id ||
+      Math.round(Number(old.amount) * 100) !== Math.round(Number(deposit.amount) * 100) || old.currency !== "NGN") {
+      throw new Error("Flutterwave transaction is already linked to a different payment.");
+    }
+  }
+  const { data: credited, error: creditError } = await db.rpc("credit_verified_poster_deposit", {
+    p_deposit_id: Number(deposit.id), p_tx_ref: String(deposit.reference), p_transaction_id: verifiedId
+  });
+  if (creditError || !credited?.success) throw new Error("Verified Poster Wallet deposit could not be credited; webhook retry is required.");
+  return { status: "successful", deposit_id: deposit.id, wallet_credited: true, balance: credited.balance };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json({ success: false, error: "Use POST." }, 405);
   if (!SUPABASE_URL || !SERVICE_KEY || !FLW_SECRET_KEY) {
@@ -347,6 +403,10 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
+    const depositResult = await handlePosterWalletDepositTransaction(transactionId, webhookRef);
+    if (!depositResult.ignored) {
+      return json({ success: true, ...depositResult });
+    }
     const posterResult = await handlePosterTaskTransaction(transactionId, webhookRef);
     if (!posterResult.ignored) {
       return json({ success: true, ...posterResult });
