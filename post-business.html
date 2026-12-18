@@ -491,14 +491,15 @@ textarea{min-height:112px;line-height:1.5}
       Service pricing is calculated automatically.
     </div>
 
-    <label for="slots">Number of Taskers needed</label>
+    <label for="slots">Number of Taskers needed (minimum 30)</label>
 
     <input
       id="slots"
       type="number"
-      min="1"
+      min="30"
       step="1"
-      placeholder="Example: 50"
+      value="30"
+      placeholder="Minimum 30 slots"
     >
 
     <div class="money-box">
@@ -863,8 +864,8 @@ function updateRewardRules(){
    FUNDING
 ========================================= */
 
-let posterPricing = {minimumSlots:10,posterFee:0,fastFee:500,priorityFee:1000};
-let servicePricing = {social:{},business:{},min_slots:10,max_price:1000000,fast_fee:500,priority_fee:1000};
+let posterPricing = {minimumSlots:30,posterFee:0,fastFee:500,priorityFee:1000};
+let servicePricing = {social:{},business:{},min_slots:30,max_price:1000000,fast_fee:500,priority_fee:1000};
 function selectedTaskKind(){return "business_job";}
 function socialPriceKey(category){return ({website:"website_blog",app_download:"app_testing",survey:"survey_task"})[category] || category;}
 function priceItem(group,key){const item=(servicePricing[group]||{})[key];if(!item)return {poster_price:0,enabled:false};const poster=Number(item.poster_price)||0;return {poster_price:poster,enabled:item.enabled===true&&poster>=1};}
@@ -1485,11 +1486,11 @@ async function loadPosterPricing(){
   const saved=data||{};
   servicePricing={
    social:saved.social||{},business:saved.business||{},
-   min_slots:Math.max(10,Number(saved.min_slots)||10),
+   min_slots:Math.max(30,Number(saved.min_slots)||30),
    max_price:Math.min(1000000,Math.max(1,Number(saved.max_price)||1000000)),
    fast_fee:Number(saved.fast_fee??500),priority_fee:Number(saved.priority_fee??1000)
   };
-  posterPricing.minimumSlots=Math.max(10,Number(saved.minimum_poster_task_slots)||servicePricing.min_slots||10);
+  posterPricing.minimumSlots=Math.max(30,Number(saved.minimum_poster_task_slots)||servicePricing.min_slots||30);
   posterPricing.posterFee=0;
   posterPricing.fastFee=servicePricing.fast_fee;
   posterPricing.priorityFee=servicePricing.priority_fee;
