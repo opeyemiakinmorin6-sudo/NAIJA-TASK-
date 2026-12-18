@@ -770,7 +770,18 @@ main{max-width:1040px!important;padding:20px 16px 104px!important}
 
 
 <main>
-<section class="nt-championship-promo" aria-label="NAIJA TASK Referral Championship"><span class="nt-cp-kicker">🏆 OFFICIAL TOURNAMENT ANNOUNCEMENT</span><h2>THE NAIJA TASK 40-DAY REFERRAL CHAMPIONSHIP IS HERE!</h2><p>Invite genuine people to join NAIJA TASK, help them get started and compete for the top positions. Taskers and Posters have separate leaderboards. Your normal referral rewards continue too.</p><div class="nt-cp-meta"><span>📅 20 DEC 2026 – 28 JAN 2027</span><span>👥 TASKER & POSTER CATEGORIES</span><span>🏅 LIVE RANKINGS</span></div><a href="/referrals.html#christmasReferralChampionship">VIEW TOURNAMENT & LEADERBOARD →</a></section>
+<section class="nt-championship-promo" aria-label="NAIJA TASK Referral Championship">
+ <span class="nt-cp-kicker">🏆 LIVE · 40-DAY REFERRAL CHAMPIONSHIP</span>
+ <h2>₦1,000,000 ANNOUNCED PRIZE POOL</h2>
+ <p>Tasker and Poster categories compete separately. The announced target is ₦500,000 for each category. Invite genuine members and help them qualify to appear on the live standings below.</p>
+ <div class="nt-cp-meta"><span>🟢 Competition is active</span><span>🧑🏽‍💻 Tasker · ₦500,000</span><span>🏢 Poster · ₦500,000</span></div>
+ <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:14px">
+  <div style="padding:12px;border:1px solid #ffffff45;border-radius:12px;background:#ffffff12"><strong style="display:block;color:#fff;font-size:13px">🧑🏽‍💻 Tasker leaderboard</strong><div id="ntDashTaskerBoard" style="margin-top:8px;color:#fff;font-size:12px">Loading verified contestants…</div></div>
+  <div style="padding:12px;border:1px solid #ffffff45;border-radius:12px;background:#ffffff12"><strong style="display:block;color:#fff;font-size:13px">🏢 Poster leaderboard</strong><div id="ntDashPosterBoard" style="margin-top:8px;color:#fff;font-size:12px">Loading verified contestants…</div></div>
+ </div>
+ <p style="margin-top:10px;font-size:10px;color:#e8f3e8">Prize pool announcement: ₦1,000,000 is a target amount and is not yet funded or secured. Payouts will depend on confirmed funding. Only verified qualifying activity earns points.</p>
+ <a href="/referrals.html#christmasReferralChampionship">OPEN CHAMPIONSHIP DETAILS →</a>
+</section>
 
 
   <div id="errorBox" class="error"></div>
@@ -1137,6 +1148,31 @@ const supabaseClient =
     SUPABASE_KEY,
     { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } }
   );
+
+// Public, read-only championship standings inside each member dashboard.
+(function(){
+ async function loadChampionshipDashboardBoards(){
+  const targets=[["tasker","ntDashTaskerBoard"],["poster","ntDashPosterBoard"]];
+  for(const [category,id] of targets){
+   const box=document.getElementById(id);if(!box)continue;
+   try{
+    const {data,error}=await supabaseClient.rpc("get_referral_championship_leaderboard",{p_category:category,p_limit:5});
+    if(error)throw error;
+    if(!Array.isArray(data)||!data.length){
+     box.innerHTML='<div style="padding:8px 0;color:#f0f7ed">No contestants yet. Be the first to qualify!</div>';
+     continue;
+    }
+    box.innerHTML=data.map((person,index)=>{
+     const name=String(person.display_name||"Member").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+     return '<div style="display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-top:1px solid #ffffff35"><span>'+String(index+1)+'. '+name+'</span><strong>'+Number(person.points||0)+' pts</strong></div>';
+    }).join("");
+   }catch(error){box.textContent="Standings are temporarily unavailable.";}
+  }
+ }
+ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",loadChampionshipDashboardBoards,{once:true});
+ else loadChampionshipDashboardBoards();
+})();
+
 
 let posterNotificationChannel=null;
 async function setupPosterNotificationBadge(user){
