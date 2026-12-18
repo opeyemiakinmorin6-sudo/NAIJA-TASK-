@@ -975,11 +975,18 @@ main>section:nth-of-type(2){background:linear-gradient(145deg,#eaf5ee 0%,#f2f8f2
     const goal=document.getElementById('goal'+key.charAt(0).toUpperCase()+key.slice(1));
     if(!goal)return;
     const target=statTargets[key],amount=Math.max(0,Number(value)||0);
-    const percent=Math.min(100,Math.round(amount/target*100));
+    const percent=Math.min(100,(amount/target)*100);
+    const formatCount=n=>new Intl.NumberFormat('en-NG',{maximumFractionDigits:0}).format(Number(n)||0);
+    const formatValue=n=>key==='approvedRewards'?money(n):formatCount(n);
     const label=goal.querySelector('span'),progress=goal.querySelector('strong');
-    if(label)label.textContent='Combined target + live results';
-    if(progress)progress.textContent=percent+'%';
-    goal.setAttribute('aria-label',count(amount)+' of '+count(target)+' target reached');
+    if(label)label.textContent='Target: '+formatValue(target)+' · Live added: +'+formatValue(amount);
+    if(progress)progress.textContent=percent.toFixed(2)+'%';
+    let track=goal.querySelector('.nt-stat-progress-track');
+    if(!track){track=document.createElement('span');track.className='nt-stat-progress-track';track.setAttribute('aria-hidden','true');goal.appendChild(track);}
+    let fill=track.querySelector('i');
+    if(!fill){fill=document.createElement('i');track.appendChild(fill);}
+    fill.style.width=Math.min(100,percent)+'%';
+    goal.setAttribute('aria-label',formatValue(amount)+' live added to '+formatValue(target)+' starting target; '+percent.toFixed(2)+' percent live progress');
   }
   const topCard=document.getElementById('homepageTopTaskersCard');
   const referralCard=document.getElementById('homepageReferralLeaderboardCard');
@@ -1507,5 +1514,18 @@ footer,body>footer{background:#063d29!important;color:#fff0c8!important;border-t
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',load,{once:true});else load();
 })();
 </script>
+
+<style id="nt-home-live-stats-clarity">
+#nt-public-platform-stats .nt-public-stats-grid{align-items:stretch!important}
+#nt-public-platform-stats .nt-public-stat{display:flex!important;flex-direction:column!important;justify-content:flex-start!important;min-height:154px!important;padding:15px 13px 13px!important}
+#nt-public-platform-stats .nt-public-stat .stat-number{display:block!important;min-height:34px!important;font-variant-numeric:tabular-nums!important;overflow-wrap:anywhere!important}
+#nt-public-platform-stats .nt-public-stat .stat-label{display:block!important;min-height:32px!important;margin-top:6px!important;font-size:12px!important;line-height:1.35!important;color:#344d3b!important}
+#nt-public-platform-stats .nt-stat-goal{display:flex!important;flex-wrap:wrap!important;align-items:center!important;justify-content:space-between!important;gap:6px!important;margin-top:auto!important;padding-top:9px!important;border-top:1px solid #e6ecdf!important;color:#647568!important;font-size:9px!important;line-height:1.35!important}
+#nt-public-platform-stats .nt-stat-goal>span:first-child{display:block!important;min-width:0!important;max-width:100%!important;overflow-wrap:anywhere!important}
+#nt-public-platform-stats .nt-stat-goal>strong{flex:0 0 auto!important;margin-left:auto!important;padding:3px 6px!important;border-radius:7px!important;background:#e5f3e5!important;color:#087b43!important;font-size:9px!important;font-weight:950!important}
+#nt-public-platform-stats .nt-stat-progress-track{display:block!important;position:relative!important;flex:0 0 100%!important;width:100%!important;height:5px!important;overflow:hidden!important;border-radius:99px!important;background:#e7eee5!important}
+#nt-public-platform-stats .nt-stat-progress-track i{display:block!important;height:100%!important;max-width:100%!important;border-radius:99px!important;background:linear-gradient(90deg,#087b43,#b6df39)!important;transition:width .5s ease!important}
+@media(max-width:380px){#nt-public-platform-stats .nt-public-stat{min-height:158px!important;padding:13px 10px!important}#nt-public-platform-stats .nt-public-stat .stat-label{font-size:11px!important}#nt-public-platform-stats .nt-stat-goal{font-size:8px!important}}
+</style>
 </body>
 </html>
