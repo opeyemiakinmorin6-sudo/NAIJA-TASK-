@@ -1757,16 +1757,36 @@ function goTo(page){
 
 $("backBtn").addEventListener(
   "click",
-  ()=>{
-    if(["poster","task_poster"].includes(verifiedProfileRole)){
-      window.location.href = "poster-dashboard.html";
+  async ()=>{
+    // Re-check the saved account role at the moment of navigation. Do not
+    // trust a stale referrer or a role value left over from another workspace.
+    let role = String(verifiedProfileRole || "").trim().toLowerCase();
+    try {
+      const { data: authData } = await supabaseClient.auth.getUser();
+      const userId = authData?.user?.id || currentUser?.id;
+      if (userId) {
+        const { data: freshProfile, error: roleError } = await supabaseClient
+          .from("profiles")
+          .select("role")
+          .eq("id", userId)
+          .maybeSingle();
+        if (!roleError && freshProfile?.role) {
+          role = String(freshProfile.role).trim().toLowerCase();
+          verifiedProfileRole = role;
+        }
+      }
+    } catch (_) {}
+    if (["poster","task_poster"].includes(role)) {
+      window.location.replace("poster-dashboard.html");
       return;
     }
-    if(document.referrer){
-      history.back();
-    }else{
-      window.location.href = "dashboard.html";
+    if (["tasker","user"].includes(role)) {
+      window.location.replace("dashboard.html");
+      return;
     }
+    // Unknown role: stay on the page rather than sending the account into
+    // the wrong workspace.
+    showMessage("We couldn't confirm your account type. Please refresh and try again.", "error");
   }
 );
 
