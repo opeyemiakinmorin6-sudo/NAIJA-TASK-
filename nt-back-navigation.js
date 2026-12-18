@@ -10,31 +10,9 @@
     }
     const markNavigating=()=>document.documentElement.classList.add("nt-page-leaving");
     const file = (location.pathname.split("/").pop() || "index.html").toLowerCase();
-    const isWorkspaceRoot=["dashboard.html","poster-dashboard.html","admin.html"].includes(file);
-    /* A workspace root needs its own same-URL history entry, including after refresh.
-       This makes the first browser Back action stay inside the signed-in workspace. */
-    const armWorkspaceBackGuard=(force=false)=>{
-      if(!isWorkspaceRoot)return;
-      if(force||!history.state?.ntDashboardStay){
-        history.pushState({...(history.state||{}),ntDashboardStay:true},"",location.href);
-      }
-    };
-    if(isWorkspaceRoot){
-      /* A reload preserves history.state, so force one new guard for this document. */
-      armWorkspaceBackGuard(true);
-      if(!window.__ntDashboardStayGuardInstalled){
-        window.__ntDashboardStayGuardInstalled=true;
-        window.addEventListener("popstate",()=>{
-          /* Re-arm after Back consumes the guard entry. */
-          armWorkspaceBackGuard(true);
-        });
-        window.addEventListener("pageshow",()=>{
-          document.documentElement.classList.remove("nt-page-leaving");
-          armWorkspaceBackGuard(false);
-        });
-      }
-      return;
-    }
+    /* Do not trap Android/browser Back on workspace roots. Native history should
+       return to the actual previous page. Admin content is independently
+       revalidated on BFCache restoration in admin.html. */
     document.addEventListener("click",event=>{
       const link=event.target.closest && event.target.closest("a[href]");
       if(!link||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||link.target==="_blank"||link.hasAttribute("download"))return;
