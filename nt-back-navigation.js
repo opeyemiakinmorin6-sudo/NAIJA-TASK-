@@ -71,14 +71,30 @@
           !/(^|\/)(login|poster-login|admin-login|signup|poster-signup)(\.html)?([?#]|$)/i.test(url.pathname);
       } catch (_) {}
       markNavigating();
-      // Poster workspace pages must never follow a stale Tasker dashboard
-      // referrer. Their Back action always returns to the Poster workspace.
-      if (posterFiles.includes(file)) {
-        location.href = "poster-dashboard.html";
-        return;
-      }
-      if (safeReferrer && history.length > 1) history.back();
-      else location.href = fallback;
+      // Never let a shared Back control follow browser history into another
+      // account workspace. Resolve the signed-in account role first.
+      (async()=>{
+        try{
+          const client=window.supabaseClient||window.supabase;
+          if(client&&typeof client.from==="function"){
+            const auth=await client.auth.getUser();
+            const user=auth.data?.user;
+            if(user){
+              const profile=await client.from("profiles").select("role").eq("id",user.id).maybeSingle();
+              const role=String(profile.data?.role||"").trim().toLowerCase();
+              if(["poster","task_poster","task poster"].includes(role)){location.href="poster-dashboard.html";return;}
+              if(["tasker","user"].includes(role)){location.href="dashboard.html";return;}
+              if(role==="admin"){location.href="admin.html";return;}
+            }
+          }
+        }catch(_){}
+        // If role lookup is unavailable, stay within the page's known workspace.
+        if(posterFiles.includes(file)){location.href="poster-dashboard.html";return;}
+        if(file==="poster-dashboard.html"){location.href="poster-dashboard.html";return;}
+        if(file==="dashboard.html"){location.href="dashboard.html";return;}
+        if(safeReferrer&&history.length>1)history.back();
+        else location.href=fallback;
+      })();
     });
 
     const style = document.createElement("style");
