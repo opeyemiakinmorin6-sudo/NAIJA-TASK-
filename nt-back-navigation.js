@@ -71,6 +71,12 @@
           !/(^|\/)(login|poster-login|admin-login|signup|poster-signup)(\.html)?([?#]|$)/i.test(url.pathname);
       } catch (_) {}
       markNavigating();
+      // Poster workspace pages must never follow a stale Tasker dashboard
+      // referrer. Their Back action always returns to the Poster workspace.
+      if (posterFiles.includes(file)) {
+        location.href = "poster-dashboard.html";
+        return;
+      }
       if (safeReferrer && history.length > 1) history.back();
       else location.href = fallback;
     });
