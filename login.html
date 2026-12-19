@@ -158,7 +158,6 @@ byId("forgotForm")?.addEventListener("submit",async event=>{event.preventDefault
 const googleSignInButton=document.getElementById("googleSignInBtn");
 if(googleSignInButton){
  googleSignInButton.addEventListener("click",async()=>{
-  if(!requireNaijaCaptcha())return;
   googleSignInButton.disabled=true;
   googleSignInButton.textContent="Connecting to Google…";
   try{
@@ -166,7 +165,7 @@ if(googleSignInButton){
    const redirectTo="https://naijatask.com.ng/auth-callback.html?role="+encodeURIComponent(ROLE)+"&flow=google";
    const {error}=await client.auth.signInWithOAuth({
     provider:"google",
-    options:{redirectTo,captchaToken:ntTurnstileToken,queryParams:{prompt:"select_account"}}
+    options:{redirectTo,queryParams:{prompt:"select_account"}}
    });
    if(error)throw error;
   }catch(error){
