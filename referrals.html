@@ -134,7 +134,7 @@ h1{font-size:clamp(30px,7vw,46px);line-height:1.04;letter-spacing:-1.7px;margin:
   <div class="championship-countdown"><div><strong id="championshipCountdownLabel">Competition starts in</strong><small>Starts 20 December 2026 · Nigeria time · Ends 28 January 2027</small></div><div class="championship-clock" id="championshipCountdown">Loading…</div></div>
   <div class="championship-categories">
    <article class="championship-category"><h3>🧑🏽‍💻 Tasker Championship</h3><p>One point for each referred Tasker when their account activation is successfully verified.</p></article>
-   <article class="championship-category"><h3>🏢 Poster Championship</h3><p>Qualifying verified Poster activity is counted only on the Poster board.</p></article>
+   <article class="championship-category"><h3>🏢 Poster Championship</h3><p>Earn 1 Poster point when a referred Poster publishes a paid campaign that is successfully verified.</p></article>
    <article class="championship-category"><h3>💎 VIP Championship</h3><p>Earn 5 VIP points when a person referred by you completes a successfully verified VIP membership purchase. Signups alone do not count.</p></article>
   </div>
   <div class="championship-actions">
@@ -268,10 +268,10 @@ function escapeHtml(value){
 async function loadReferralCentre(){
  const {data:{user},error:userError}=await db.auth.getUser();
  if(userError||!user){location.replace("login.html?next="+encodeURIComponent("referrals.html"));return;}
- const {data:profile,error:profileError}=await db.from("profiles").select("referral_code,role,is_vip").eq("id",user.id).single();
+ const {data:profile,error:profileError}=await db.from("profiles").select("referral_code,role,is_vip,vip_expires_at").eq("id",user.id).single();
  if(profileError||!profile||!profile.referral_code){document.body.style.visibility="visible";setMessage("We could not load your referral code. Refresh the page or contact support.");return;}
  const code=encodeURIComponent(profile.referral_code);
- const isVip=profile.is_vip===true;
+ const isVip=profile.is_vip===true&&!!profile.vip_expires_at&&new Date(profile.vip_expires_at).getTime()>Date.now();
  const isPoster=["task_poster","poster"].includes(String(profile.role||"").trim().toLowerCase());
  await loadChampionshipBoards();
  const referralWalletLink=byId("referralWalletLink");
