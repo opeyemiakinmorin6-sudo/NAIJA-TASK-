@@ -1040,6 +1040,10 @@ td,th{padding:13px 11px}
     🛡️ Security
   </button>
 
+  <button class="nav-btn" data-page="verified-usernames" onclick="navigate('verified-usernames')">
+    ✅ Verified Usernames
+  </button>
+
   <button
     class="nav-btn"
     data-page="settings"
@@ -3419,6 +3423,27 @@ td,th{padding:13px 11px}
     <div class="empty">Open this page to load switches.</div>
   </div>
 
+</section>
+
+<section id="page-verified-usernames" class="page">
+  <div class="page-header">
+    <div><h2>Verified Usernames</h2><p>View member social accounts that have been marked as verified.</p></div>
+    <button class="primary" type="button" onclick="loadVerifiedUsernames()">Refresh</button>
+  </div>
+  <div class="notice">This section is read-only. A verified username confirms the account verification record; it does not mean a task has been completed or approved.</div>
+  <div class="grid grid-3" style="margin-bottom:14px">
+    <div class="card"><div class="stat-label">Verified usernames loaded</div><div class="stat-value" id="verifiedUsernameCount">—</div></div>
+    <div class="card"><div class="stat-label">Members represented</div><div class="stat-value" id="verifiedUsernameMemberCount">—</div></div>
+    <div class="card"><div class="stat-label">Needs re-verification</div><div class="stat-value" id="verifiedUsernameRecheckCount">—</div></div>
+  </div>
+  <div class="card">
+    <div class="form-grid" style="align-items:end;margin-bottom:12px">
+      <div><label for="verifiedUsernameSearch">Search member, username or phone</label><input id="verifiedUsernameSearch" type="search" placeholder="Search verified accounts…" oninput="renderVerifiedUsernames()"></div>
+      <div><label for="verifiedUsernamePlatform">Platform</label><select id="verifiedUsernamePlatform" onchange="renderVerifiedUsernames()"><option value="">All platforms</option></select></div>
+    </div>
+    <div id="verifiedUsernameStatus" class="small" style="margin:8px 0 12px">Loading verified usernames…</div>
+    <div class="table-wrap"><table style="min-width:850px"><thead><tr><th>Member</th><th>Platform</th><th>Verified username</th><th>Verification date</th><th>Method</th><th>Record status</th><th>Profile</th></tr></thead><tbody id="verifiedUsernamesBody"><tr><td colspan="7" class="empty">Loading verified usernames…</td></tr></tbody></table></div>
+  </div>
 </section>
 
 <section id="page-storage" class="page">
@@ -5870,7 +5895,7 @@ function navigate(page) {
     "airtime-data": () => loadAirtime(),
     integrity: () => runIntegrityChecks(),
     activity: () => loadAdminActivity(),
-    storage: () => loadStorageBuckets(),
+    "verified-usernames": () => loadVerifiedUsernames(),\n    storage: () => loadStorageBuckets(),
     "admin-activity": () => loadAdminActivity()
   };
 
@@ -14466,6 +14491,87 @@ async function saveServicePricing(){
 }
 
 
+
+/* VERIFIED USERNAMES — read-only admin view of social account verification records. */
+let verifiedUsernameRows = [];
+
+async function loadVerifiedUsernames() {
+  const status = $("verifiedUsernameStatus");
+  const body = $("verifiedUsernamesBody");
+  if (status) status.textContent = "Loading verified usernames…";
+  if (body) body.innerHTML = '<tr><td colspan="7" class="empty">Loading verified usernames…</td></tr>';
+  try {
+    if (!currentUser) throw new Error("Admin session expired. Sign in again.");
+    const { data: accounts, error } = await supabaseClient
+      .from("social_accounts")
+      .select("id,user_id,platform,username,profile_url,verification_method,verification_status,verified_at,ownership_verified_at,reverify_required,updated_at,created_at")
+      .eq("verification_status", "verified")
+      .order("verified_at", { ascending: false, nullsFirst: false })
+      .limit(1000);
+    if (error) throw error;
+    const rows = Array.isArray(accounts) ? accounts : [];
+    const userIds = [...new Set(rows.map(row => row.user_id).filter(Boolean))];
+    let profilesById = {};
+    if (userIds.length) {
+      const { data: profiles, error: profileError } = await supabaseClient
+        .from("profiles").select("id,full_name,phone").in("id", userIds);
+      if (profileError) throw profileError;
+      (profiles || []).forEach(profile => { profilesById[profile.id] = profile; });
+    }
+    verifiedUsernameRows = rows.map(row => ({ ...row, member: profilesById[row.user_id] || {} }));
+    const platforms = [...new Set(verifiedUsernameRows.map(row => String(row.platform || "other").toLowerCase()))].sort();
+    const select = $("verifiedUsernamePlatform");
+    if (select) {
+      const selected = select.value;
+      select.innerHTML = '<option value="">All platforms</option>' + platforms.map(platform =>
+        '<option value="' + escapeHTML(platform) + '">' + escapeHTML(platform.replace(/_/g, " ")) + '</option>'
+      ).join("");
+      select.value = platforms.includes(selected) ? selected : "";
+    }
+    if ($("verifiedUsernameCount")) $("verifiedUsernameCount").textContent = String(verifiedUsernameRows.length);
+    if ($("verifiedUsernameMemberCount")) $("verifiedUsernameMemberCount").textContent = String(new Set(verifiedUsernameRows.map(row => row.user_id)).size);
+    if ($("verifiedUsernameRecheckCount")) $("verifiedUsernameRecheckCount").textContent = String(verifiedUsernameRows.filter(row => row.reverify_required === true).length);
+    renderVerifiedUsernames();
+    if (status) status.textContent = "Loaded " + verifiedUsernameRows.length + " verified account record(s). This list is read-only.";
+  } catch (error) {
+    if (status) status.textContent = "Could not load verified usernames: " + (error.message || error);
+    if (body) body.innerHTML = '<tr><td colspan="7" class="empty">Verified usernames could not be loaded. Check your Admin access and retry.</td></tr>';
+    console.error("loadVerifiedUsernames", error);
+  }
+}
+
+function renderVerifiedUsernames() {
+  const body = $("verifiedUsernamesBody");
+  if (!body) return;
+  const query = String($("verifiedUsernameSearch")?.value || "").trim().toLowerCase();
+  const platform = String($("verifiedUsernamePlatform")?.value || "").toLowerCase();
+  const rows = verifiedUsernameRows.filter(row => {
+    const member = row.member || {};
+    const haystack = [member.full_name, member.phone, row.username, row.platform].join(" ").toLowerCase();
+    return (!query || haystack.includes(query)) && (!platform || String(row.platform || "").toLowerCase() === platform);
+  });
+  if (!rows.length) {
+    body.innerHTML = '<tr><td colspan="7" class="empty">No matching verified usernames found.</td></tr>';
+    return;
+  }
+  body.innerHTML = rows.map(row => {
+    const member = row.member || {};
+    const verifiedDate = row.verified_at || row.ownership_verified_at || row.updated_at || row.created_at;
+    const status = row.reverify_required === true
+      ? '<span class="badge orange">Re-verification required</span>'
+      : '<span class="badge green">Verified</span>';
+    const profile = row.profile_url
+      ? '<a href="' + escapeHTML(row.profile_url) + '" target="_blank" rel="noopener noreferrer">Open profile</a>'
+      : '—';
+    return '<tr><td><strong>' + escapeHTML(member.full_name || "Member") + '</strong><br><small>' + escapeHTML(member.phone || "No phone on file") + '</small></td>' +
+      '<td>' + escapeHTML(String(row.platform || "Other").replace(/_/g, " ")) + '</td>' +
+      '<td><strong>@' + escapeHTML(row.username || "—") + '</strong></td>' +
+      '<td>' + escapeHTML(verifiedDate ? formatDate(verifiedDate) : "—") + '</td>' +
+      '<td>' + escapeHTML(row.verification_method || "—") + '</td><td>' + status + '</td><td>' + profile + '</td></tr>';
+  }).join("");
+  const status = $("verifiedUsernameStatus");
+  if (status) status.textContent = "Showing " + rows.length + " of " + verifiedUsernameRows.length + " verified account record(s).";
+}
 
 /* ADMIN SUPABASE STORAGE MANAGER — privileged actions are server-side and re-check admin_users. */
 const storageManagerState = { buckets: [], bucket: "", path: "", offset: 0, limit: 50, files: [] };
