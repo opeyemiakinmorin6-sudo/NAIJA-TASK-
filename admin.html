@@ -12302,12 +12302,24 @@ async function loadAdminNotifications(){
   const list=$("adminNotificationsList"),status=$("adminNotificationsStatus");
   if(!list)return;
   try{
-    const {data,error}=await withTimeout(supabaseClient.from("admin_notifications").select("id,type,title,message,is_read,created_at").order("created_at",{ascending:false}).limit(100),12000,"Admin notifications");
-    if(error)throw error;
-    const rows=safeArray(data),unread=rows.filter(x=>!x.is_read).length;
+    // Read the complete persisted history in pages. A fixed .limit(100) hid older
+    // alerts and made the unread badge inaccurate once the platform grew.
+    const rows=await fetchAllRows(
+      ()=>supabaseClient.from("admin_notifications")
+        .select("id,type,title,message,is_read,created_at,severity,action_url,event_key")
+        .order("created_at",{ascending:false}),
+      {label:"Complete Admin notification history",maxRows:50000}
+    );
+    const unread=rows.filter(x=>!x.is_read).length;
     ["adminNotificationCount","adminNotificationNavCount"].forEach(id=>{const el=$(id);if(el)el.textContent=unread>99?"99+":String(unread);});
-    if(status)status.textContent=unread+" unread notification(s) · showing the latest "+rows.length;
-    list.innerHTML=rows.length?rows.map(n=>'<div class="setting" style="align-items:flex-start;gap:12px"><div style="flex:1"><strong>'+escapeHTML(n.title||n.type||"Platform update")+(n.is_read?'':' <span class="badge orange">NEW</span>')+'</strong><small>'+escapeHTML(n.message||"")+'</small><small>'+formatDate(n.created_at)+'</small></div>'+(n.is_read?'':'<button class="secondary" onclick="markAdminNotificationRead('+Number(n.id)+')">Mark read</button>')+'</div>').join(""):'<div class="empty">No admin notifications yet.</div>';
+    if(status)status.textContent=unread+" unread notification(s) · showing "+rows.length+" saved records"+(rows.length>=50000?" · history display limit reached; narrow the date range in the database":"");
+    list.innerHTML=rows.length?rows.map(n=>{
+      const severity=String(n.severity||"info").toLowerCase();
+      const badge=severity==="critical"?'<span class="badge red">CRITICAL</span>':severity==="important"?'<span class="badge orange">IMPORTANT</span>':'<span class="badge gray">INFO</span>';
+      const action=typeof n.action_url==="string"&&/^\\/admin\\.html(?:#[a-z0-9_-]+)?$/i.test(n.action_url)
+        ?'<small><a href="'+escapeHTML(n.action_url)+'" style="color:#087f36;font-weight:800">Open related Admin section</a></small>':'';
+      return '<div class="setting" style="align-items:flex-start;gap:12px"><div style="flex:1"><strong>'+escapeHTML(n.title||n.type||"Platform update")+(n.is_read?'':' <span class="badge orange">NEW</span>')+'</strong> '+badge+'<small>'+escapeHTML(n.message||"")+'</small><small>'+escapeHTML(n.type||"activity")+' · '+formatDate(n.created_at)+'</small>'+action+'</div>'+(n.is_read?'':'<button class="secondary" onclick="markAdminNotificationRead('+Number(n.id)+')">Mark read</button>')+'</div>';
+    }).join(""):'<div class="empty">No admin notifications yet.</div>';
     if(!window.ntAdminNotificationsChannel){
       window.ntAdminNotificationsChannel=supabaseClient.channel("nt-admin-notifications")
         .on("postgres_changes",{event:"INSERT",schema:"public",table:"admin_notifications"},(payload)=>{const item=payload&&payload.new?payload.new:{};ntHandleAdminNotification(item);loadAdminNotifications();})
