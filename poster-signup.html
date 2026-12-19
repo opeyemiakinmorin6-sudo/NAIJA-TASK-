@@ -65,6 +65,22 @@
 .nt-turnstile-widget iframe{display:block!important;max-width:100%!important}
 .nt-turnstile-help{display:block!important}
 </style>
+<style id="nt-poster-auth-structure">
+/* Clearer Poster account hierarchy and Google sign-in presentation */
+.card{border:1px solid #d6e7d8!important;box-shadow:0 22px 58px rgba(7,59,43,.12)!important}
+.card .role{padding:16px 17px!important;margin-bottom:22px!important;border-left:4px solid #0b8f3c!important;background:linear-gradient(105deg,#eaf7e9,#f8fbf4)!important}
+.card .role strong{font-size:14px!important;font-weight:950!important;letter-spacing:.45px!important}
+.card .role span{font-size:12px!important;font-weight:600!important;color:#52685a!important}
+.card h2{font-size:clamp(23px,3vw,27px)!important;font-weight:950!important;line-height:1.2!important;color:#073b2b!important;margin:0 0 8px!important}
+.card .sub{font-size:13px!important;line-height:1.65!important;font-weight:550!important;margin-bottom:17px!important}
+.card label{font-size:13px!important;font-weight:900!important;color:#173b29!important}
+.nt-google-btn{min-height:54px!important;margin:13px 0 9px!important;border:1.5px solid #cbd5e1!important;border-radius:13px!important;background:#fff!important;color:#202124!important;font-size:15px!important;font-weight:800!important;gap:13px!important;box-shadow:0 3px 10px rgba(15,23,42,.07)!important}
+.nt-google-btn:hover{background:#f8fbff!important;border-color:#9bb8e8!important}
+.nt-google-logo{width:23px!important;height:23px!important;flex-basis:23px!important}
+.nt-google-label{font-size:15px!important;font-weight:800!important;letter-spacing:0!important}
+.nt-auth-divider{margin:13px 0 15px!important;font-size:10px!important;font-weight:900!important;letter-spacing:.8px!important}
+@media(max-width:760px){.card{padding:22px!important}.card .role{margin-bottom:19px!important}.card h2{font-size:24px!important}.nt-google-btn{min-height:53px!important}}
+</style>
 </head><body><header class="top"><a class="brand" href="index.html"><img class="mark" src="/assets/naija-task-logo.svg?v=20261128-santa" alt="NAIJA TASK logo" style="padding:0;object-fit:cover;background:transparent">NAIJA TASK</a><div class="top-actions"><a class="top-link" href="index.html">← Home</a><a class="top-auth-link" href="poster-login.html">Already have an account? Log in</a></div></header>
 <main class="layout"><section class="intro"><span class="eyebrow">Grow your reach with real taskers</span><h1>Post a task.<br>Get it done.</h1><p>Create a Poster account to publish campaigns, set rewards and slots, fund your jobs and review submitted proof from one workspace.</p><div class="benefits"><div class="benefit"><span class="tick">✓</span> Publish and manage jobs</div><div class="benefit"><span class="tick">✓</span> Review submitted proof</div><div class="benefit"><span class="tick">✓</span> Track campaign progress</div></div></section>
 <section class="card"><div class="card-brand"><img class="mark" src="/assets/naija-task-logo.svg?v=20261128-santa" alt="NAIJA TASK logo" style="padding:0;object-fit:cover;background:transparent"><span><strong>NAIJA TASK</strong><small>PUBLISH TASKS · MANAGE CAMPAIGNS</small></span></div><div class="role"><strong>🏢 TASK POSTER ACCOUNT</strong><span>Choose this account if you want to publish jobs for Taskers to complete.</span></div><h2>Create your Poster account</h2><p class="sub">Set up your login details. You can manage your campaigns after signing in.</p>
@@ -125,7 +141,6 @@ form.addEventListener("submit",async event=>{event.preventDefault();if(!byId("ac
 const googleSignInButton=document.getElementById("googleSignInBtn");
 if(googleSignInButton){
  googleSignInButton.addEventListener("click",async()=>{
-  if(!requireNaijaCaptcha())return;
   googleSignInButton.disabled=true;
   googleSignInButton.textContent="Connecting to Google…";
   try{
@@ -133,7 +148,7 @@ if(googleSignInButton){
    const redirectTo="https://naijatask.com.ng/auth-callback.html?role="+encodeURIComponent(ROLE)+"&flow=google";
    const {error}=await client.auth.signInWithOAuth({
     provider:"google",
-    options:{redirectTo,captchaToken:ntTurnstileToken,queryParams:{prompt:"select_account"}}
+    options:{redirectTo,queryParams:{prompt:"select_account"}}
    });
    if(error)throw error;
   }catch(error){
