@@ -5889,7 +5889,7 @@ async function loadOverview() {
     const results = await withTimeout(Promise.all([
       supabaseClient.from("profiles").select("id", { count: "exact", head: true }),
       supabaseClient.from("tasks").select("id", { count: "exact", head: true }).eq("active", true),
-      supabaseClient.from("task_submissions").select("id", { count: "exact", head: true }).ilike("status", "pending"),
+      supabaseClient.from("task_submissions").select("id", { count: "exact", head: true }).or("status.ilike.pending,status.ilike.submitted,status.ilike.under_review"),
       supabaseClient.from("withdrawals").select("id", { count: "exact", head: true }).ilike("status", "pending"),
       supabaseClient.from("platform_settings_public").select("*").limit(1).maybeSingle()
     ]), 15000, "Dashboard data request");
