@@ -1153,6 +1153,8 @@ td,th{padding:13px 11px}
 
   <button
     class="nav-btn"
+  <button class="nav-btn" data-page="storage" onclick="navigate('storage')">🗄️ Supabase Storage</button>
+
     data-page="activity"
     onclick="navigate('activity')">
     📝 Admin Activity
@@ -3417,6 +3419,27 @@ td,th{padding:13px 11px}
     <div class="empty">Open this page to load switches.</div>
   </div>
 
+</section>
+
+<section id="page-storage" class="page">
+  <div class="page-header"><div><h2>Supabase Storage</h2><p>View files in every storage bucket, preview private uploads, and remove selected files.</p></div><button class="primary" type="button" onclick="loadStorageBuckets()">Refresh Storage</button></div>
+  <div class="notice">Restricted to active Admin accounts. File deletion is permanent. Check the bucket and exact file before deleting. Supabase secret keys are never shown here.</div>
+  <div class="grid grid-3" style="margin-bottom:14px">
+    <div class="card"><div class="stat-label">Storage buckets</div><div class="stat-value" id="storageBucketCount">—</div></div>
+    <div class="card"><div class="stat-label">Current folder items</div><div class="stat-value" id="storageItemCount">—</div></div>
+    <div class="card"><div class="stat-label">Current bucket</div><div class="stat-value" id="storageCurrentBucket" style="font-size:17px;overflow-wrap:anywhere">—</div></div>
+  </div>
+  <div class="card">
+    <div class="form-grid" style="align-items:end">
+      <div><label for="storageBucketSelect">Storage bucket</label><select id="storageBucketSelect" onchange="changeStorageBucket(this.value)"><option value="">Loading buckets…</option></select></div>
+      <div><label for="storagePathInput">Folder path (optional)</label><input id="storagePathInput" placeholder="e.g. member-id/task-id" autocomplete="off"></div>
+      <div class="full actions"><button class="primary" type="button" onclick="openStoragePath()">Open folder</button><button class="secondary" type="button" onclick="goStorageRoot()">Bucket root</button><button class="secondary" type="button" onclick="loadStorageFiles()">Reload files</button></div>
+    </div>
+    <div id="storageManagerStatus" class="small" style="margin:12px 0">Loading storage access…</div>
+    <div id="storageBreadcrumb" class="small mono" style="margin-bottom:10px"></div>
+    <div class="table-wrap"><table style="min-width:650px"><thead><tr><th>Name</th><th>Type</th><th>Size</th><th>Created / Updated</th><th>Actions</th></tr></thead><tbody id="storageFilesBody"><tr><td colspan="5" class="empty">Choose a bucket to view files.</td></tr></tbody></table></div>
+    <div class="actions" style="justify-content:space-between;margin-top:13px"><button class="secondary" id="storagePrevPage" type="button" onclick="storagePreviousPage()" disabled>Previous</button><span class="small" id="storagePageLabel">Page 1</span><button class="secondary" id="storageNextPage" type="button" onclick="storageNextPage()" disabled>Next</button></div>
+  </div>
 </section>
 
 <section id="page-settings" class="page">
@@ -5847,6 +5870,7 @@ function navigate(page) {
     "airtime-data": () => loadAirtime(),
     integrity: () => runIntegrityChecks(),
     activity: () => loadAdminActivity(),
+    storage: () => loadStorageBuckets(),
     "admin-activity": () => loadAdminActivity()
   };
 
@@ -14438,6 +14462,143 @@ async function saveServicePricing(){
   console.error("saveServicePricing",error);
  }
 }
+
+
+
+/* ADMIN SUPABASE STORAGE MANAGER — privileged actions are server-side and re-check admin_users. */
+const storageManagerState = { buckets: [], bucket: "", path: "", offset: 0, limit: 50, files: [] };
+
+async function callAdminStorage(action, extra = {}) {
+  if (!currentUser) throw new Error("Admin session expired. Sign in again.");
+  const { data, error } = await supabaseClient.functions.invoke("admin-storage-manager", { body: { action, ...extra } });
+  if (error) throw new Error(data?.error || error.message || "Storage request failed.");
+  if (!data?.ok) throw new Error(data?.error || "Storage request was not completed.");
+  return data;
+}
+function storageFormatBytes(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0) return "—";
+  if (n < 1024) return n + " B";
+  if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
+  if (n < 1073741824) return (n / 1048576).toFixed(1) + " MB";
+  return (n / 1073741824).toFixed(2) + " GB";
+}
+function storageFullPath(name) { return storageManagerState.path ? storageManagerState.path + "/" + name : name; }
+
+async function loadStorageBuckets() {
+  const status = $("storageManagerStatus");
+  if (status) status.textContent = "Loading storage buckets…";
+  try {
+    const result = await callAdminStorage("list_buckets");
+    storageManagerState.buckets = Array.isArray(result.buckets) ? result.buckets : [];
+    const select = $("storageBucketSelect");
+    if (select) {
+      const previous = storageManagerState.bucket;
+      select.innerHTML = '<option value="">Choose a bucket</option>' + storageManagerState.buckets.map(bucket =>
+        '<option value="' + escapeHTML(bucket.id) + '">' + escapeHTML(bucket.name) + (bucket.public ? " · Public" : " · Private") + "</option>"
+      ).join("");
+      if (storageManagerState.buckets.some(bucket => bucket.id === previous)) select.value = previous;
+      else if (storageManagerState.buckets.length) {
+        storageManagerState.bucket = storageManagerState.buckets[0].id;
+        select.value = storageManagerState.bucket;
+        storageManagerState.path = "";
+        storageManagerState.offset = 0;
+      }
+    }
+    if ($("storageBucketCount")) $("storageBucketCount").textContent = String(storageManagerState.buckets.length);
+    if (!storageManagerState.bucket) { if (status) status.textContent = "No storage buckets were found."; return; }
+    await loadStorageFiles();
+  } catch (error) {
+    if (status) status.textContent = "Could not load storage: " + (error.message || error);
+    toast(error.message || "Could not load Supabase Storage.", "danger");
+    console.error("loadStorageBuckets", error);
+  }
+}
+function changeStorageBucket(bucket) {
+  storageManagerState.bucket = bucket; storageManagerState.path = ""; storageManagerState.offset = 0; loadStorageFiles();
+}
+function openStoragePath() {
+  const path = String($("storagePathInput")?.value || "").trim().replace(/^\/+|\/+$/g, "");
+  if (path.split("/").some(part => part === "..")) { toast("That folder path is not valid.", "warning"); return; }
+  storageManagerState.path = path; storageManagerState.offset = 0; loadStorageFiles();
+}
+function goStorageRoot() {
+  storageManagerState.path = ""; storageManagerState.offset = 0;
+  if ($("storagePathInput")) $("storagePathInput").value = "";
+  loadStorageFiles();
+}
+async function loadStorageFiles() {
+  const status = $("storageManagerStatus"), body = $("storageFilesBody");
+  if (!storageManagerState.bucket) { if (status) status.textContent = "Choose a storage bucket first."; return; }
+  if (status) status.textContent = "Loading files from " + storageManagerState.bucket + "…";
+  if (body) body.innerHTML = '<tr><td colspan="5" class="empty">Loading files…</td></tr>';
+  try {
+    const result = await callAdminStorage("list_files", {
+      bucket: storageManagerState.bucket, path: storageManagerState.path,
+      limit: storageManagerState.limit, offset: storageManagerState.offset
+    });
+    storageManagerState.files = Array.isArray(result.files) ? result.files : [];
+    if ($("storageItemCount")) $("storageItemCount").textContent = String(storageManagerState.files.length);
+    if ($("storageCurrentBucket")) $("storageCurrentBucket").textContent = storageManagerState.bucket;
+    if ($("storagePathInput")) $("storagePathInput").value = storageManagerState.path;
+    if ($("storageBreadcrumb")) $("storageBreadcrumb").textContent =
+      storageManagerState.bucket + (storageManagerState.path ? " / " + storageManagerState.path : " / (root)");
+    if (body) {
+      body.innerHTML = !storageManagerState.files.length
+        ? '<tr><td colspan="5" class="empty">No files or folders found here.</td></tr>'
+        : storageManagerState.files.map(item => {
+          const folder = !item.id && !item.metadata;
+          const fullPath = storageFullPath(item.name);
+          const created = item.created_at || item.updated_at || item.last_accessed_at || "";
+          const type = folder ? "Folder" : (item.metadata?.mimetype || item.metadata?.contentType || "File");
+          const actions = folder
+            ? '<button class="secondary" type="button" data-storage-folder="' + encodeURIComponent(item.name) + '">Open</button>'
+            : '<button class="secondary" type="button" data-storage-preview="' + encodeURIComponent(fullPath) + '">Preview</button> <button class="danger" type="button" data-storage-delete="' + encodeURIComponent(fullPath) + '">Delete</button>';
+          return '<tr><td><strong>' + escapeHTML(item.name) + '</strong></td><td>' + escapeHTML(type) +
+            '</td><td>' + (folder ? "—" : storageFormatBytes(item.metadata?.size ?? item.metadata?.contentLength)) +
+            '</td><td>' + escapeHTML(created ? formatDate(created) : "—") + '</td><td>' + actions + '</td></tr>';
+        }).join("");
+    }
+    if ($("storagePrevPage")) $("storagePrevPage").disabled = storageManagerState.offset <= 0;
+    if ($("storageNextPage")) $("storageNextPage").disabled = storageManagerState.files.length < storageManagerState.limit;
+    if ($("storagePageLabel")) $("storagePageLabel").textContent = "Page " + (Math.floor(storageManagerState.offset / storageManagerState.limit) + 1);
+    if (status) status.textContent = "Loaded " + storageManagerState.files.length + " item(s). Private previews use temporary signed links.";
+    if (body && !body.dataset.storageBound) {
+      body.dataset.storageBound = "1";
+      body.addEventListener("click", async event => {
+        const folderButton = event.target.closest("[data-storage-folder]");
+        const previewButton = event.target.closest("[data-storage-preview]");
+        const deleteButton = event.target.closest("[data-storage-delete]");
+        if (folderButton) {
+          storageManagerState.path = storageFullPath(decodeURIComponent(folderButton.dataset.storageFolder || ""));
+          storageManagerState.offset = 0; loadStorageFiles();
+        } else if (previewButton) {
+          const path = decodeURIComponent(previewButton.dataset.storagePreview || "");
+          try {
+            const result = await callAdminStorage("signed_url", { bucket: storageManagerState.bucket, path });
+            const win = window.open(result.url, "_blank", "noopener");
+            if (!win) toast("Preview link created, but your browser blocked the new tab.", "warning");
+          } catch (error) { toast(error.message || "Could not preview this file.", "danger"); }
+        } else if (deleteButton) {
+          const path = decodeURIComponent(deleteButton.dataset.storageDelete || "");
+          const ok = await uiConfirm("Permanently delete this exact file?\n\n" + path + "\n\nThis cannot be undone.");
+          if (!ok) return;
+          try {
+            const result = await callAdminStorage("delete_files", { bucket: storageManagerState.bucket, paths: [path], confirm_delete: true });
+            toast("Deleted " + (result.count || 0) + " file(s).", "success"); loadStorageFiles();
+          } catch (error) { toast(error.message || "File deletion failed.", "danger"); }
+        }
+      });
+    }
+  } catch (error) {
+    if (status) status.textContent = "Could not load files: " + (error.message || error);
+    if (body) body.innerHTML = '<tr><td colspan="5" class="empty">Storage could not be loaded. Check your Admin session and retry.</td></tr>';
+    toast(error.message || "Could not load storage files.", "danger");
+    console.error("loadStorageFiles", error);
+  }
+}
+function storagePreviousPage() { storageManagerState.offset = Math.max(0, storageManagerState.offset - storageManagerState.limit); loadStorageFiles(); }
+function storageNextPage() { storageManagerState.offset += storageManagerState.limit; loadStorageFiles(); }
 
 
 /* Start the admin controller explicitly and bind critical login controls directly.
