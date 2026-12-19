@@ -247,9 +247,10 @@ footer a {
     </p>
 
     <div class="price-box">
-      <div class="price-label">Current one-time VIP payment</div>
+      <div class="price-label">VIP membership — 12 months</div>
       <div class="price" id="vipPrice">Loading price...</div>
-      <div class="price-note"><strong>This is not a yearly or monthly subscription.</strong> The current checkout makes a one-time charge and does not show an automatic renewal.</div>
+      <div class="price-note"><strong>12-month membership, renewable annually.</strong> Renewal is not automatic; you choose when to pay again.</div>
+      <div class="price-note" id="vipExpiryNote" aria-live="polite"></div>
     </div>
 
     <div id="message" class="message" role="status" aria-live="polite"></div>
@@ -273,9 +274,7 @@ footer a {
       VIP membership purchases are currently disabled by the administrator.
     </div>
 
-    <div id="vipNotice" class="notice hidden">
-      Your account already has VIP membership.
-    </div>
+    <div id="vipNotice" class="notice hidden" aria-live="polite"></div>
 
     <div class="notice" style="background:#f0f8f2;border-color:#cfe4d4">
       <strong>What your VIP payment currently provides</strong>
@@ -349,6 +348,7 @@ footer a {
   let vipEnabled = false;
   let isActivated = false;
   let isVip = false;
+  let vipExpiresAt = null;
   let busy = false;
 
   function showMessage(text, type = "info") {
@@ -422,22 +422,32 @@ footer a {
 
     const { data: profile, error: profileError } = await client
       .from("profiles")
-      .select("is_activated, is_vip")
+      .select("is_activated, is_vip, vip_expires_at")
       .eq("id", user.id)
       .single();
 
     if (profileError) throw profileError;
 
     isActivated = profile.is_activated === true;
-    isVip = profile.is_vip === true;
+    vipExpiresAt = profile.vip_expires_at || null;
+    isVip = profile.is_vip === true && !!vipExpiresAt && new Date(vipExpiresAt).getTime() > Date.now();
+    if (vipExpiresAt) {
+      const expiryText = new Date(vipExpiresAt).toLocaleDateString("en-NG", {day:"numeric",month:"long",year:"numeric"});
+      $("vipExpiryNote").textContent = "Your current VIP membership expires: " + expiryText;
+    } else {
+      $("vipExpiryNote").textContent = "Membership starts after your payment is successfully verified.";
+    }
 
     $("loadingNotice").classList.add("hidden");
     hideAccountNotices();
 
     if (isVip) {
+      const expiryText = new Date(vipExpiresAt).toLocaleDateString("en-NG", {day:"numeric",month:"long",year:"numeric"});
+      $("vipNotice").textContent = "Your VIP membership is active until " + expiryText + ". You may renew now to add another 12 months.";
       $("vipNotice").classList.remove("hidden");
-      setButton("VIP membership already active", true);
-      return;
+    } else if (vipExpiresAt) {
+      $("vipNotice").textContent = "Your previous VIP membership has expired. Renew to restore VIP access for another 12 months.";
+      $("vipNotice").classList.remove("hidden");
     }
 
     if (!isActivated) {
@@ -452,7 +462,7 @@ footer a {
       return;
     }
 
-    setButton("Pay " + naira(vipPrice) + " for VIP", false);
+    setButton((isVip ? "Renew VIP for " : "Get VIP for ") + naira(vipPrice), false);
   }
 
   async function callPaymentFunction(payload) {
@@ -509,7 +519,7 @@ footer a {
         if (verified.success || verified.already_verified) {
           cleanPaymentUrl();
           await loadAccount();
-          showMessage("Payment verified successfully. Your VIP membership is active.", "success");
+          showMessage("Payment verified successfully. Your VIP membership is active for 12 months.", "success");
           return true;
         }
       } catch (_) { /* Continue with server-side reference reconciliation. */ }
@@ -525,13 +535,13 @@ footer a {
         if (result.success || result.status === "successful") {
           cleanPaymentUrl();
           await loadAccount();
-          showMessage("Payment confirmed successfully. Your VIP membership is active.", "success");
+          showMessage("Payment confirmed successfully. Your VIP membership is active for 12 months.", "success");
           return true;
         }
         if (result.status === "failed") {
           cleanPaymentUrl();
           showMessage("Flutterwave confirmed that this payment did not succeed. You can safely try again.", "error");
-          setButton("Retry VIP payment", false);
+          setButton((isVip ? "Renew VIP for " : "Get VIP for ") + naira(vipPrice), false);
           return true;
         }
       } catch (_) { /* transient provider/network issue; retry the same reference */ }
@@ -560,11 +570,6 @@ footer a {
 
     if (!isActivated) {
       showMessage("Activate your account before purchasing VIP.", "error");
-      return;
-    }
-
-    if (isVip) {
-      showMessage("Your account already has VIP membership.", "info");
       return;
     }
 
@@ -601,7 +606,7 @@ footer a {
         "error"
       );
       busy = false;
-      setButton("Retry VIP payment", false);
+      setButton((isVip ? "Renew VIP for " : "Get VIP for ") + naira(vipPrice), false);
     }
   }
 
