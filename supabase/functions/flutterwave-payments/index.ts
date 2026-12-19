@@ -291,13 +291,8 @@ async function initiateMembership(user: {
     if (purpose === "activation" && profile.is_activated) {
         throw new Error("Your account is already activated.");
     }
-    if (purpose === "vip") {
-        if (!profile.is_activated) {
-            throw new Error("Activate your account before buying VIP.");
-        }
-        if (profile.is_vip) {
-            throw new Error("Your account already has VIP.");
-        }
+    if (purpose === "vip" && profile.is_vip) {
+        throw new Error("Your account already has VIP.");
     }
     // A pending Flutterwave reference may already have been charged even if
     // the browser never returned its transaction ID. Never reopen or reuse it:
