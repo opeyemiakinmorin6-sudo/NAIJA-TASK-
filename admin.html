@@ -12353,17 +12353,32 @@ async function loadAdminNotifications(){
   const list=$("adminNotificationsList"),status=$("adminNotificationsStatus");
   if(!list)return;
   try{
-    // Read the complete persisted history in pages. A fixed .limit(100) hid older
-    // alerts and made the unread badge inaccurate once the platform grew.
-    const rows=await fetchAllRows(
-      ()=>supabaseClient.from("admin_notifications")
-        .select("id,type,title,message,is_read,created_at,severity,action_url,event_key")
-        .order("created_at",{ascending:false}),
-      {label:"Complete Admin notification history",maxRows:50000}
-    );
-    const unread=rows.filter(x=>!x.is_read).length;
+    // Keep the Admin startup lightweight on mobile: render only the latest 100
+    // notifications, while obtaining the unread badge with a small exact count.
+    // Do not download/render the entire notification history during login.
+    const [recentResult, unreadResult] = await Promise.all([
+      withTimeout(
+        supabaseClient.from("admin_notifications")
+          .select("id,type,title,message,is_read,created_at,severity,action_url,event_key")
+          .order("created_at",{ascending:false})
+          .limit(100),
+        12000,
+        "Recent Admin notifications"
+      ),
+      withTimeout(
+        supabaseClient.from("admin_notifications")
+          .select("id",{count:"exact",head:true})
+          .eq("is_read",false),
+        12000,
+        "Unread Admin notification count"
+      )
+    ]);
+    if(recentResult.error)throw recentResult.error;
+    if(unreadResult.error)throw unreadResult.error;
+    const rows=Array.isArray(recentResult.data)?recentResult.data:[];
+    const unread=Number(unreadResult.count||0);
     ["adminNotificationCount","adminNotificationNavCount"].forEach(id=>{const el=$(id);if(el)el.textContent=unread>99?"99+":String(unread);});
-    if(status)status.textContent=unread+" unread notification(s) · showing "+rows.length+" saved records"+(rows.length>=50000?" · history display limit reached; narrow the date range in the database":"");
+    if(status)status.textContent=unread+" unread notification(s) · showing the latest "+rows.length+" records";
     list.innerHTML=rows.length?rows.map(n=>{
       const severity=String(n.severity||"info").toLowerCase();
       const badge=severity==="critical"?'<span class="badge red">CRITICAL</span>':severity==="important"?'<span class="badge orange">IMPORTANT</span>':'<span class="badge gray">INFO</span>';
@@ -12376,7 +12391,10 @@ async function loadAdminNotifications(){
         .on("postgres_changes",{event:"INSERT",schema:"public",table:"admin_notifications"},(payload)=>{const item=payload&&payload.new?payload.new:{};ntHandleAdminNotification(item);loadAdminNotifications();})
         .subscribe();
     }
-  }catch(error){if(status)status.textContent="Notifications could not load: "+errorMessage(error,"database request failed");reportError("loadAdminNotifications",error);}
+  }catch(error){
+    if(status)status.textContent="Notifications could not load: "+errorMessage(error,"database request failed");
+    reportError("loadAdminNotifications",error);
+  }
 }
 
 /* Device-level Admin alerts. Database notifications remain the source of truth;
