@@ -344,6 +344,18 @@ main>section:nth-of-type(2){background:linear-gradient(145deg,#eaf5ee 0%,#f2f8f2
 @media(max-width:620px){.nt-home-championship-leaderboard{padding:20px 14px}.nt-hcl-boards{grid-template-columns:1fr}.nt-hcl-board{padding:17px 0}.nt-hcl-board:first-child{border-right:0;border-bottom:1px solid #dce8df;padding-top:0;padding-bottom:19px}.nt-hcl-board:last-child{padding-top:19px;padding-bottom:0}}
 @media(max-width:380px){.nt-hcl-table-head,.nt-hcl-row{grid-template-columns:20px 28px minmax(0,1fr) 43px 79px;gap:5px}.nt-hcl-avatar{width:27px;height:27px}.nt-hcl-table-head{font-size:8px}.nt-hcl-person{font-size:9px}.nt-hcl-points{font-size:9px}.nt-hcl-balance{font-size:8px}}
 </style>
+<style id="nt-championship-live-status-style">
+#homepageChampionshipLeaderboard .nt-hcl-statusbar{display:flex;flex-direction:column;align-items:center;gap:5px;margin:13px auto 10px;padding:12px;border:1px solid #d9e8d6;border-radius:13px;background:#f2f8ed;text-align:center}
+#homepageChampionshipLeaderboard .nt-hcl-status-pill{display:inline-flex;align-items:center;gap:6px;color:#8b5b12;font-size:10px;font-weight:950;letter-spacing:.8px}
+#homepageChampionshipLeaderboard .nt-hcl-status-pill.is-live{color:#08783f}
+#homepageChampionshipLeaderboard .nt-hcl-status-pill.is-live:before{content:"";width:8px;height:8px;border-radius:50%;background:#16a34a;box-shadow:0 0 0 4px #d9f4df}
+#homepageChampionshipLeaderboard .nt-hcl-statusbar strong{color:#075235;font-size:15px;font-weight:950}
+#homepageChampionshipLeaderboard .nt-hcl-statusbar small{color:#687568;font-size:9px}
+#homepageChampionshipLeaderboard .nt-hcl-join-actions{display:flex;justify-content:center;gap:9px;flex-wrap:wrap;margin:0 auto 17px}
+#homepageChampionshipLeaderboard .nt-hcl-join-btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 15px;border:1px solid #d8b34d;border-radius:10px;background:#08783f;color:#fff;text-decoration:none;font-size:11px;font-weight:900}
+#homepageChampionshipLeaderboard .nt-hcl-join-poster{background:#8c263b}
+@media(max-width:380px){#homepageChampionshipLeaderboard .nt-hcl-join-actions{display:grid;grid-template-columns:1fr 1fr}.nt-hcl-join-btn{padding:0 7px;font-size:10px}}
+</style>
 <style id="nt-christmas-new-year-tournament-design">
 #homepageChampionshipLeaderboard.nt-home-championship-leaderboard{
  position:relative;isolation:isolate;overflow:hidden;width:min(100% - 28px,1020px);
@@ -503,7 +515,8 @@ main>section:nth-of-type(2){background:linear-gradient(145deg,#eaf5ee 0%,#f2f8f2
           <span>₦500,000 target for Taskers · ₦500,000 target for Posters</span>
         </div>
         <p class="nt-hcl-disclaimer">Prize-pool target announced by NAIJA TASK; funding is not yet confirmed.</p>
-        <span class="nt-hcl-live">Live standings · verified points only</span>
+        <div class="nt-hcl-statusbar" aria-live="polite"><span class="nt-hcl-status-pill" id="ntChampionshipStatus">● STARTING SOON</span><strong id="ntChampionshipCountdown">Tournament begins at midnight (Nigeria time)</strong><small>Rankings update from verified tournament points.</small></div>
+        <div class="nt-hcl-join-actions"><a class="nt-hcl-join-btn" href="signup.html">Join as a Tasker</a><a class="nt-hcl-join-btn nt-hcl-join-poster" href="poster-signup.html">Join as a Poster</a></div>
       </div>
       <div class="nt-hcl-how">
         <h3>How the tournament works</h3>
@@ -1467,6 +1480,31 @@ footer,body>footer{background:#063d29!important;color:#fff0c8!important;border-t
 })();
 </script>
 
+<script id="nt-championship-live-status-script">
+(function(){
+ const start=Date.parse('2026-12-19T23:00:00Z');
+ const end=Date.parse('2027-01-28T23:00:00Z');
+ const status=document.getElementById('ntChampionshipStatus');
+ const countdown=document.getElementById('ntChampionshipCountdown');
+ if(!status||!countdown)return;
+ const fmt=n=>String(n).padStart(2,'0');
+ function tick(){
+  const now=Date.now(),remaining=(now<start?start-now:now<end?end-now:0);
+  if(now<start){
+   const total=Math.floor(remaining/1000),days=Math.floor(total/86400),hours=Math.floor(total%86400/3600),mins=Math.floor(total%3600/60),secs=total%60;
+   status.textContent='● STARTING SOON';status.classList.remove('is-live');
+   countdown.textContent=days?days+'d '+fmt(hours)+'h '+fmt(mins)+'m until the tournament starts':fmt(hours)+':'+fmt(mins)+':'+fmt(secs)+' until the tournament starts';
+  }else if(now<end){
+   const total=Math.floor(remaining/1000),days=Math.floor(total/86400),hours=Math.floor(total%86400/3600),mins=Math.floor(total%3600/60);
+   status.textContent='● TOURNAMENT ONGOING';status.classList.add('is-live');
+   countdown.textContent=days+' days '+hours+' hours '+mins+' minutes remaining';
+  }else{
+   status.textContent='TOURNAMENT ENDED';status.classList.remove('is-live');countdown.textContent='Thank you for taking part in the Christmas & New Year Tournament.';
+  }
+ }
+ tick();window.setInterval(tick,1000);
+})();
+</script>
 <script id="nt-home-championship-leaderboard-loader">
 (function(){
  const url='https://jwakveeiynpakunwjzkj.supabase.co';
