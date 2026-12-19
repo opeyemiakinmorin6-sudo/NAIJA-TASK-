@@ -3763,7 +3763,16 @@ async function submitProof(){
     }).select("id,task_id,status").single();
 
     if (error){
-      if (uploaded?.path) console.warn("Submission failed after upload; image may need cleanup:", uploaded.path);
+      // The database rejected the submission, so remove only the exact proof
+      // object uploaded by this request. Never touch previously submitted files.
+      if (uploaded?.path) {
+        try {
+          const cleanup = await db.storage.from(uploaded.bucket || PROOF_BUCKET).remove([uploaded.path]);
+          if (cleanup.error) console.warn("Failed-submission screenshot cleanup needs admin review:", cleanup.error.message);
+        } catch (cleanupError) {
+          console.warn("Failed-submission screenshot cleanup could not finish:", cleanupError?.message || cleanupError);
+        }
+      }
       if (error.code === "23505" || /duplicate|unique/i.test(error.message || "")){
         currentSubmissionIds.add(id);
         const duplicateTargetKey = taskTargetKey(selectedTask);
@@ -3793,8 +3802,14 @@ async function submitProof(){
         notice.appendChild(link);
         return;
       }
-      console.error("Proof submission failed.");
-      throw new Error("Your proof could not be submitted. Please check your entry and try again. Contact NAIJA TASK support if the problem continues.");
+      console.error("Task proof database insert failed:", { code: error.code || null, message: error.message || null, details: error.details || null, hint: error.hint || null });
+      if (error.code === "23514") {
+        throw new Error("Your screenshot was uploaded, but the database rejected the proof checks. Your task was not submitted. Please refresh the page and try once more. If it happens again, contact NAIJA TASK support.");
+      }
+      if (error.code === "42501") {
+        throw new Error("Your proof could not pass the account or screenshot ownership checks. Confirm you are signed into the correct account and that your saved username is verified.");
+      }
+      throw new Error("Your proof could not be saved to NAIJA TASK. The failed upload has been cleaned up where permitted. Please refresh and try once more; if it happens again, contact support.");
     }
 
     let duplicateEvidenceReview = false;
