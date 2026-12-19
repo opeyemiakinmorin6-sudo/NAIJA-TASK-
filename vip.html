@@ -265,9 +265,7 @@ footer a {
     </div>
 
     <div id="activationNotice" class="notice hidden">
-      <strong>Account activation required.</strong><br>
-      Activate your account first before purchasing VIP membership.
-      <a href="activation.html">Go to account activation</a>
+      VIP membership is independent of Tasker activation. Buying VIP does not activate Tasker-only features.
     </div>
 
     <div id="disabledNotice" class="notice hidden">
@@ -289,7 +287,7 @@ footer a {
       <ul style="margin:8px 0 0;padding-left:20px">
         <li>It does not guarantee that VIP-only tasks will always be available.</li>
         <li>It does not guarantee a specific income, number of tasks, or higher-paying work.</li>
-        <li>It does not include Tasker Account Activation. Your Tasker account must already be activated.</li>
+        <li>VIP membership is separate from Tasker Account Activation. Buying VIP does not activate Tasker-only features.</li>
         <li>It does not include Poster fees, campaign funding, or other separately charged services.</li>
         <li>Normal task rewards are still subject to each task's requirements and approval.</li>
       </ul>
@@ -297,7 +295,7 @@ footer a {
 
     <p class="subtitle" style="margin:14px 0">
       <strong>Please only pay if you understand and are comfortable with these current benefits.</strong>
-      VIP is optional. You can continue using standard Tasker features with an active Tasker account without buying VIP.
+      VIP is optional. You can purchase VIP without first paying the separate Tasker activation fee.
     </p>
 
     <button id="payButton" class="primary" disabled>
@@ -346,7 +344,6 @@ footer a {
   let currentSession = null;
   let vipPrice = null;
   let vipEnabled = false;
-  let isActivated = false;
   let isVip = false;
   let vipExpiresAt = null;
   let busy = false;
@@ -428,7 +425,6 @@ footer a {
 
     if (profileError) throw profileError;
 
-    isActivated = profile.is_activated === true;
     vipExpiresAt = profile.vip_expires_at || null;
     isVip = profile.is_vip === true && !!vipExpiresAt && new Date(vipExpiresAt).getTime() > Date.now();
     if (vipExpiresAt) {
@@ -448,12 +444,6 @@ footer a {
     } else if (vipExpiresAt) {
       $("vipNotice").textContent = "Your previous VIP membership has expired. Renew to restore VIP access for another 12 months.";
       $("vipNotice").classList.remove("hidden");
-    }
-
-    if (!isActivated) {
-      $("activationNotice").classList.remove("hidden");
-      setButton("Activate account first", true);
-      return;
     }
 
     if (!vipEnabled) {
@@ -565,11 +555,6 @@ footer a {
 
     if (!currentSession) {
       showMessage("Please sign in before continuing.", "error");
-      return;
-    }
-
-    if (!isActivated) {
-      showMessage("Activate your account before purchasing VIP.", "error");
       return;
     }
 
