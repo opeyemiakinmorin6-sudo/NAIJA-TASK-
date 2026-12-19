@@ -6529,18 +6529,40 @@ async function loadTasks() {
     }
 
     try {
-      const subs = await fetchAllRows(
-        () => supabaseClient.from("task_submissions").select("task_id, status")
-          .in("status", ["APPROVED", "approved", "COMPLETED", "SUCCESS"]),
-        { label: "Approved submissions", maxRows: 50000 }
-      );
-      const fallbackCounts = {};
-      safeArray(subs).forEach(r => { const k = String(r.task_id); fallbackCounts[k] = (fallbackCounts[k] || 0) + 1; });
+      // Never download the entire approved-submission history into the Admin browser.
+      // If the aggregate RPC is unavailable, ask Postgres for exact counts per task
+      // using HEAD requests, in small batches. This keeps mobile memory usage bounded.
+      const fallbackTasks = allTasks
+        .filter(task => taskDoneMap[String(task.id)] === undefined)
+        .slice(0, 300);
+      const statuses = ["APPROVED", "approved", "COMPLETED", "SUCCESS"];
+      for (let i = 0; i < fallbackTasks.length; i += 8) {
+        const batch = fallbackTasks.slice(i, i + 8);
+        const counts = await Promise.all(batch.map(async task => {
+          const result = await withTimeout(
+            supabaseClient.from("task_submissions")
+              .select("id", { count: "exact", head: true })
+              .eq("task_id", task.id)
+              .in("status", statuses),
+            10000,
+            "Task completion count"
+          );
+          if (result.error) throw result.error;
+          return [String(task.id), Number(result.count) || 0];
+        }));
+        counts.forEach(([taskId, count]) => { taskDoneMap[taskId] = count; });
+      }
       allTasks.forEach(task => {
         const key = String(task.id);
-        if (taskDoneMap[key] === undefined) taskDoneMap[key] = fallbackCounts[key] || 0;
+        if (taskDoneMap[key] === undefined) taskDoneMap[key] = 0;
       });
-    } catch (e) { console.warn("Could not count approved submissions:", e); taskDoneMap = {}; }
+    } catch (e) {
+      console.warn("Could not count approved submissions with bounded fallback:", e);
+      allTasks.forEach(task => {
+        const key = String(task.id);
+        if (taskDoneMap[key] === undefined) taskDoneMap[key] = 0;
+      });
+    }
 
     renderTasks(allTasks);
 
