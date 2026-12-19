@@ -12316,7 +12316,7 @@ async function loadAdminNotifications(){
     list.innerHTML=rows.length?rows.map(n=>{
       const severity=String(n.severity||"info").toLowerCase();
       const badge=severity==="critical"?'<span class="badge red">CRITICAL</span>':severity==="important"?'<span class="badge orange">IMPORTANT</span>':'<span class="badge gray">INFO</span>';
-      const action=typeof n.action_url==="string"&&/^\\/admin\\.html(?:#[a-z0-9_-]+)?$/i.test(n.action_url)
+      const action=typeof n.action_url==="string"&&n.action_url.startsWith("/admin.html")&&!n.action_url.includes("://")&&!n.action_url.includes("..")
         ?'<small><a href="'+escapeHTML(n.action_url)+'" style="color:#087f36;font-weight:800">Open related Admin section</a></small>':'';
       return '<div class="setting" style="align-items:flex-start;gap:12px"><div style="flex:1"><strong>'+escapeHTML(n.title||n.type||"Platform update")+(n.is_read?'':' <span class="badge orange">NEW</span>')+'</strong> '+badge+'<small>'+escapeHTML(n.message||"")+'</small><small>'+escapeHTML(n.type||"activity")+' · '+formatDate(n.created_at)+'</small>'+action+'</div>'+(n.is_read?'':'<button class="secondary" onclick="markAdminNotificationRead('+Number(n.id)+')">Mark read</button>')+'</div>';
     }).join(""):'<div class="empty">No admin notifications yet.</div>';
