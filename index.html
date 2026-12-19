@@ -552,7 +552,7 @@ main>section:nth-of-type(2){background:linear-gradient(145deg,#eaf5ee 0%,#f2f8f2
         </div>
         <p class="nt-hcl-disclaimer">Prize-pool target announced by NAIJA TASK; funding is not yet confirmed.</p>
         <div class="nt-hcl-statusbar" aria-live="polite"><span class="nt-hcl-status-pill" id="ntChampionshipStatus">● STARTING SOON</span><strong id="ntChampionshipCountdown">Tournament begins at midnight (Nigeria time)</strong><small>Rankings update from verified tournament points.</small></div>
-        <div class="nt-hcl-join-actions"><a class="nt-hcl-join-btn" href="signup.html">Join as a Tasker</a><a class="nt-hcl-join-btn nt-hcl-join-poster" href="poster-signup.html">Join as a Poster</a><a class="nt-hcl-join-btn" href="vip.html">Join as VIP</a></div>
+        <div class="nt-hcl-join-actions"><a id="ntJoinTasker" class="nt-hcl-join-btn" href="signup.html">Join as a Tasker</a><a id="ntJoinPoster" class="nt-hcl-join-btn nt-hcl-join-poster" href="poster-signup.html">Join as a Poster</a><a id="ntJoinVip" class="nt-hcl-join-btn" href="vip.html">Join as VIP</a></div>
       </div>
       <div class="nt-hcl-how">
         <h3>How the tournament works</h3>
@@ -1623,5 +1623,43 @@ footer,body>footer{background:#063d29!important;color:#fff0c8!important;border-t
 #nt-public-platform-stats .nt-stat-progress-track i{display:block!important;height:100%!important;max-width:100%!important;border-radius:99px!important;background:linear-gradient(90deg,#087b43,#b6df39)!important;transition:width .5s ease!important}
 @media(max-width:380px){#nt-public-platform-stats .nt-public-stat{min-height:158px!important;padding:13px 10px!important}#nt-public-platform-stats .nt-public-stat .stat-label{font-size:11px!important}#nt-public-platform-stats .nt-stat-goal{font-size:8px!important}}
 </style>
+
+<script id="nt-championship-division-routing">
+(function(){
+  async function routeDivisionButtons(){
+    const tasker=document.getElementById('ntJoinTasker');
+    const poster=document.getElementById('ntJoinPoster');
+    const vip=document.getElementById('ntJoinVip');
+    if(!tasker||!poster||!vip||!window.supabase?.createClient)return;
+    try{
+      const client=window.supabase.createClient(
+        'https://jwakveeiynpakunwjzkj.supabase.co',
+        'sb_publishable_iT-y7ZOr_7g_SOx6ZPzR2A_ZjjnLZ6D',
+        {auth:{persistSession:true,autoRefreshToken:false,detectSessionInUrl:false}}
+      );
+      const {data:{user},error:userError}=await client.auth.getUser();
+      if(userError||!user)return;
+      const {data:profile,error}=await client.from('profiles')
+        .select('role,is_activated,is_vip,vip_expires_at')
+        .eq('id',user.id).maybeSingle();
+      if(error||!profile)return;
+      const role=String(profile.role||'').trim().toLowerCase();
+      if(role==='tasker')tasker.href='dashboard.html';
+      if(role==='task_poster'||role==='poster')poster.href='poster-dashboard.html';
+      const vipActive=profile.is_vip===true&&profile.vip_expires_at&&
+        new Date(profile.vip_expires_at).getTime()>Date.now();
+      vip.href=vipActive?'referrals.html#vipLink':'vip.html';
+    }catch(error){
+      console.warn('Championship division routing unavailable:',error);
+    }
+  }
+  if(document.readyState==='loading'){
+    document.addEventListener('DOMContentLoaded',routeDivisionButtons,{once:true});
+  }else{
+    routeDivisionButtons();
+  }
+})();
+</script>
+
 </body>
 </html>
