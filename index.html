@@ -1644,11 +1644,18 @@ footer,body>footer{background:#063d29!important;color:#fff0c8!important;border-t
         .eq('id',user.id).maybeSingle();
       if(error||!profile)return;
       const role=String(profile.role||'').trim().toLowerCase();
-      if(role==='tasker')tasker.href='dashboard.html';
-      if(role==='task_poster'||role==='poster')poster.href='poster-dashboard.html';
+      if(role==='tasker')tasker.href=profile.is_activated===true
+        ?'referrals.html#championshipStandings':'dashboard.html';
+      if(role==='task_poster'||role==='poster'){
+        const {data:paidCampaigns}=await client.from('poster_payments')
+          .select('id').eq('poster_id',user.id).eq('status','APPROVED')
+          .eq('payment_status','paid').not('verified_at','is',null).limit(1);
+        poster.href=Array.isArray(paidCampaigns)&&paidCampaigns.length
+          ?'referrals.html#championshipStandings':'poster-dashboard.html';
+      }
       const vipActive=profile.is_vip===true&&profile.vip_expires_at&&
         new Date(profile.vip_expires_at).getTime()>Date.now();
-      vip.href=vipActive?'referrals.html#vipLink':'vip.html';
+      vip.href=vipActive?'referrals.html#championshipStandings':'vip.html';
     }catch(error){
       console.warn('Championship division routing unavailable:',error);
     }
