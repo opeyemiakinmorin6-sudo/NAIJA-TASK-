@@ -3434,7 +3434,7 @@ td,th{padding:13px 11px}
     <div><h2>Verified Usernames</h2><p>View member social accounts that have been marked as verified.</p></div>
     <button class="primary" type="button" onclick="loadVerifiedUsernames()">Refresh</button>
   </div>
-  <div class="notice">This section is read-only. A verified username confirms the account verification record; it does not mean a task has been completed or approved.</div>
+  <div class="notice">This section is read-only. Username verification, member account restrictions, IP/device signals and task approval are separate checks. IP/device indicators show whether a signal is recorded; they do not prove fraud or guarantee safety.</div>
   <div class="grid grid-3" style="margin-bottom:14px">
     <div class="card"><div class="stat-label">Verified usernames loaded</div><div class="stat-value" id="verifiedUsernameCount">—</div></div>
     <div class="card"><div class="stat-label">Members represented</div><div class="stat-value" id="verifiedUsernameMemberCount">—</div></div>
@@ -3446,7 +3446,7 @@ td,th{padding:13px 11px}
       <div><label for="verifiedUsernamePlatform">Platform</label><select id="verifiedUsernamePlatform" onchange="renderVerifiedUsernames()"><option value="">All platforms</option></select></div>
     </div>
     <div id="verifiedUsernameStatus" class="small" style="margin:8px 0 12px">Loading verified usernames…</div>
-    <div class="table-wrap"><table style="min-width:850px"><thead><tr><th>Member</th><th>Platform</th><th>Verified username</th><th>Verification date</th><th>Method</th><th>Record status</th><th>Profile</th></tr></thead><tbody id="verifiedUsernamesBody"><tr><td colspan="7" class="empty">Loading verified usernames…</td></tr></tbody></table></div>
+    <div class="table-wrap"><table style="min-width:1180px"><thead><tr><th>Member</th><th>Platform</th><th>Verified username</th><th>Verification date</th><th>Method</th><th>Username status</th><th>Member security</th><th>IP signal</th><th>Device signal</th><th>Last seen</th><th>Profile</th></tr></thead><tbody id="verifiedUsernamesBody"><tr><td colspan="11" class="empty">Loading verified usernames…</td></tr></tbody></table></div>
   </div>
 </section>
 
@@ -14521,8 +14521,8 @@ let verifiedUsernameRows = [];
 async function loadVerifiedUsernames() {
   const status = $("verifiedUsernameStatus");
   const body = $("verifiedUsernamesBody");
-  if (status) status.textContent = "Loading verified usernames…";
-  if (body) body.innerHTML = '<tr><td colspan="7" class="empty">Loading verified usernames…</td></tr>';
+  if (status) status.textContent = "Loading verified usernames and member security indicators…";
+  if (body) body.innerHTML = '<tr><td colspan="11" class="empty">Loading verified usernames…</td></tr>';
   try {
     if (!currentUser) throw new Error("Admin session expired. Sign in again.");
     const { data: accounts, error } = await supabaseClient
@@ -14534,14 +14534,24 @@ async function loadVerifiedUsernames() {
     if (error) throw error;
     const rows = Array.isArray(accounts) ? accounts : [];
     const userIds = [...new Set(rows.map(row => row.user_id).filter(Boolean))];
-    let profilesById = {};
+    let profilesById = {}, securityById = {};
     if (userIds.length) {
-      const { data: profiles, error: profileError } = await supabaseClient
-        .from("profiles").select("id,full_name,phone").in("id", userIds);
-      if (profileError) throw profileError;
-      (profiles || []).forEach(profile => { profilesById[profile.id] = profile; });
+      const [profileResult, securityResult] = await Promise.all([
+        supabaseClient.from("profiles").select("id,full_name,phone").in("id", userIds),
+        supabaseClient.from("user_security_status")
+          .select("user_id,risk_score,warning_count,is_restricted,is_suspended,is_banned,restricted_until,suspended_until,last_ip_address,last_device_fingerprint,last_seen_at,two_factor_enabled")
+          .in("user_id", userIds)
+      ]);
+      if (profileResult.error) throw profileResult.error;
+      if (securityResult.error) throw securityResult.error;
+      (profileResult.data || []).forEach(profile => { profilesById[profile.id] = profile; });
+      (securityResult.data || []).forEach(record => { securityById[record.user_id] = record; });
     }
-    verifiedUsernameRows = rows.map(row => ({ ...row, member: profilesById[row.user_id] || {} }));
+    verifiedUsernameRows = rows.map(row => ({
+      ...row,
+      member: profilesById[row.user_id] || {},
+      security: securityById[row.user_id] || null
+    }));
     const platforms = [...new Set(verifiedUsernameRows.map(row => String(row.platform || "other").toLowerCase()))].sort();
     const select = $("verifiedUsernamePlatform");
     if (select) {
@@ -14555,10 +14565,10 @@ async function loadVerifiedUsernames() {
     if ($("verifiedUsernameMemberCount")) $("verifiedUsernameMemberCount").textContent = String(new Set(verifiedUsernameRows.map(row => row.user_id)).size);
     if ($("verifiedUsernameRecheckCount")) $("verifiedUsernameRecheckCount").textContent = String(verifiedUsernameRows.filter(row => row.reverify_required === true).length);
     renderVerifiedUsernames();
-    if (status) status.textContent = "Loaded " + verifiedUsernameRows.length + " verified account record(s). This list is read-only.";
+    if (status) status.textContent = "Loaded " + verifiedUsernameRows.length + " verified username record(s), with available member security indicators. This list is read-only.";
   } catch (error) {
-    if (status) status.textContent = "Could not load verified usernames: " + (error.message || error);
-    if (body) body.innerHTML = '<tr><td colspan="7" class="empty">Verified usernames could not be loaded. Check your Admin access and retry.</td></tr>';
+    if (status) status.textContent = "Could not load verified usernames/security indicators: " + (error.message || error);
+    if (body) body.innerHTML = '<tr><td colspan="11" class="empty">Verified usernames or security indicators could not be loaded. Check Admin access and retry.</td></tr>';
     console.error("loadVerifiedUsernames", error);
   }
 }
@@ -14574,15 +14584,32 @@ function renderVerifiedUsernames() {
     return (!query || haystack.includes(query)) && (!platform || String(row.platform || "").toLowerCase() === platform);
   });
   if (!rows.length) {
-    body.innerHTML = '<tr><td colspan="7" class="empty">No matching verified usernames found.</td></tr>';
+    body.innerHTML = '<tr><td colspan="11" class="empty">No matching verified usernames found.</td></tr>';
     return;
   }
   body.innerHTML = rows.map(row => {
     const member = row.member || {};
+    const security = row.security;
     const verifiedDate = row.verified_at || row.ownership_verified_at || row.updated_at || row.created_at;
-    const status = row.reverify_required === true
+    const usernameStatus = row.reverify_required === true
       ? '<span class="badge orange">Re-verification required</span>'
       : '<span class="badge green">Verified</span>';
+    let memberStatus = '<span class="badge gray">No security record</span>';
+    if (security) {
+      const now = Date.now();
+      const banned = security.is_banned === true;
+      const suspended = security.is_suspended === true && (!security.suspended_until || new Date(security.suspended_until).getTime() > now);
+      const restricted = security.is_restricted === true && (!security.restricted_until || new Date(security.restricted_until).getTime() > now);
+      if (banned) memberStatus = '<span class="badge red">Banned</span>';
+      else if (suspended) memberStatus = '<span class="badge red">Suspended</span>';
+      else if (restricted) memberStatus = '<span class="badge orange">Restricted</span>';
+      else memberStatus = '<span class="badge green">No active restriction</span>';
+    }
+    const ipSignal = security && security.last_ip_address
+      ? '<span class="badge green">Recorded</span>' : '<span class="badge gray">Not recorded</span>';
+    const deviceSignal = security && security.last_device_fingerprint
+      ? '<span class="badge green">Recorded</span>' : '<span class="badge gray">Not recorded</span>';
+    const lastSeen = security && security.last_seen_at ? formatDate(security.last_seen_at) : "—";
     const profile = row.profile_url
       ? '<a href="' + escapeHTML(row.profile_url) + '" target="_blank" rel="noopener noreferrer">Open profile</a>'
       : '—';
@@ -14590,10 +14617,11 @@ function renderVerifiedUsernames() {
       '<td>' + escapeHTML(String(row.platform || "Other").replace(/_/g, " ")) + '</td>' +
       '<td><strong>@' + escapeHTML(row.username || "—") + '</strong></td>' +
       '<td>' + escapeHTML(verifiedDate ? formatDate(verifiedDate) : "—") + '</td>' +
-      '<td>' + escapeHTML(row.verification_method || "—") + '</td><td>' + status + '</td><td>' + profile + '</td></tr>';
+      '<td>' + escapeHTML(row.verification_method || "—") + '</td><td>' + usernameStatus + '</td><td>' + memberStatus + '</td>' +
+      '<td>' + ipSignal + '</td><td>' + deviceSignal + '</td><td>' + escapeHTML(lastSeen) + '</td><td>' + profile + '</td></tr>';
   }).join("");
   const status = $("verifiedUsernameStatus");
-  if (status) status.textContent = "Showing " + rows.length + " of " + verifiedUsernameRows.length + " verified account record(s).";
+  if (status) status.textContent = "Showing " + rows.length + " of " + verifiedUsernameRows.length + " verified username record(s). IP/device indicators are signals only, not fraud verdicts.";
 }
 
 /* ADMIN SUPABASE STORAGE MANAGER — privileged actions are server-side and re-check admin_users. */
