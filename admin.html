@@ -7845,21 +7845,37 @@ function updateSubmissionStats(rows) {
 
 function getProofUsername(row) {
   const rec = parseProofRecord(row?.proof);
-  const fromRec = rec && typeof rec === "object" ? (rec.worker_username || rec.username || rec.text || "") : (typeof rec === "string" ? rec : "");
-  return String(row?.submitted_username || row?.username || fromRec || "").trim();
+  const fromRec = rec && typeof rec === "object" ? (rec.worker_username || rec.username || "") : "";
+  return String(row?.submitted_username || row?.username || fromRec || "").trim().replace(/^@+/, "");
 }
-async function copySubmissionUsername(button) {
-  const value = String(button?.dataset?.username || "").trim();
-  if (!value) { toast("No submitted username is available.", "warning"); return; }
-  try {
-    if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value);
-    else {
-      const field=document.createElement("textarea"); field.value=value; field.style.position="fixed"; field.style.opacity="0";
-      document.body.appendChild(field); field.select(); const ok=document.execCommand("copy"); field.remove();
-      if(!ok) throw new Error("Copy unavailable");
-    }
-    toast("Tasker username copied: "+value,"success");
-  } catch (_) { toast("Could not copy username. Select and copy it manually.","warning"); }
+function getSubmissionProfileUrl(row) {
+  const rec = parseProofRecord(row?.proof);
+  const savedUrl = rec && typeof rec === "object" ? (rec.social_profile_url || rec.profile_url || rec.worker_profile_url || "") : "";
+  if (proofUrlIsHttp(savedUrl)) return savedUrl;
+  const username = getProofUsername(row);
+  if (!username) return "";
+  const task = getSubmissionTask(row);
+  const platform = String(task?.platform || task?.platform_name || task?.social_platform || task?.category || task?.task_type || "").toLowerCase();
+  const routes = [
+    [/instagram/, "https://www.instagram.com/"],
+    [/tiktok/, "https://www.tiktok.com/@"],
+    [/youtube/, "https://www.youtube.com/@"],
+    [/facebook/, "https://www.facebook.com/"],
+    [/twitter|(^|\\W)x(\\W|$)/, "https://x.com/"],
+    [/threads/, "https://www.threads.net/@"],
+    [/spotify/, "https://open.spotify.com/user/"]
+  ];
+  const route = routes.find(([pattern]) => pattern.test(platform));
+  return route ? route[1] + encodeURIComponent(username) : "";
+}
+function submissionUsernameMarkup(row) {
+  const username = getProofUsername(row);
+  if (!username) return "—";
+  const url = getSubmissionProfileUrl(row);
+  const label = "@" + username;
+  return url
+    ? '<a class="submission-profile-link" href="' + escapeHTML(url) + '" target="_blank" rel="noopener noreferrer" title="Open Tasker social profile">' + escapeHTML(label) + '</a>'
+    : '<strong style="overflow-wrap:anywhere">' + escapeHTML(label) + '</strong>';
 }
 
 function getSubmissionTask(row) {
@@ -7919,7 +7935,7 @@ function renderSubmissions(rows) {
         </td>
 
         <td>
-          ${getProofUsername(row) ? '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap"><strong style="overflow-wrap:anywhere">' + escapeHTML(getProofUsername(row)) + '</strong><button type="button" class="small-btn" data-username="' + escapeHTML(getProofUsername(row)) + '" onclick="copySubmissionUsername(this)">Copy</button></div>' : "—"}
+          ${submissionUsernameMarkup(row)}
         </td>
 
         <td>
@@ -8219,7 +8235,7 @@ async function openProofModal(submissionId) {
       <div class="detail-grid">
         <div><span>Tasker user ID</span><strong>${escapeHTML(row.user_id || "—")}</strong></div>
         <div><span>Task reward</span><strong>${escapeHTML(task ? "₦" + Number(task.reward_per_worker ?? task.reward ?? 0).toLocaleString("en-NG") : "—")}</strong></div>
-        <div><span>Tasker submitted social username</span><strong style="overflow-wrap:anywhere">${escapeHTML(username || "Not supplied")}${username ? ' <button type="button" class="small-btn" data-username="' + escapeHTML(username) + '" onclick="copySubmissionUsername(this)">Copy username</button>' : ""}</strong></div>
+        <div><span>Tasker submitted social username</span><strong style="overflow-wrap:anywhere">${username ? submissionUsernameMarkup(row) : "Not supplied"}</strong></div>
         <div><span>Proof requirement</span><strong>${photoRequired ? "Screenshot/photo required" : "Written proof accepted"}</strong></div>
         <div><span>Review decision time</span><strong>${escapeHTML(formatDate(row.reviewed_at))}</strong></div>
         <div><span>Reviewer</span><strong>${row.reviewed_by ? "Authorised reviewer · " + escapeHTML(String(row.reviewed_by).slice(0,8)) : "Not reviewed yet"}</strong></div>
