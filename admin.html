@@ -8160,6 +8160,10 @@ async function openProofModal(submissionId) {
     const task = getSubmissionTask(row);
     const username = getProofUsername(row);
     const submittedText = row.submitted_text || row.description || proofRecord?.worker_comment || proofRecord?.text || "";
+    const workerComment = String(proofRecord?.worker_comment || "").trim();
+    const targetUrl = validExternalLink(proofRecord?.target_url || task?.task_link || task?.post_link || task?.url || "");
+    const targetUsername = String(proofRecord?.target_username || task?.uploader_username || "").trim();
+    const actionConfirmed = proofRecord?.action_confirmed === true;
     const taskLink = validExternalLink(task?.task_link || task?.post_link || task?.url || "");
     const workerLink = validExternalLink(row.link || row.url || proofRecord?.worker_link || "");
     const requirementList = Array.isArray(task?.requirements)
@@ -8227,7 +8231,10 @@ async function openProofModal(submissionId) {
         <div><span>Poster task link</span><strong>${taskLink ? `<a href="${escapeHTML(taskLink)}" target="_blank" rel="noopener noreferrer">Open original task</a>` : "—"}</strong></div>
         <div><span>Worker submitted link</span><strong>${workerLink ? `<a href="${escapeHTML(workerLink)}" target="_blank" rel="noopener noreferrer">Open submitted link</a>` : "Not supplied"}</strong></div>
       </div>
-      ${submittedText ? `<div class="proof-text-box"><strong>Worker's comment / report</strong><p style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHTML(submittedText)}</p></div>` : ""}
+      ${workerComment ? `<div class="proof-text-box"><strong>Exact comment reported by Tasker</strong><p style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHTML(workerComment)}</p></div>` : ""}
+      ${submittedText && !workerComment ? `<div class="proof-text-box"><strong>Worker's submission details</strong><p style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHTML(submittedText)}</p></div>` : ""}
+      <div class="detail-grid"><div><span>Target account / channel</span><strong>${escapeHTML(targetUsername || "Not specified")}</strong></div><div><span>Requested action confirmation</span><strong>${actionConfirmed ? "Tasker confirmed completion · self-reported" : "Not confirmed in submission"}</strong></div><div><span>Original target</span><strong>${targetUrl ? `<a href="${escapeHTML(targetUrl)}" target="_blank" rel="noopener noreferrer">Open original target</a>` : "Not supplied"}</strong></div></div>
+      <div class="notice warning" style="margin-top:10px">The comment and action confirmation above are submitted by the Tasker. They are not independent proof that a platform recorded a comment, follow, like, save, join or subscription.</div>
       ${row.rejection_reason ? `<div class="proof-text-box danger-box"><strong>Rejection reason</strong><p>${escapeHTML(row.rejection_reason)}</p></div>` : ""}
       ${media.errors.length ? `<div class="notice warning" style="white-space:pre-wrap;margin-top:12px">Storage diagnostics:\n${escapeHTML(media.errors.join("\n"))}</div>` : ""}
       ${isPending ? '<label class="proof-review-confirm" style="display:flex;gap:10px;align-items:flex-start;margin-top:14px;padding:13px;border:1px solid #dce8df;border-radius:12px;background:#f7fbf8;font-weight:700;font-size:13px"><input id="proofReviewConfirm" type="checkbox" style="width:18px;height:18px;flex:0 0 18px;margin:0"> I checked the original task instructions, the submitted evidence and the tasker details. The proof is genuine and matches the requested work.</label>' : ""}
