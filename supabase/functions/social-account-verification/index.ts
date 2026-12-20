@@ -121,6 +121,8 @@ async function inspectPublicProfile(platform:string,username:string,profileUrl:s
   if(platform==="tiktok"){
    const unavailableSignals=["couldn't find this account","could not find this account","account not found","user not found","this account doesn't exist","this account does not exist","profile isn't available","profile is unavailable","page not found"];
    if(unavailableSignals.some(x=>html.includes(x)))return {status:"unavailable",checked_at,http_status:status,reason:"TikTok explicitly reported that this account/profile could not be found."};
+   const lockedSignals=["your account has been locked","your account is locked","this account has been locked","this account is locked","account has been temporarily locked","account is temporarily locked","account access has been locked"];
+   if(lockedSignals.some(x=>html.includes(x)))return {status:"locked",checked_at,http_status:status,reason:"TikTok explicitly reports that this account is locked."};
    const suspendedSignals=["account has been suspended","account was suspended","account is suspended","account has been disabled","account was disabled","account is deactivated","account has been deactivated"];
    if(suspendedSignals.some(x=>html.includes(x)))return {status:"suspended",checked_at,http_status:status,reason:"TikTok explicitly indicates that this account is suspended or disabled."};
    const scriptBodies:string[]=[];
