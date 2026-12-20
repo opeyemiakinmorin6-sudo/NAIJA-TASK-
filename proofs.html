@@ -157,6 +157,9 @@ function render(){
     const proof=parseProof(row.proof);
     const title=taskTitles[String(row.task_id)]||("Task #"+row.task_id);
     const proofText=typeof proof.text==="string"?proof.text:"";
+    const workerComment=String(proof.worker_comment||"").trim();
+    const targetUrl=validWebURL(proof.target_url||"");
+    const actionConfirmed=proof.action_confirmed===true;
     const photo=validWebURL(proof.photo_url||proof.image_url||proof.screenshot_url||"");
     const reason=String(row.rejection_reason||"").trim();
     const appeal=appealsBySubmission[String(row.id)];
@@ -179,7 +182,10 @@ function render(){
     let proofHTML="";
     if(proofText)proofHTML+='<div><strong>Details:</strong><br>'+esc(proofText)+'</div>';
     if(photo)proofHTML+='<div style="margin-top:8px"><a href="'+esc(photo)+'" target="_blank" rel="noopener noreferrer">View submitted photo ↗</a></div>';
-    if(!proofText&&!photo)proofHTML='<div>Proof details are not available in a readable format.</div>';
+    if(workerComment)proofHTML+='<div style="margin-top:9px"><strong>Comment submitted:</strong><br>'+esc(workerComment)+'</div>';
+    if(targetUrl)proofHTML+='<div style="margin-top:8px"><a href="'+esc(targetUrl)+'" target="_blank" rel="noopener noreferrer">Open original task target ↗</a></div>';
+    if(proof.action_confirmed!==undefined)proofHTML+='<div style="margin-top:8px"><strong>Action confirmation:</strong> '+(actionConfirmed?'You confirmed completion':'Not confirmed')+' (self-reported).</div>';
+    if(!proofText&&!photo&&!workerComment)proofHTML='<div>Proof details are not available in a readable format.</div>';
     return '<article class="card">'+
       '<div class="cardtop"><div><h3>'+esc(title)+'</h3><div class="date">Submitted: '+esc(dateText(row.created_at))+'</div></div>'+
       '<span class="status '+esc(st)+'">'+esc(label(st))+'</span></div>'+
