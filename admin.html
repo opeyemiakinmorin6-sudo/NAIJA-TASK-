@@ -7782,6 +7782,12 @@ async function loadSubmissions() {
     );
 
     allSubmissions = safeArray(data);
+    try {
+      await loadSubmissionVerifiedAccounts(allSubmissions);
+    } catch (usernameError) {
+      console.warn("Could not load verified usernames alongside submissions:", usernameError);
+      submissionVerifiedAccountsByUser = {};
+    }
 
     if (!safeArray(allTasks).length) {
       try { await loadTasks(); } catch (_) {}
@@ -7845,37 +7851,41 @@ function updateSubmissionStats(rows) {
 
 function getProofUsername(row) {
   const rec = parseProofRecord(row?.proof);
-  const fromRec = rec && typeof rec === "object" ? (rec.worker_username || rec.username || "") : "";
-  return String(row?.submitted_username || row?.username || fromRec || "").trim().replace(/^@+/, "");
+  const fromRec = rec && typeof rec === "object" ? (rec.worker_username || rec.username || rec.text || "") : (typeof rec === "string" ? rec : "");
+  return String(row?.submitted_username || row?.username || fromRec || "").trim();
 }
-function getSubmissionProfileUrl(row) {
-  const rec = parseProofRecord(row?.proof);
-  const savedUrl = rec && typeof rec === "object" ? (rec.social_profile_url || rec.profile_url || rec.worker_profile_url || "") : "";
-  if (proofUrlIsHttp(savedUrl)) return savedUrl;
-  const username = getProofUsername(row);
-  if (!username) return "";
-  const task = getSubmissionTask(row);
-  const platform = String(task?.platform || task?.platform_name || task?.social_platform || task?.category || task?.task_type || "").toLowerCase();
-  const routes = [
-    [/instagram/, "https://www.instagram.com/"],
-    [/tiktok/, "https://www.tiktok.com/@"],
-    [/youtube/, "https://www.youtube.com/@"],
-    [/facebook/, "https://www.facebook.com/"],
-    [/twitter|(^|\\W)x(\\W|$)/, "https://x.com/"],
-    [/threads/, "https://www.threads.net/@"],
-    [/spotify/, "https://open.spotify.com/user/"]
-  ];
-  const route = routes.find(([pattern]) => pattern.test(platform));
-  return route ? route[1] + encodeURIComponent(username) : "";
+let submissionVerifiedAccountsByUser = {};
+async function loadSubmissionVerifiedAccounts(rows) {
+  submissionVerifiedAccountsByUser = {};
+  const userIds = [...new Set((rows || []).map(row => row.user_id).filter(Boolean))];
+  if (!userIds.length) return;
+  for (let i = 0; i < userIds.length; i += 200) {
+    const batch = userIds.slice(i, i + 200);
+    const { data, error } = await supabaseClient
+      .from("social_accounts")
+      .select("user_id,platform,username,profile_url,verification_status,reverify_required")
+      .in("user_id", batch)
+      .eq("verification_status", "verified");
+    if (error) throw error;
+    (data || []).forEach(account => {
+      if (!submissionVerifiedAccountsByUser[account.user_id]) submissionVerifiedAccountsByUser[account.user_id] = [];
+      submissionVerifiedAccountsByUser[account.user_id].push(account);
+    });
+  }
 }
-function submissionUsernameMarkup(row) {
-  const username = getProofUsername(row);
-  if (!username) return "—";
-  const url = getSubmissionProfileUrl(row);
-  const label = "@" + username;
-  return url
-    ? '<a class="submission-profile-link" href="' + escapeHTML(url) + '" target="_blank" rel="noopener noreferrer" title="Open Tasker social profile">' + escapeHTML(label) + '</a>'
-    : '<strong style="overflow-wrap:anywhere">' + escapeHTML(label) + '</strong>';
+function submissionVerifiedAccountsMarkup(row) {
+  const accounts = submissionVerifiedAccountsByUser[row?.user_id] || [];
+  if (!accounts.length) return '<span class="small">No verified username record found</span>';
+  return accounts.map(account => {
+    const platform = String(account.platform || "Social").replace(/_/g, " ");
+    const username = "@" + String(account.username || "").replace(/^@+/, "");
+    const profile = validExternalLink(account.profile_url);
+    const name = profile
+      ? '<a href="' + escapeHTML(profile) + '" target="_blank" rel="noopener noreferrer">' + escapeHTML(username) + '</a>'
+      : '<strong>' + escapeHTML(username) + '</strong>';
+    const status = account.reverify_required ? ' <span class="badge orange">Re-check</span>' : ' <span class="badge green">Verified</span>';
+    return '<div style="margin:3px 0"><span class="small">' + escapeHTML(platform) + ':</span> ' + name + status + '</div>';
+  }).join("");
 }
 
 function getSubmissionTask(row) {
@@ -7935,7 +7945,7 @@ function renderSubmissions(rows) {
         </td>
 
         <td>
-          ${submissionUsernameMarkup(row)}
+          ${getProofUsername(row) ? '<strong style="overflow-wrap:anywhere">' + escapeHTML(getProofUsername(row)) + '</strong>' : "—"}<div class="submission-verified-usernames" style="margin-top:5px">' + submissionVerifiedAccountsMarkup(row) + '</div>
         </td>
 
         <td>
@@ -8235,7 +8245,7 @@ async function openProofModal(submissionId) {
       <div class="detail-grid">
         <div><span>Tasker user ID</span><strong>${escapeHTML(row.user_id || "—")}</strong></div>
         <div><span>Task reward</span><strong>${escapeHTML(task ? "₦" + Number(task.reward_per_worker ?? task.reward ?? 0).toLocaleString("en-NG") : "—")}</strong></div>
-        <div><span>Tasker submitted social username</span><strong style="overflow-wrap:anywhere">${username ? submissionUsernameMarkup(row) : "Not supplied"}</strong></div>
+        <div><span>Tasker submitted username</span><strong style="overflow-wrap:anywhere">${escapeHTML(username || "Not supplied")}</strong><div style="margin-top:8px"><span>Existing verified usernames</span>${submissionVerifiedAccountsMarkup(row)}</div></div>
         <div><span>Proof requirement</span><strong>${photoRequired ? "Screenshot/photo required" : "Written proof accepted"}</strong></div>
         <div><span>Review decision time</span><strong>${escapeHTML(formatDate(row.reviewed_at))}</strong></div>
         <div><span>Reviewer</span><strong>${row.reviewed_by ? "Authorised reviewer · " + escapeHTML(String(row.reviewed_by).slice(0,8)) : "Not reviewed yet"}</strong></div>
