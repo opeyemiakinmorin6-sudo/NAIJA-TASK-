@@ -155,6 +155,8 @@ async function inspectPublicProfile(platform:string,username:string,profileUrl:s
   }
   const privateSignals=["this account is private","account is private","private account","this profile is private","this user is private"];
   if(privateSignals.some(x=>html.includes(x)))return {status:"private",checked_at,http_status:status,reason:"The platform page explicitly identifies this account as private."};
+  const lockedSignals=["your account has been locked","your account is locked","this account has been locked","this account is locked","account has been temporarily locked","account is temporarily locked","account access has been locked"];
+  if(lockedSignals.some(x=>html.includes(x)))return {status:"locked",checked_at,http_status:status,reason:"The platform explicitly reports that this account is locked."};
   const suspendedSignals=["account has been suspended","account was suspended","user has been suspended","account is suspended","this account was suspended","account has been disabled","account was disabled","account is deactivated","account has been deactivated","account is temporarily unavailable"];
   if(suspendedSignals.some(x=>html.includes(x)))return {status:"suspended",checked_at,http_status:status,reason:"The platform page explicitly indicates that this account is suspended, disabled or deactivated."};
   const unavailableSignals=["couldn't find this account","could not find this account","account not found","user not found","this page isn't available","page isn't available","profile is unavailable","this profile may have been removed","page not found"];
@@ -178,6 +180,37 @@ async function inspectPublicProfile(platform:string,username:string,profileUrl:s
  }finally{clearTimeout(timeout);}
 }
 
+function assessAccountHealth(check:any,details:any){
+ const previous=details.public_profile_check||null;
+ let unavailableCount=0,firstSeen:string|null=null,lastSeen:string|null=null;
+ if(check.status==="unavailable"){
+  const priorCount=Math.max(1,Number(details.unavailable_check_count||0));
+  const priorAt=Date.parse(String(details.unavailable_last_seen_at||""));
+  if(previous?.status==="unavailable"){
+   unavailableCount=Number.isFinite(priorAt)&&Date.now()-priorAt>=14*60*1000?priorCount+1:priorCount;
+   firstSeen=String(details.unavailable_first_seen_at||previous.checked_at||check.checked_at);
+  }else{unavailableCount=1;firstSeen=String(check.checked_at||new Date().toISOString());}
+  lastSeen=String(check.checked_at||new Date().toISOString());
+ }
+ const unavailableConfirmed=check.status==="unavailable"&&unavailableCount>=2;
+ const revoke=["private","suspended","locked","changed"].includes(check.status)||unavailableConfirmed;
+ return {revoke,unavailableCount,unavailableFirstSeenAt:firstSeen,unavailableLastSeenAt:lastSeen,unavailableConfirmed};
+}
+async function notifyAccountHealth(admin:any,account:any,status:string,eventKey:string){
+ const labels:Record<string,string>={private:"private",suspended:"suspended or disabled",locked:"locked",changed:"renamed",unavailable:"unavailable on two separate checks"};
+ const label=labels[status]||status;
+ const title="Social account needs re-verification";
+ const message="@"+String(account.username||"")+"'s "+String(account.platform||"social")+" account was confirmed "+label+". Please verify the account again before using it for new tasks. Existing submissions and wallet balances were not changed.";
+ const {error:userError}=await admin.from("notifications").insert({user_id:account.user_id,title,message,type:"social_account_health"});
+ if(userError)throw userError;
+ const {data:admins,error:adminError}=await admin.from("admin_users").select("user_id").eq("active",true);
+ if(adminError)throw adminError;
+ const {data:existing,error:existingError}=await admin.from("admin_notifications").select("user_id").eq("event_key",eventKey);
+ if(existingError)throw existingError;
+ const seen=new Set((existing||[]).map((row:any)=>String(row.user_id)));
+ const rows=(admins||[]).filter((row:any)=>!seen.has(String(row.user_id))).map((row:any)=>({user_id:row.user_id,type:"social_account_health",title,message,severity:"important",action_url:"/admin.html#users",event_key:eventKey}));
+ if(rows.length){const {error}=await admin.from("admin_notifications").insert(rows);if(error)throw error;}
+}
 async function sendWebsiteOtp(to:string,code:string){const apiKey=Deno.env.get("RESEND_API_KEY"),from=Deno.env.get("NAIJATASK_FROM_EMAIL");if(!apiKey||!from)return false;const r=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json"},body:JSON.stringify({from,to:[to],subject:"Your NAIJA TASK Gmail verification code",text:"Your NAIJA TASK verification code is "+code+". It expires in 15 minutes.",html:"<div style=\"font-family:Arial,sans-serif;padding:24px\"><h2>NAIJA TASK</h2><p>Your Gmail verification code:</p><p style=\"font-size:30px;font-weight:bold;letter-spacing:8px\">"+code+"</p><p>This code expires in 15 minutes.</p></div>"})});return r.ok;}
 Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
@@ -192,33 +225,28 @@ Deno.serve(async(req:Request)=>{
    if(!supplied||supplied.length<40)return json({error:"Unauthorized monitor request."},401);
    const {data:tokenRow,error:tokenError}=await admin.from("social_monitor_tokens").select("token_hash,active").eq("id",1).maybeSingle();
    if(tokenError||!tokenRow?.active||await sha256(supplied)!==tokenRow.token_hash)return json({error:"Unauthorized monitor request."},401);
-   // Cron runs every two minutes. Each saved pending/verified public profile is due again after 15 minutes.
    const cutoff=new Date(Date.now()-15*60*1000).toISOString();
    const {data:accounts,error:accountsError}=await admin.from("social_accounts").select("id,user_id,platform,username,profile_url,normalized_identifier,verification_details").neq("platform","website").in("verification_status",["pending","verified"]).eq("reverify_required",false).or("last_checked_at.is.null,last_checked_at.lt."+cutoff).order("last_checked_at",{ascending:true,nullsFirst:true}).limit(20);
    if(accountsError)throw accountsError;
    const results:any[]=[];
-   // Five concurrent profile checks per group; process all due accounts without starving later rows.
    for(let i=0;i<(accounts||[]).length;i+=5){
     const batch=accounts!.slice(i,i+5);
     const checked=await Promise.all(batch.map(async(account:any)=>{
-     const details=account.verification_details||{};
-     const previous=details.public_profile_check||null;
+     const details=account.verification_details||{},previous=details.public_profile_check||null;
      const check=await inspectPublicProfile(account.platform,account.username,account.profile_url||profileUrlFor(account.platform,account.username));
-     const now=check.checked_at||new Date().toISOString();
-     const bad=["private","suspended","changed"].includes(check.status)
-     const revoke=bad;
-     const nextDetails={...details,public_profile_check:check,public_profile_checked_at:now,background_monitor_checked_at:now,...(revoke?{profile_proof_verified:false,profile_picture_auto_approved:false,verification_status_reason:"The latest platform check no longer confirms an eligible public profile: "+check.status}:{}),...(check.avatar_url?{profile_avatar_url:check.avatar_url}:{})};
-     const patch={verification_details:nextDetails,last_checked_at:now,updated_at:now,...(revoke?{verification_status:"revoked",reverify_required:true,verified_at:null}:{})};
-     const {error:updateError}=await admin.from("social_accounts").update(patch).eq("id",account.id).eq("user_id",account.user_id);
-     if(updateError)throw updateError;
-     if(bad||previous?.status!==check.status){
-      const eventType=check.status==="private"?"account_became_private":check.status==="unavailable"?"account_unavailable_detected":check.status==="suspended"?"account_suspended_or_deactivated":check.status==="changed"?"account_username_changed":check.status==="public"?"account_public_status_confirmed":"account_status_unknown";
-      const {error:eventError}=await admin.from("social_account_events").insert({user_id:account.user_id,social_account_id:account.id,platform:account.platform,event_type:eventType,old_identifier:account.normalized_identifier||account.username,new_identifier:(check as any).detected_username||account.normalized_identifier||account.username,details:{source:"scheduled_background_public_profile_check",previous_status:previous?.status||null,check}});
-      if(eventError)throw eventError;
+     const now=check.checked_at||new Date().toISOString(),health=assessAccountHealth(check,details);
+     const alertKey=health.revoke?[account.id,"social-health",check.status,health.unavailableFirstSeenAt||now].join(":"):null;
+     const shouldAlert=!!alertKey&&details.health_alerted_for!==alertKey;
+     const nextDetails={...details,public_profile_check:check,public_profile_checked_at:now,background_monitor_checked_at:now,unavailable_check_count:health.unavailableCount,unavailable_first_seen_at:health.unavailableFirstSeenAt,unavailable_last_seen_at:health.unavailableLastSeenAt,...(health.revoke?{profile_proof_verified:false,profile_picture_auto_approved:false,verification_status_reason:"The platform explicitly reported an invalid profile state: "+check.status,...(shouldAlert?{health_alerted_for:alertKey}:{})}:{}),...(check.status==="public"?{unavailable_check_count:0,unavailable_first_seen_at:null,unavailable_last_seen_at:null,health_alerted_for:null}:{}),...(check.avatar_url?{profile_avatar_url:check.avatar_url}:{})};
+     const patch={verification_details:nextDetails,last_checked_at:now,updated_at:now,...(health.revoke?{verification_status:"revoked",reverify_required:true,verified_at:null}:{})};
+     const {error:updateError}=await admin.from("social_accounts").update(patch).eq("id",account.id).eq("user_id",account.user_id);if(updateError)throw updateError;
+     if(health.revoke&&shouldAlert)await notifyAccountHealth(admin,account,check.status,alertKey!);
+     if(health.revoke||previous?.status!==check.status){
+      const eventType=check.status==="private"?"account_became_private":check.status==="locked"?"account_locked_detected":check.status==="unavailable"?(health.unavailableConfirmed?"account_unavailable_confirmed":"account_unavailable_detected"):check.status==="suspended"?"account_suspended_or_deactivated":check.status==="changed"?"account_username_changed":check.status==="public"?"account_public_status_confirmed":"account_status_unknown";
+      const {error:eventError}=await admin.from("social_account_events").insert({user_id:account.user_id,social_account_id:account.id,platform:account.platform,event_type:eventType,old_identifier:account.normalized_identifier||account.username,new_identifier:(check as any).detected_username||account.normalized_identifier||account.username,details:{source:"scheduled_background_public_profile_check",previous_status:previous?.status||null,unavailable_confirmation_count:health.unavailableCount,check}});if(eventError)throw eventError;
      }
-     return {account_id:account.id,platform:account.platform,status:check.status,revoked:revoke,proof_verified:details.profile_proof_verified===true,checked_at:now};
-    }));
-    results.push(...checked);
+     return {account_id:account.id,platform:account.platform,status:check.status,revoked:health.revoke,unavailable_confirmation_count:health.unavailableCount,proof_verified:details.profile_proof_verified===true,checked_at:now};
+    }));results.push(...checked);
    }
    return json({ok:true,checked:results.length,results,checked_at:new Date().toISOString()});
   }
@@ -339,34 +367,27 @@ Deno.serve(async(req:Request)=>{
    return json({checked:true,username_match:ocr.matched,provider:ocr.provider,checked_at:now,message:ocr.matched?"The saved picture clearly contains the submitted username. The account remains pending its ownership review.":"The saved picture did not show a readable exact match for the submitted username. Upload a clearer picture."});
   }
   if(action==="refresh_profile_avatars"){
-   // User-triggered refresh: revisit every saved social/app account for this user.
-   // Profile images are saved only when the platform publicly exposes a trusted HTTPS avatar.
-   const {data:accounts,error:accountsError}=await admin.from("social_accounts")
-    .select("id,user_id,platform,username,profile_url,verification_details")
-    .eq("user_id",uid).neq("platform","website")
-    .not("verification_status","in","(rejected,revoked,failed)");
+   const {data:accounts,error:accountsError}=await admin.from("social_accounts").select("id,user_id,platform,username,profile_url,verification_details,normalized_identifier").eq("user_id",uid).neq("platform","website").not("verification_status","in","(rejected,revoked,failed)");
    if(accountsError)throw accountsError;
    const results:any[]=[];
-   const batchSize=6;
-   for(let i=0;i<(accounts||[]).length;i+=batchSize){
-    const batch=accounts!.slice(i,i+batchSize);
+   for(let i=0;i<(accounts||[]).length;i+=6){
+    const batch=accounts!.slice(i,i+6);
     const checked=await Promise.all(batch.map(async(account:any)=>{
-     const details=account.verification_details||{};
+     const details=account.verification_details||{},previous=details.public_profile_check||null;
      const check=await inspectPublicProfile(account.platform,account.username,account.profile_url||profileUrlFor(account.platform,account.username));
-     const now=check.checked_at||new Date().toISOString();
-     const bad=["private","suspended","changed"].includes(check.status)
-     const nextDetails={...details,public_profile_check:check,public_profile_checked_at:now,...(bad?{profile_proof_verified:false,profile_picture_auto_approved:false,verification_status_reason:"The latest profile refresh no longer confirms an eligible account: "+check.status}:{}),...(check.avatar_url?{profile_avatar_url:check.avatar_url}:{})};
-     const patch={verification_details:nextDetails,last_checked_at:now,updated_at:now,...(bad?{verification_status:"revoked",reverify_required:true,verified_at:null}:{})};
-     const {error:updateError}=await admin.from("social_accounts").update(patch).eq("id",account.id).eq("user_id",uid);
-     if(updateError)throw updateError;
-     if(bad||String(details.public_profile_check?.status||"")!==check.status){
-      const eventType=check.status==="private"?"account_became_private":check.status==="unavailable"?"account_unavailable_detected":check.status==="suspended"?"account_suspended_or_deactivated":check.status==="changed"?"account_username_changed":check.status==="public"?"account_public_status_confirmed":"account_status_unknown";
-      const {error:eventError}=await admin.from("social_account_events").insert({user_id:uid,social_account_id:account.id,platform:account.platform,event_type:eventType,old_identifier:account.username,new_identifier:(check as any).detected_username||account.username,details:{source:"user_requested_profile_refresh",previous_status:details.public_profile_check?.status||null,check}});
-      if(eventError)throw eventError;
+     const now=check.checked_at||new Date().toISOString(),health=assessAccountHealth(check,details);
+     const alertKey=health.revoke?[account.id,"social-health",check.status,health.unavailableFirstSeenAt||now].join(":"):null;
+     const shouldAlert=!!alertKey&&details.health_alerted_for!==alertKey;
+     const nextDetails={...details,public_profile_check:check,public_profile_checked_at:now,unavailable_check_count:health.unavailableCount,unavailable_first_seen_at:health.unavailableFirstSeenAt,unavailable_last_seen_at:health.unavailableLastSeenAt,...(health.revoke?{profile_proof_verified:false,profile_picture_auto_approved:false,verification_status_reason:"The platform explicitly reported an invalid profile state: "+check.status,...(shouldAlert?{health_alerted_for:alertKey}:{})}:{}),...(check.status==="public"?{unavailable_check_count:0,unavailable_first_seen_at:null,unavailable_last_seen_at:null,health_alerted_for:null}:{}),...(check.avatar_url?{profile_avatar_url:check.avatar_url}:{})};
+     const patch={verification_details:nextDetails,last_checked_at:now,updated_at:now,...(health.revoke?{verification_status:"revoked",reverify_required:true,verified_at:null}:{})};
+     const {error:updateError}=await admin.from("social_accounts").update(patch).eq("id",account.id).eq("user_id",uid);if(updateError)throw updateError;
+     if(health.revoke&&shouldAlert)await notifyAccountHealth(admin,account,check.status,alertKey!);
+     if(health.revoke||previous?.status!==check.status){
+      const eventType=check.status==="private"?"account_became_private":check.status==="locked"?"account_locked_detected":check.status==="unavailable"?(health.unavailableConfirmed?"account_unavailable_confirmed":"account_unavailable_detected"):check.status==="suspended"?"account_suspended_or_deactivated":check.status==="changed"?"account_username_changed":check.status==="public"?"account_public_status_confirmed":"account_status_unknown";
+      const {error:eventError}=await admin.from("social_account_events").insert({user_id:uid,social_account_id:account.id,platform:account.platform,event_type:eventType,old_identifier:account.normalized_identifier||account.username,new_identifier:(check as any).detected_username||account.username,details:{source:"user_requested_profile_refresh",previous_status:previous?.status||null,unavailable_confirmation_count:health.unavailableCount,check}});if(eventError)throw eventError;
      }
-     return {account_id:account.id,platform:account.platform,avatar_found:!!check.avatar_url,status:check.status,needs_reverification:bad};
-    }));
-    results.push(...checked);
+     return {account_id:account.id,platform:account.platform,avatar_found:!!check.avatar_url,status:check.status,needs_reverification:health.revoke,unavailable_confirmation_count:health.unavailableCount};
+    }));results.push(...checked);
    }
    return json({ok:true,checked:results.length,avatars_found:results.filter(x=>x.avatar_found).length,results,checked_at:new Date().toISOString()});
   }
