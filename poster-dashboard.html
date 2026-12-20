@@ -1546,6 +1546,11 @@ async function loadPosterProofs(user){
   const path=p.photo_path||p.image_path||p.screenshot_path||"";let ev='<span class="info">No screenshot path found</span>';
   if(path){const {data:d,error:e}=await supabaseClient.storage.from(p.bucket||"task-proofs").createSignedUrl(path,600);ev=!e&&d?.signedUrl?'<a href="'+escapeHtml(d.signedUrl)+'" target="_blank" rel="noopener">Open screenshot</a>':'<span class="info">Evidence is not accessible</span>';}
   else {const url=p.photo_url||p.image_url||p.screenshot_url;if(url)ev='<a href="'+escapeHtml(url)+'" target="_blank" rel="noopener">Open evidence</a>';}
+  const targetUrl=String(p.target_url||tm[String(s.task_id)]?.task_link||tm[String(s.task_id)]?.post_link||"").trim();
+  const targetUsername=String(p.target_username||tm[String(s.task_id)]?.uploader_username||"").trim();
+  const safeTargetUrl=/^https?:\/\//i.test(targetUrl)?targetUrl:"";
+  const workerComment=String(p.worker_comment||"").trim();
+  const actionClaim=p.action_confirmed===true;
   const pending=["PENDING","SUBMITTED"].includes(String(s.status||"").trim().toUpperCase());
   const prior=feedbackBySubmission[String(s.id)];
   const adminLocked=String(s.status||"").trim().toUpperCase()==="UNDER_REVIEW"&&!prior?'<div class="poster-review-saved"><strong>NAIJA TASK review in progress</strong><span>This submission is being checked. Your decision is temporarily unavailable.</span></div>':'';
@@ -1557,7 +1562,7 @@ async function loadPosterProofs(user){
   const reportEvent=completed?"TASKER_REVERSAL":"FRAUDULENT_PROOF";
   const reportLabel=completed?"Report unfollow / unsubscribe":"Report proof concern";
   const reportButton=safeTaskerId?'<button type="button" class="poster-action-escalate" data-report-tasker="'+safeTaskerId+'" data-event-type="'+reportEvent+'" data-submission-id="'+Number(s.id)+'" data-task-id="'+Number(s.task_id)+'">'+reportLabel+'</button>':'';
-  return '<article style="background:#fff;border:1px solid #dce9de;border-radius:14px;padding:14px;margin:10px 0"><strong>'+escapeHtml(tm[String(s.task_id)]?.title||("Task #"+s.task_id))+'</strong><div class="job-info"><span class="info">Submission #'+s.id+'</span><span class="info">'+escapeHtml(s.status||"pending")+'</span><span class="info">'+escapeHtml(new Date(s.created_at).toLocaleString("en-NG"))+'</span></div><div style="margin-top:10px">'+ev+'</div>'+(p.text?'<p style="margin-top:8px;white-space:pre-wrap">'+escapeHtml(p.text)+'</p>':'')+adminLocked+priorHtml+actions+'<div style="margin-top:9px">'+reportButton+'</div>'+'</article>';
+  return '<article style="background:#fff;border:1px solid #dce9de;border-radius:14px;padding:14px;margin:10px 0"><strong>'+escapeHtml(tm[String(s.task_id)]?.title||("Task #"+s.task_id))+'</strong><div class="job-info"><span class="info">Submission #'+s.id+'</span><span class="info">'+escapeHtml(s.status||"pending")+'</span><span class="info">'+escapeHtml(new Date(s.created_at).toLocaleString("en-NG"))+'</span></div><div style="margin-top:10px">'+ev+'</div>'+(p.text?'<p style="margin-top:8px;white-space:pre-wrap"><strong>Tasker username / response:</strong> '+escapeHtml(p.text)+'</p>':'')+(targetUsername?'<p style="margin-top:7px"><strong>Target account:</strong> '+escapeHtml(targetUsername)+'</p>':'')+(safeTargetUrl?'<p style="margin-top:7px"><a href="'+escapeHtml(safeTargetUrl)+'" target="_blank" rel="noopener">Open original target</a></p>':'')+(workerComment?'<div style="margin-top:9px;padding:10px;background:#f2f8f3;border-radius:10px"><strong>Comment Tasker says they posted</strong><p style="white-space:pre-wrap;margin:5px 0 0">'+escapeHtml(workerComment)+'</p></div>':'')+'<p style="font-size:11px;color:#617568;margin-top:8px"><strong>Action declaration:</strong> '+(actionClaim?'Tasker confirmed completion (self-reported)':'No confirmation submitted')+'. This is not an independent platform verification.</p>'+adminLocked+priorHtml+actions+'<div style="margin-top:9px">'+reportButton+'</div>'+'</article>';
  }));
  box.innerHTML=html.join("");
  box.querySelectorAll("[data-report-tasker]").forEach(button=>{
