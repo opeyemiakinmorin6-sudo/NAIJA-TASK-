@@ -7848,6 +7848,19 @@ function getProofUsername(row) {
   const fromRec = rec && typeof rec === "object" ? (rec.worker_username || rec.username || rec.text || "") : (typeof rec === "string" ? rec : "");
   return String(row?.submitted_username || row?.username || fromRec || "").trim();
 }
+async function copySubmissionUsername(button) {
+  const value = String(button?.dataset?.username || "").trim();
+  if (!value) { toast("No submitted username is available.", "warning"); return; }
+  try {
+    if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value);
+    else {
+      const field=document.createElement("textarea"); field.value=value; field.style.position="fixed"; field.style.opacity="0";
+      document.body.appendChild(field); field.select(); const ok=document.execCommand("copy"); field.remove();
+      if(!ok) throw new Error("Copy unavailable");
+    }
+    toast("Tasker username copied: "+value,"success");
+  } catch (_) { toast("Could not copy username. Select and copy it manually.","warning"); }
+}
 
 function getSubmissionTask(row) {
   return allTasks.find(t => String(t.id) === String(row?.task_id)) || null;
@@ -7906,10 +7919,7 @@ function renderSubmissions(rows) {
         </td>
 
         <td>
-          ${escapeHTML(
-            getProofUsername(row) ||
-            "—"
-          )}
+          ${getProofUsername(row) ? '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap"><strong style="overflow-wrap:anywhere">' + escapeHTML(getProofUsername(row)) + '</strong><button type="button" class="small-btn" data-username="' + escapeHTML(getProofUsername(row)) + '" onclick="copySubmissionUsername(this)">Copy</button></div>' : "—"}
         </td>
 
         <td>
@@ -8209,7 +8219,7 @@ async function openProofModal(submissionId) {
       <div class="detail-grid">
         <div><span>Tasker user ID</span><strong>${escapeHTML(row.user_id || "—")}</strong></div>
         <div><span>Task reward</span><strong>${escapeHTML(task ? "₦" + Number(task.reward_per_worker ?? task.reward ?? 0).toLocaleString("en-NG") : "—")}</strong></div>
-        <div><span>Submitted username</span><strong>${escapeHTML(username || "Not supplied")}</strong></div>
+        <div><span>Tasker submitted social username</span><strong style="overflow-wrap:anywhere">${escapeHTML(username || "Not supplied")}${username ? ' <button type="button" class="small-btn" data-username="' + escapeHTML(username) + '" onclick="copySubmissionUsername(this)">Copy username</button>' : ""}</strong></div>
         <div><span>Proof requirement</span><strong>${photoRequired ? "Screenshot/photo required" : "Written proof accepted"}</strong></div>
         <div><span>Review decision time</span><strong>${escapeHTML(formatDate(row.reviewed_at))}</strong></div>
         <div><span>Reviewer</span><strong>${row.reviewed_by ? "Authorised reviewer · " + escapeHTML(String(row.reviewed_by).slice(0,8)) : "Not reviewed yet"}</strong></div>
