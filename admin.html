@@ -7863,9 +7863,8 @@ async function loadSubmissionVerifiedAccounts(rows) {
     const batch = userIds.slice(i, i + 200);
     const { data, error } = await supabaseClient
       .from("social_accounts")
-      .select("user_id,platform,username,profile_url,verification_status,reverify_required")
-      .in("user_id", batch)
-      .eq("verification_status", "verified");
+      .select("user_id,platform,username,profile_url,verification_status,reverify_required,verified_at,updated_at,verification_details")
+      .in("user_id", batch);
     if (error) throw error;
     (data || []).forEach(account => {
       if (!submissionVerifiedAccountsByUser[account.user_id]) submissionVerifiedAccountsByUser[account.user_id] = [];
@@ -7875,33 +7874,30 @@ async function loadSubmissionVerifiedAccounts(rows) {
 }
 function submissionVerifiedAccountsMarkup(row) {
   const accounts = submissionVerifiedAccountsByUser[row?.user_id] || [];
-  if (!accounts.length) return '<span class="small">No verified username record found</span>';
+  if (!accounts.length) return '<span class="small">No social username records found</span>';
   return accounts.map(account => {
-    const rawPlatform = String(account.platform || "social").toLowerCase().replace(/[\\s_-]+/g, "");
     const platform = String(account.platform || "Social").replace(/_/g, " ");
-    const rawUsername = String(account.username || "").trim().replace(/^@+/, "");
-    const username = "@" + rawUsername;
-    const savedProfile = validExternalLink(account.profile_url);
-    const encodedUsername = encodeURIComponent(rawUsername);
-    const profileHosts = {
-      instagram: "https://www.instagram.com/" + encodedUsername + "/",
-      tiktok: "https://www.tiktok.com/@" + encodedUsername,
-      facebook: "https://www.facebook.com/" + encodedUsername,
-      youtube: "https://www.youtube.com/@" + encodedUsername,
-      x: "https://x.com/" + encodedUsername,
-      twitter: "https://x.com/" + encodedUsername,
-      threads: "https://www.threads.net/@" + encodedUsername,
-      telegram: "https://t.me/" + encodedUsername,
-      linkedin: "https://www.linkedin.com/in/" + encodedUsername
-    };
-    const profile = savedProfile || profileHosts[rawPlatform] || "";
+    const username = "@" + String(account.username || "").replace(/^@+/, "");
+    const profile = validExternalLink(account.profile_url);
+    const avatar = validExternalLink(account.verification_details?.profile_avatar_url);
     const name = profile
-      ? '<a href="' + escapeHTML(profile) + '" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:5px;color:#1769d2;font-weight:800;text-decoration:none;border-bottom:1px solid #9bc3f5;padding:2px 0" title="Open ' + escapeHTML(platform) + ' profile">' + escapeHTML(username) + '<span aria-hidden="true" style="font-size:11px">↗</span></a>'
+      ? '<a href="' + escapeHTML(profile) + '" target="_blank" rel="noopener noreferrer" style="color:#1769d2;font-weight:800;text-decoration:underline;text-underline-offset:3px">' + escapeHTML(username) + '</a>'
       : '<strong style="overflow-wrap:anywhere">' + escapeHTML(username) + '</strong>';
-    const status = account.reverify_required
-      ? ' <span class="badge orange">Re-check required</span>'
-      : ' <span class="badge green">Verified</span><span role="img" aria-label="Verified social account" title="Verified social account" style="display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;margin-left:5px;border-radius:50%;background:#1877f2;color:#fff;font-size:12px;font-weight:800;line-height:17px;vertical-align:middle">✓</span>';
-    return '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin:5px 0"><span class="small">' + escapeHTML(platform) + ':</span> ' + name + status + '</div>';
+    const rawStatus = String(account.verification_status || "unknown").toLowerCase();
+    const statusLabels = { verified: "Verified", pending: "Pending", revoked: "Revoked", rejected: "Rejected", failed: "Failed", suspended: "Suspended" };
+    const statusClass = rawStatus === "verified" && !account.reverify_required ? "green"
+      : rawStatus === "pending" ? "orange"
+      : ["revoked","rejected","failed","suspended"].includes(rawStatus) ? "red" : "gray";
+    const statusLabel = account.reverify_required ? "Re-verification required" : (statusLabels[rawStatus] || rawStatus.replace(/_/g, " "));
+    const tick = rawStatus === "verified" && !account.reverify_required
+      ? '<span role="img" aria-label="Verified social account" title="Verified social account" style="display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;margin-left:5px;border-radius:50%;background:#1877f2;color:#fff;font-size:12px;font-weight:800;line-height:17px;vertical-align:middle">✓</span>'
+      : "";
+    const picture = avatar
+      ? '<img src="' + escapeHTML(avatar) + '" alt="' + escapeHTML(platform) + ' profile picture" loading="lazy" referrerpolicy="no-referrer" style="width:42px;height:42px;object-fit:cover;border-radius:50%;border:2px solid #dce9df;background:#f1f5f2;flex:0 0 42px">'
+      : '<span style="width:42px;height:42px;border-radius:50%;border:1px dashed #cbd8ce;background:#f7faf8;display:inline-flex;align-items:center;justify-content:center;color:#819087;font-size:10px;flex:0 0 42px">No photo</span>';
+    return '<div style="display:flex;align-items:center;gap:9px;padding:7px 0;border-bottom:1px solid #edf3ee">' +
+      picture + '<div style="min-width:0;display:flex;flex-direction:column;gap:4px"><div><span class="small">' + escapeHTML(platform) + ':</span> ' + name + tick + '</div>' +
+      '<div><span class="badge ' + statusClass + '">' + escapeHTML(statusLabel) + '</span></div></div></div>';
   }).join("");
 }
 
