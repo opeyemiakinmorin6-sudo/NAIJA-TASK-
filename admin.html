@@ -14636,23 +14636,32 @@ async function loadVerifiedUsernames() {
     if (error) throw error;
     const rows = Array.isArray(accounts) ? accounts : [];
     const userIds = [...new Set(rows.map(row => row.user_id).filter(Boolean))];
-    let profilesById = {}, securityById = {};
+    let profilesById = {}, securityById = {}, securityEventsById = {};
     if (userIds.length) {
-      const [profileResult, securityResult] = await Promise.all([
+      const [profileResult, securityResult, eventResult] = await Promise.all([
         supabaseClient.from("profiles").select("id,full_name,phone").in("id", userIds),
         supabaseClient.from("user_security_status")
-          .select("user_id,risk_score,warning_count,is_restricted,is_suspended,is_banned,restricted_until,suspended_until,last_ip_address,last_device_fingerprint,last_seen_at,two_factor_enabled")
-          .in("user_id", userIds)
+          .select("user_id,risk_score,warning_count,is_restricted,is_suspended,is_banned,restriction_reason,suspension_reason,ban_reason,restricted_until,suspended_until,last_ip_address,last_device_fingerprint,last_seen_at,two_factor_enabled")
+          .in("user_id", userIds),
+        supabaseClient.from("security_events")
+          .select("user_id,event_type,severity,description,ip_address,device_fingerprint,metadata,created_at")
+          .in("user_id", userIds).order("created_at", { ascending: false }).limit(2000)
       ]);
       if (profileResult.error) throw profileResult.error;
       if (securityResult.error) throw securityResult.error;
+      if (eventResult.error) throw eventResult.error;
       (profileResult.data || []).forEach(profile => { profilesById[profile.id] = profile; });
       (securityResult.data || []).forEach(record => { securityById[record.user_id] = record; });
+      (eventResult.data || []).forEach(event => {
+        if (!securityEventsById[event.user_id]) securityEventsById[event.user_id] = [];
+        securityEventsById[event.user_id].push(event);
+      });
     }
     verifiedUsernameRows = rows.map(row => ({
       ...row,
       member: profilesById[row.user_id] || {},
-      security: securityById[row.user_id] || null
+      security: securityById[row.user_id] || null,
+      securityEvents: securityEventsById[row.user_id] || []
     }));
     const platforms = [...new Set(verifiedUsernameRows.map(row => String(row.platform || "other").toLowerCase()))].sort();
     const select = $("verifiedUsernamePlatform");
@@ -14696,22 +14705,24 @@ function renderVerifiedUsernames() {
     const usernameStatus = row.reverify_required === true
       ? '<span class="badge orange">Re-verification required</span>'
       : '<span class="badge green">Verified</span>';
-    let memberStatus = '<span class="badge gray">No security record</span>';
-    if (security) {
-      const now = Date.now();
-      const banned = security.is_banned === true;
-      const suspended = security.is_suspended === true && (!security.suspended_until || new Date(security.suspended_until).getTime() > now);
-      const restricted = security.is_restricted === true && (!security.restricted_until || new Date(security.restricted_until).getTime() > now);
-      if (banned) memberStatus = '<span class="badge red">Banned</span>';
-      else if (suspended) memberStatus = '<span class="badge red">Suspended</span>';
-      else if (restricted) memberStatus = '<span class="badge orange">Restricted</span>';
-      else memberStatus = '<span class="badge green">No active restriction</span>';
-    }
-    const ipSignal = security && security.last_ip_address
-      ? '<span class="badge green">Recorded</span>' : '<span class="badge gray">Not recorded</span>';
-    const deviceSignal = security && security.last_device_fingerprint
-      ? '<span class="badge green">Recorded</span>' : '<span class="badge gray">Not recorded</span>';
-    const lastSeen = security && security.last_seen_at ? formatDate(security.last_seen_at) : "—";
+    const events = Array.isArray(row.securityEvents) ? row.securityEvents : [];
+    const latestEvent = events[0] || null;
+    const now = Date.now();
+    const banned = security?.is_banned === true;
+    const suspended = security?.is_suspended === true && (!security.suspended_until || new Date(security.suspended_until).getTime() > now);
+    const restricted = security?.is_restricted === true && (!security.restricted_until || new Date(security.restricted_until).getTime() > now);
+    const memberState = banned ? "BANNED" : suspended ? "SUSPENDED" : restricted ? "RESTRICTED" : security ? "ACTIVE / NO RESTRICTION" : "NO STATUS RECORD";
+    const memberReason = banned ? security?.ban_reason : suspended ? security?.suspension_reason : restricted ? security?.restriction_reason : "";
+    const eventSummary = latestEvent ? (latestEvent.event_type + " · " + (latestEvent.severity || "UNRATED") + " · " + formatDate(latestEvent.created_at)) : "No recorded security events";
+    const memberStatus = '<strong>' + escapeHTML(memberState) + '</strong><br><small>Risk: ' + escapeHTML(String(security?.risk_score ?? "—")) + ' · Warnings: ' + escapeHTML(String(security?.warning_count ?? "—")) + '</small><br><small>' + escapeHTML(memberReason || eventSummary) + '</small>';
+    const ipValue = security?.last_ip_address || events.find(event => event.ip_address)?.ip_address || "";
+    const ipMeta = latestEvent?.metadata?.signal_metadata || latestEvent?.metadata || {};
+    const ipObserved = !!ipValue || events.some(event => event.metadata?.signal_metadata?.ip_observed === true || event.metadata?.ip_observed === true);
+    const ipSignal = ipValue ? '<strong>' + escapeHTML(ipValue) + '</strong><br><small>Last recorded IP</small>' : ipObserved ? '<span class="badge orange">Observed, value not retained</span><br><small>Event: ' + escapeHTML(latestEvent?.event_type || "security signal") + '</small>' : '<span class="badge gray">Not recorded</span>';
+    const deviceValue = security?.last_device_fingerprint || events.find(event => event.device_fingerprint)?.device_fingerprint || "";
+    const deviceMeta = latestEvent?.metadata?.signal_metadata || {};
+    const deviceSignal = deviceValue ? '<strong style="overflow-wrap:anywhere">' + escapeHTML(deviceValue) + '</strong><br><small>Last recorded device fingerprint</small>' : deviceMeta.user_agent ? '<strong style="overflow-wrap:anywhere">' + escapeHTML(deviceMeta.user_agent) + '</strong><br><small>Device/browser signal only · fingerprint not retained</small>' : '<span class="badge gray">Not recorded</span>';
+    const lastSeen = security?.last_seen_at ? formatDate(security.last_seen_at) : latestEvent?.created_at ? formatDate(latestEvent.created_at) : "—";
     const profile = row.profile_url
       ? '<a href="' + escapeHTML(row.profile_url) + '" target="_blank" rel="noopener noreferrer">Open profile</a>'
       : '—';
