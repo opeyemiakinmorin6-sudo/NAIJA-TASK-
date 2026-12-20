@@ -3670,6 +3670,8 @@ async function submitProof(){
   const actionConfirmation = !!$("actionConfirmation")?.checked;
   const actionDescription = [selectedTask?.title, selectedTask?.service_key, selectedTask?.task_type, ...(Array.isArray(selectedTask?.requirements) ? selectedTask.requirements : [])].filter(Boolean).join(" ");
   const followLikeAction = /follow|subscribe|join|member/i.test(actionDescription);
+  const commentRequired = /comment/i.test(actionDescription);
+  if (commentRequired && !workerComment) { showNotice("This task requires a comment. Paste the exact comment you posted before submitting.", "error"); $("workerComment")?.focus(); return; }
   if (followLikeAction && !actionConfirmation) { showNotice("Please confirm that you completed the requested follow, subscribe or join action before submitting.", "error"); $("actionConfirmation")?.focus(); return; }
   const proofFile = $("proofPhoto").files?.[0];
 
