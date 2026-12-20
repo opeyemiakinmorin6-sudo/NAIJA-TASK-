@@ -2376,6 +2376,9 @@ body.nt-tasker-dashboard main.container .nt-task-card .nt-earn span{display:inli
           </select>
           <textarea id="proofText" name="task_proof_text" class="form-control username-entry" rows="1" style="height:48px;min-height:48px;resize:none" placeholder="Enter your username" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="text" aria-label="Social media username or private feedback"></textarea>
           <p class="username-hint" id="usernameMemoryHint">Enter the username of the social account you used to complete this task.</p>
+          <label class="lab" for="workerComment" style="margin-top:12px">Comment you posted (if this task requires one)</label>
+          <textarea id="workerComment" class="form-control" rows="3" maxlength="2000" placeholder="Paste the exact comment you posted. Leave blank if this task does not require a comment." style="width:100%;min-height:82px;resize:vertical"></textarea>
+          <label style="display:flex;gap:9px;align-items:flex-start;margin-top:12px;font-size:12px;line-height:1.5;color:#31543b"><input id="actionConfirmation" type="checkbox" style="width:18px;height:18px;flex:0 0 18px;margin:0"><span>I confirm that I completed the actions required by this task. This confirmation is a self-report and may still be checked by the Poster or NAIJA TASK.</span></label>
         </section>
       </section>
     </div>
@@ -3137,6 +3140,8 @@ function resetProofForm(){
   $("proofText").readOnly = false;
   $("proofText").value = "";
   const usernameSelect=$("verifiedUsernameSelect");if(usernameSelect)usernameSelect.value="";
+  if($("workerComment"))$("workerComment").value="";
+  if($("actionConfirmation"))$("actionConfirmation").checked=false;
   $("proofPhoto").value = "";
   const pv=$("proofPreview");
   if(pv.src&&pv.src.startsWith("blob:"))URL.revokeObjectURL(pv.src);
@@ -3661,6 +3666,11 @@ async function submitProof(){
   const requiredPlatform = getRequiredSocialAccountPlatform(selectedTask);
   const selectedSavedUsername = requiredPlatform ? String($("verifiedUsernameSelect")?.value || "").trim() : "";
   const proofText = requiredPlatform ? selectedSavedUsername : $("proofText").value.trim();
+  const workerComment = String($("workerComment")?.value || "").trim();
+  const actionConfirmation = !!$("actionConfirmation")?.checked;
+  const actionDescription = [selectedTask?.title, selectedTask?.service_key, selectedTask?.task_type, ...(Array.isArray(selectedTask?.requirements) ? selectedTask.requirements : [])].filter(Boolean).join(" ");
+  const followLikeAction = /follow|subscribe|join|member/i.test(actionDescription);
+  if (followLikeAction && !actionConfirmation) { showNotice("Please confirm that you completed the requested follow, subscribe or join action before submitting.", "error"); $("actionConfirmation")?.focus(); return; }
   const proofFile = $("proofPhoto").files?.[0];
 
   // Social tasks use the exact saved username whose profile screenshot passed OCR verification.
@@ -3759,7 +3769,7 @@ async function submitProof(){
     const { data: submittedRow, error } = await db.from("task_submissions").insert({
       user_id: currentUser.id,
       task_id: selectedTask.id,
-      proof: JSON.stringify({ text: proofText || null, username: verifiedSubmissionUsername, photo_url: null, photo_path: uploaded?.path || null, bucket: uploaded?.bucket || PROOF_BUCKET, submitted_from: "task.html" })
+      proof: JSON.stringify({ text: proofText || null, username: verifiedSubmissionUsername, worker_comment: workerComment || null, target_url: selectedTask?.task_link || selectedTask?.post_link || null, target_username: selectedTask?.uploader_username || null, requested_action: String(selectedTask?.service_key || selectedTask?.task_type || selectedTask?.title || "").slice(0,240), action_confirmed: actionConfirmation, action_confirmed_at: actionConfirmation ? new Date().toISOString() : null, evidence_schema_version: 2, photo_url: null, photo_path: uploaded?.path || null, bucket: uploaded?.bucket || PROOF_BUCKET, submitted_from: "task.html" })
     }).select("id,task_id,status").single();
 
     if (error){
