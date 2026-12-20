@@ -3756,15 +3756,28 @@ async function submitProof(){
   let usernameSaved = false;
 
   try{
-    const velocityCheck = await db.rpc("check_task_submission_velocity");
-    if (velocityCheck.error) throw velocityCheck.error;
-    if (!velocityCheck.data || velocityCheck.data.allowed !== true) {
-      showNotice("You cannot submit this task right now. Please wait a little and try again, or contact NAIJA TASK support if the problem continues.", "error");
-      return;
+    // The database trigger remains the authoritative rate-limit check. A temporary
+    // preflight RPC outage must not block a valid screenshot submission.
+    try {
+      const velocityCheck = await db.rpc("check_task_submission_velocity");
+      if (!velocityCheck.error && velocityCheck.data && velocityCheck.data.allowed === false) {
+        showNotice("You have reached the task submission speed limit. Please wait one minute and try again.", "error");
+        return;
+      }
+      if (velocityCheck.error) console.warn("Submission velocity preflight unavailable; database trigger will enforce the limit:", velocityCheck.error.message);
+    } catch (velocityError) {
+      console.warn("Submission velocity preflight unavailable; database trigger will enforce the limit:", velocityError?.message || velocityError);
     }
 
-    // Complete private platform checks before accepting proof.
-    await recordNaijaTaskSecuritySignal();
+    // Record the risk signal when available, but do not make a temporary
+    // risk-service outage discard an otherwise valid task proof. Database
+    // ownership, verified-username, duplicate, eligibility and account-safety
+    // triggers still run before the submission is accepted.
+    try {
+      await recordNaijaTaskSecuritySignal();
+    } catch (riskError) {
+      console.warn("Pre-submission risk signal unavailable; database safeguards remain active:", riskError?.message || riskError);
+    }
 
     if (proofFile) uploaded = await uploadProofImage(proofFile, currentUser.id, selectedTask);
 
