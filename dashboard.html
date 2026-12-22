@@ -3368,6 +3368,10 @@ if ("serviceWorker" in navigator) {
 </script>
 
 
-<style id="nt-referral-tournament-retired">#christmasReferralChampionshipHome,[id*="Championship"],[class*="championship"],[aria-label*="Championship"]{display:none!important}</style>
+
+<style id="nt-referral-championship-admin-switch">body:not(.nt-referral-championship-on) #christmasReferralChampionshipHome,body:not(.nt-referral-championship-on) [id*="Championship"],body:not(.nt-referral-championship-on) [class*="championship"],body:not(.nt-referral-championship-on) [aria-label*="Championship"]{display:none!important}</style>
+<script id="nt-referral-championship-switch-loader">
+(async function(){try{const db=window.supabase?.createClient?.(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{persistSession:false,autoRefreshToken:false}});if(!db)return;const {data,error}=await db.from('platform_feature_flags').select('enabled').eq('key','referral_championship').maybeSingle();document.body.classList.toggle('nt-referral-championship-on',!error&&data?.enabled===true);}catch(e){console.warn('Referral Championship is hidden because its admin switch could not be checked.',e);}})();
+</script>
 </body>
 </html>
