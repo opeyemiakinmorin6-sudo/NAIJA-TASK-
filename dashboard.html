@@ -14,6 +14,16 @@
 @media(max-width:600px){.nt-dashboard-video-guide{grid-template-columns:1fr;gap:12px;padding:14px}.nt-dashboard-video-copy h2{font-size:19px}.nt-dashboard-video-copy p{font-size:14px}.nt-dashboard-video-link{font-size:14px}}
 </style>
 
+<script id="nt-dashboard-layout-boot">
+/* Prevent the pre-widget/legacy dashboard layout from flashing before the current workspace is assembled. */
+document.documentElement.classList.add("nt-dashboard-layout-boot");
+window.setTimeout(function(){document.documentElement.classList.remove("nt-dashboard-layout-boot");},2500);
+</script>
+<style id="nt-dashboard-layout-boot-style">
+html.nt-dashboard-layout-boot main.nt-dashboard{visibility:hidden!important;}
+html.nt-dashboard-layout-ready main.nt-dashboard{visibility:visible!important;}
+</style>
+
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -3274,7 +3284,7 @@ startDashboard().then(loadModuleLinks).then(loadDashboardAds).then(applyFilters)
   "use strict";
   const main=document.querySelector("main.nt-dashboard");
   const anchor=document.getElementById("featureSearch")?.closest(".finder")||document.querySelector(".nt-finder");
-  if(!main||!anchor||document.getElementById("ntServiceWidgetHub"))return;
+  if(!main||!anchor||document.getElementById("ntServiceWidgetHub")){document.documentElement.classList.remove("nt-dashboard-layout-boot");document.documentElement.classList.add("nt-dashboard-layout-ready");return;}
 
   const groups=[
     {id:"ntWidgetEarning",title:"Tasks & earning",description:"Find tasks, submit proof, follow approvals and manage task rewards.",icon:"▣",sections:["activitySection","activityCentre","taskerRetentionHistory","trustSafetyDiscussion","recentTaskUpdates","earningFeatures","taskerLeaderboardSection"]},
@@ -3338,6 +3348,8 @@ startDashboard().then(loadModuleLinks).then(loadDashboardAds).then(applyFilters)
   hub.append(tabs,panels);
   anchor.insertAdjacentElement("afterend",hub);
   if(firstPanel)activate(firstPanel);
+  document.documentElement.classList.remove("nt-dashboard-layout-boot");
+  document.documentElement.classList.add("nt-dashboard-layout-ready");
 
   function syncWidgetVisibility(){
     hub.querySelectorAll(".nt-widget-tab").forEach(tab=>{
