@@ -1067,8 +1067,9 @@
       if (Date.now() < fallbackCampaignEnd) render(fallbackCampaign, new Date('2027-01-03T00:00:00+01:00').getTime());
     })
     .finally(() => {
-      /* Reveal the page only after the campaign/theme has either rendered or
-         been confirmed unavailable. The head guard has a timeout fallback. */
-      document.documentElement.classList.remove('nt-season-pending');
+      /* Reveal the dashboard only after the seasonal stylesheet and banner
+         have been applied (or the campaign has been confirmed unavailable). */
+      document.documentElement.classList.remove('nt-season-pending','nt-dashboard-layout-boot');
+      document.documentElement.classList.add('nt-dashboard-layout-ready');
     });
 })();
