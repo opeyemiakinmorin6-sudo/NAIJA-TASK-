@@ -18,7 +18,8 @@
 /* Prevent the pre-widget/legacy dashboard layout from flashing before the current workspace is assembled. */
 document.documentElement.classList.add("nt-dashboard-layout-boot","nt-season-pending");
 /* Keep the legacy dashboard concealed until the festive stylesheet is ready. */
-window.setTimeout(function(){document.documentElement.classList.remove("nt-dashboard-layout-boot","nt-season-pending");document.documentElement.classList.add("nt-dashboard-layout-ready");},10000);
+/* No timeout may reveal the legacy dashboard. The seasonal renderer owns the
+   single reveal after its theme and campaign banner have been applied. */
 </script>
 <style id="nt-dashboard-layout-boot-style">
 html.nt-dashboard-layout-boot main.nt-dashboard,
@@ -3287,7 +3288,7 @@ startDashboard().then(loadModuleLinks).then(loadDashboardAds).then(applyFilters)
   "use strict";
   const main=document.querySelector("main.nt-dashboard");
   const anchor=document.getElementById("featureSearch")?.closest(".finder")||document.querySelector(".nt-finder");
-  if(!main||!anchor||document.getElementById("ntServiceWidgetHub")){document.documentElement.classList.remove("nt-dashboard-layout-boot");document.documentElement.classList.add("nt-dashboard-layout-ready");return;}
+  if(!main||!anchor||document.getElementById("ntServiceWidgetHub")){return;}
 
   const groups=[
     {id:"ntWidgetEarning",title:"Tasks & earning",description:"Find tasks, submit proof, follow approvals and manage task rewards.",icon:"▣",sections:["activitySection","activityCentre","taskerRetentionHistory","trustSafetyDiscussion","recentTaskUpdates","earningFeatures","taskerLeaderboardSection"]},
@@ -3351,8 +3352,7 @@ startDashboard().then(loadModuleLinks).then(loadDashboardAds).then(applyFilters)
   hub.append(tabs,panels);
   anchor.insertAdjacentElement("afterend",hub);
   if(firstPanel)activate(firstPanel);
-  document.documentElement.classList.remove("nt-dashboard-layout-boot");
-  document.documentElement.classList.add("nt-dashboard-layout-ready");
+  /* Do not reveal main here. Seasonal campaign renderer controls first paint. */
 
   function syncWidgetVisibility(){
     hub.querySelectorAll(".nt-widget-tab").forEach(tab=>{
