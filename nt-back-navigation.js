@@ -1,7 +1,6 @@
-/* NAIJA TASK shared back navigation */
+/* NAIJA TASK shared navigation: one role-aware dashboard arrow on secondary pages. */
 (() => {
   const run = () => {
-    /* Keep the current branded surface visible while same-site navigation starts. */
     if(!document.getElementById("nt-navigation-loading-style")){
       const navStyle=document.createElement("style");
       navStyle.id="nt-navigation-loading-style";
@@ -9,11 +8,11 @@
       document.head.appendChild(navStyle);
     }
     const markNavigating=()=>document.documentElement.classList.add("nt-page-leaving");
-    const file = (location.pathname.split("/").pop() || "index.html").toLowerCase();
+    const file=(location.pathname.split("/").pop()||"index.html").toLowerCase();
     const isWorkspaceRoot=["dashboard.html","poster-dashboard.html","admin.html"].includes(file);
 
     document.addEventListener("click",event=>{
-      const link=event.target.closest && event.target.closest("a[href]");
+      const link=event.target.closest&&event.target.closest("a[href]");
       if(!link||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||link.target==="_blank"||link.hasAttribute("download"))return;
       try{const target=new URL(link.href,location.href);if(target.origin===location.origin&&target.href!==location.href)markNavigating();}catch(_){}
     },true);
@@ -21,7 +20,7 @@
     window.addEventListener("pageshow",()=>document.documentElement.classList.remove("nt-page-leaving"));
     window.addEventListener("popstate",()=>markNavigating());
 
-    /* Main workspaces get one consistent navigation point: their own dashboard home and one public NAIJA TASK exit. No cross-role dashboard links are exposed here. */
+    /* Keep the three workspace roots clean: each has its own central navigation. */
     if(isWorkspaceRoot){
       const header=document.querySelector("header.topbar,header .header-row,header");
       if(header&&!document.getElementById("nt-workspace-central-nav")){
@@ -38,8 +37,31 @@
       return;
     }
 
-    /* Only the three main dashboards receive centralized dashboard navigation. Other pages keep their existing page-specific controls and are not given automatic redirects. */
-    return;
+    /* Every secondary page with this shared script gets one arrow to its own role dashboard. */
+    if(file==="index.html"||file===""){
+      return;
+    }
+    const adminPage=/^(admin(?:[-_].*)?|moderation|system-settings|security-admin).*\.html$/.test(file);
+    const posterPage=/^(poster-|post-|business-|poster-payment|poster-wallet|poster-settings|poster-profile)/.test(file);
+    const dashboardHref=adminPage?"admin.html":posterPage?"poster-dashboard.html":"dashboard.html";
+    if(document.getElementById("nt-role-dashboard-back"))return;
+
+    const header=document.querySelector("header .header-inner,header .header-row,header");
+    const link=document.createElement("a");
+    link.id="nt-role-dashboard-back";
+    link.href=dashboardHref;
+    link.setAttribute("aria-label",adminPage?"Back to Admin Dashboard":posterPage?"Back to Poster Dashboard":"Back to Tasker Dashboard");
+    link.innerHTML='<span aria-hidden="true">←</span><span>Dashboard</span>';
+    link.style.cssText="display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;padding:8px 12px;margin:0 10px 0 0;border:1px solid currentColor;border-radius:10px;color:inherit;background:rgba(255,255,255,.12);text-decoration:none;font:800 12px Arial,sans-serif;white-space:nowrap;flex:0 0 auto";
+    if(header){
+      header.insertBefore(link,header.firstChild);
+      if(header.classList.contains("header-inner")||header.classList.contains("header-row")){
+        header.style.flexWrap="wrap";
+      }
+    }else{
+      link.style.cssText+=";position:relative;margin:12px 12px 0;color:#064d25;background:#fff;border-color:#cfe2d5";
+      document.body.insertBefore(link,document.body.firstChild);
+    }
   };
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",run,{once:true});
   else run();
