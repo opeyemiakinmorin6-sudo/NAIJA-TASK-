@@ -21,8 +21,22 @@
     window.addEventListener("pageshow",()=>document.documentElement.classList.remove("nt-page-leaving"));
     window.addEventListener("popstate",()=>markNavigating());
 
-    /* Never trap Android/browser Back or add a generic button to workspace roots. */
-    if(isWorkspaceRoot)return;
+    /* Main workspaces get one consistent navigation point: their own dashboard home and one public NAIJA TASK exit. No cross-role dashboard links are exposed here. */
+    if(isWorkspaceRoot){
+      const header=document.querySelector("header.topbar,header .header-row,header");
+      if(header&&!document.getElementById("nt-workspace-central-nav")){
+        const nav=document.createElement("nav");
+        nav.id="nt-workspace-central-nav";
+        nav.setAttribute("aria-label","Workspace navigation");
+        const homeHref=file==="poster-dashboard.html"?"poster-dashboard.html":file==="admin.html"?"admin.html":"dashboard.html";
+        nav.innerHTML='<a class="nt-workspace-home" href="'+homeHref+'">Dashboard Home</a><a class="nt-workspace-public" href="index.html">Back to NAIJA TASK</a>';
+        const style=document.createElement("style");
+        style.textContent='#nt-workspace-central-nav{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-left:auto;padding:6px 0}#nt-workspace-central-nav a{display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:7px 11px;border-radius:10px;text-decoration:none;font-size:11px;font-weight:850;white-space:nowrap}#nt-workspace-central-nav .nt-workspace-home{background:#087f36;color:#fff;border:1px solid #087f36}#nt-workspace-central-nav .nt-workspace-public{background:transparent;color:inherit;border:1px solid currentColor;opacity:.9}@media(max-width:480px){#nt-workspace-central-nav{gap:5px}#nt-workspace-central-nav a{font-size:10px;padding:6px 8px;min-height:32px}}';
+        document.head.appendChild(style);
+        header.appendChild(nav);
+      }
+      return;
+    }
 
     /* Pages with their own page-specific Back controls keep full control. */
     const existing=document.querySelector('a.back,button.back,a.back-button,button.back-button,[data-back]');
