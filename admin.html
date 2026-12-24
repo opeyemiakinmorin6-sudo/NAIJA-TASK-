@@ -8486,13 +8486,25 @@ async function approveCurrentProof() {
     if (!reviewConfirmation || !reviewConfirmation.checked) {
       throw new Error("Complete the proof-review confirmation before approving this submission.");
     }
-    const {
-      data,
-      error
-    } = await callProofRpc(
-      ["admin_approve_task_submission_safe", "admin_approve_task_submission"],
+    // Prefer the newer safe RPC when installed. The repository's
+    // documented fallback function uses the SQL argument name
+    // "submission_id" (bigint), not "p_submission_id".
+    let approvalResult = await supabaseClient.rpc(
+      "admin_approve_task_submission_safe",
       { p_submission_id: String(currentProof.id) }
     );
+    const safeRpcMissing = approvalResult.error && (
+      approvalResult.error.code === "PGRST202" ||
+      approvalResult.error.code === "42883" ||
+      /could not find the function|does not exist/i.test(approvalResult.error.message || "")
+    );
+    if (safeRpcMissing) {
+      approvalResult = await supabaseClient.rpc(
+        "admin_approve_task_submission",
+        { submission_id: String(currentProof.id) }
+      );
+    }
+    const { data, error } = approvalResult;
 
     if (error) {
       throw error;
