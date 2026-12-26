@@ -1,7 +1,7 @@
 /* NAIJA TASK PWA service worker.
    Cache failures must never prevent a successful network response from opening.
    Keep the worker compatible with older Android Chrome versions. */
-const CACHE_NAME = 'naija-task-shell-v35-seasonal-first-render';
+const CACHE_NAME = 'naija-task-shell-v36-gaming-catalogue';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -14,6 +14,7 @@ const APP_SHELL = [
   '/assets/naija-task-share.jpg',
   '/brain-battle.html',
   '/naija-games.html',
+  '/gaming-topups.html',
   '/arena.html'
 ];
 
