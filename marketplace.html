@@ -61,6 +61,12 @@ textarea{min-height:95px;resize:vertical}
 .toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
 .toolbar>*{flex:1;min-width:140px}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.seller-overview-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0}
+.seller-stat{background:#f7fbf7;border:1px solid var(--border);border-radius:13px;padding:14px;min-width:0}
+.seller-stat small{display:block;color:var(--muted);font-size:11px;font-weight:700;margin-bottom:7px}
+.seller-stat strong{display:block;color:var(--deep);font-size:24px;overflow-wrap:anywhere}
+.seller-quick-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+@media(max-width:600px){.seller-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.seller-stat{padding:12px}.seller-stat strong{font-size:21px}}
 .product{border:1px solid var(--border);border-radius:15px;background:white;overflow:hidden;min-width:0}
 .product-image{height:180px;background:#eaf3ec;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .product-image img{width:100%;height:100%;object-fit:cover}
@@ -198,12 +204,35 @@ footer{text-align:center;padding:20px;color:var(--muted);font-size:12px}
     </section>
     <div class="tabs" role="tablist" aria-label="Marketplace sections">
       <button class="tab active" data-section="shop" onclick="openTab('shop',this)">🛍️ Shop</button>
+      <button class="tab" data-section="sellerCentre" onclick="openTab('sellerCentre',this)">📊 Seller Centre</button>
       <button class="tab" data-section="orders" onclick="openTab('orders',this)">📦 My Orders</button>
       <button class="tab" data-section="sell" onclick="openTab('sell',this)">➕ Sell Product</button>
       <button class="tab" data-section="listings" onclick="openTab('listings',this)">🏪 My Listings</button>
       <button class="tab" data-section="sellerOrders" onclick="openTab('sellerOrders',this)">🚚 Seller Orders</button>
       <button class="tab" onclick="location.href='marketplace-chat.html'">💬 Messages</button>
     </div>
+
+    <section id="section-sellerCentre" class="section">
+      <div class="panel">
+        <div class="row-top" style="align-items:center">
+          <div><h2>Seller Centre</h2><p class="muted">A quick view of your products and incoming marketplace orders.</p></div>
+          <button class="btn-light" type="button" onclick="loadSellerOverview()">Refresh overview</button>
+        </div>
+        <div id="sellerOverviewStatus" class="status" role="status" aria-live="polite"></div>
+        <div class="seller-overview-grid" aria-live="polite">
+          <div class="seller-stat"><small>Active products</small><strong id="sellerStatActive">—</strong></div>
+          <div class="seller-stat"><small>Total listings</small><strong id="sellerStatListings">—</strong></div>
+          <div class="seller-stat"><small>Requests awaiting you</small><strong id="sellerStatRequests">—</strong></div>
+          <div class="seller-stat"><small>Paid orders</small><strong id="sellerStatPaid">—</strong></div>
+        </div>
+        <p class="muted">These are marketplace activity counts, not withdrawable earnings. Payments and seller payouts remain subject to verified payment, delivery, dispute and admin checks.</p>
+        <div class="seller-quick-actions">
+          <button class="btn-green" type="button" onclick="openTab('sell',document.querySelector('[data-section=\'sell\']'))">Add product</button>
+          <button class="btn-light" type="button" onclick="openTab('listings',document.querySelector('[data-section=\'listings\']'))">Manage listings</button>
+          <button class="btn-light" type="button" onclick="openTab('sellerOrders',document.querySelector('[data-section=\'sellerOrders\']'))">Manage orders</button>
+        </div>
+      </div>
+    </section>
 
     <section id="section-shop" class="section active">
       <div class="toolbar">
@@ -479,6 +508,7 @@ function openTab(name, button) {
   if (button) button.classList.add('active');
 
   if (name === 'shop') loadMarketplace();
+  if (name === 'sellerCentre') loadSellerOverview();
   if (name === 'orders') loadMyOrders();
   if (name === 'listings') loadMyListings();
   if (name === 'sellerOrders') loadSellerOrders();
@@ -870,6 +900,30 @@ async function loadMyListings() {
   }
 }
 
+async function loadSellerOverview() {
+  const ids = ['sellerStatActive','sellerStatListings','sellerStatRequests','sellerStatPaid'];
+  if (!currentUser) { ids.forEach(id => { const el=document.getElementById(id); if(el) el.textContent='—'; }); return; }
+  const status = document.getElementById('sellerOverviewStatus');
+  if (status) { status.className='status info'; status.textContent='Loading your marketplace activity…'; }
+  try {
+    const [listingResult, orderResult] = await Promise.all([
+      db.from('marketplace').select('id,status').eq('seller_id',currentUser.id).limit(1000),
+      db.from('marketplace_orders').select('id,status,payment_status').eq('seller_id',currentUser.id).limit(1000)
+    ]);
+    if (listingResult.error) throw listingResult.error;
+    if (orderResult.error) throw orderResult.error;
+    const listings = listingResult.data || [];
+    const orders = orderResult.data || [];
+    document.getElementById('sellerStatActive').textContent = listings.filter(p => String(p.status||'').toLowerCase()==='active').length.toLocaleString('en-NG');
+    document.getElementById('sellerStatListings').textContent = listings.length.toLocaleString('en-NG');
+    document.getElementById('sellerStatRequests').textContent = orders.filter(o => String(o.status||'').toLowerCase()==='order_request_pending').length.toLocaleString('en-NG');
+    document.getElementById('sellerStatPaid').textContent = orders.filter(o => String(o.payment_status||'').toLowerCase()==='paid').length.toLocaleString('en-NG');
+    if (status) { status.className='status'; status.textContent=''; }
+  } catch (error) {
+    if (status) { status.className='status error'; status.textContent='Marketplace overview could not load: '+(error.message||'Please try again.'); }
+  }
+}
+
 async function loadSellerOrders() {
   const container = document.getElementById('sellerOrdersList');
   container.innerHTML = '<div class="empty">Loading seller orders...</div>';
@@ -1048,7 +1102,8 @@ async function refreshAll() {
     loadSeasonalCampaigns(),
     loadMyOrders(),
     loadMyListings(),
-    loadSellerOrders()
+    loadSellerOrders(),
+    loadSellerOverview()
   ]);
 }
 
