@@ -3,125 +3,107 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <script>
-  /* Preserve Supabase signup and password-recovery callback routing on the new public home. */
-  (function(){
-    try{
-      const query=new URLSearchParams(window.location.search);
-      const hash=new URLSearchParams(window.location.hash.replace(/^#/,""));
-      if(query.get("flow")==="signup" && query.has("code")){
-        window.location.replace(window.location.origin+"/auth-callback.html"+window.location.search+window.location.hash);
-        return;
-      }
-      const isRecovery=query.has("code") || hash.get("type")==="recovery";
-      if(!isRecovery) return;
-      const roleValue=(query.get("role")||"tasker").toLowerCase();
-      const role=["tasker","poster","admin"].includes(roleValue)?roleValue:"tasker";
-      query.set("role",role);
-      const target=window.location.origin+"/reset-password.html"+(query.toString()?"?"+query.toString():"")+window.location.hash;
-      window.location.replace(target);
-    }catch(error){console.error("Authentication callback routing failed:",error);}
-  })();
-  </script>
-<meta name="theme-color" content="#073b2b">
+<meta name="theme-color" content="#063b2b">
+<meta name="description" content="NAIJA TASK is your all-in-one Nigerian platform for digital services, shopping, business, entertainment and opportunities.">
 <link rel="manifest" href="/manifest.json">
-<meta name="description" content="NAIJA TASK — your everyday digital services, opportunities, business and games hub.">
-<title>NAIJA TASK — Home</title>
+<title>NAIJA TASK — Your everyday platform</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<script>
+(function(){
+ try{
+  const q=new URLSearchParams(location.search),h=new URLSearchParams(location.hash.replace(/^#/,""));
+  if(q.get("flow")==="signup"&&q.has("code")){location.replace("/auth-callback.html"+location.search+location.hash);return;}
+  if(q.has("code")||h.get("type")==="recovery"){
+   const role=(q.get("role")||"tasker").toLowerCase();
+   q.set("role",["tasker","poster","admin"].includes(role)?role:"tasker");
+   location.replace("/reset-password.html?"+q.toString()+location.hash);
+  }
+ }catch(e){console.error("Auth routing:",e);}
+})();
+</script>
 <style>
-:root{--forest:#073b2b;--green:#0b8f3c;--lime:#b8e62e;--gold:#e8bd48;--ink:#14251b;--muted:#718078;--line:#e7eee8;--bg:#f5f8f4;--white:#fff}
-*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,Arial,sans-serif;padding-bottom:88px}
-a{color:inherit;text-decoration:none}button,input{font:inherit}.wrap{width:min(100% - 28px,1080px);margin:auto}
-.topbar{position:sticky;top:0;z-index:30;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 4px 18px #073b2b08}.topinner{height:66px;display:flex;align-items:center;gap:12px}.brand{display:flex;align-items:center;gap:9px;min-width:0}.logo{width:39px;height:39px;display:grid;place-items:center;border-radius:13px;background:linear-gradient(145deg,var(--forest),var(--green));color:#fff;font-weight:950;font-size:17px;box-shadow:0 5px 12px #0b8f3c2a}.brand strong{display:block;color:var(--forest);font-size:15px;font-weight:950;letter-spacing:-.35px}.brand small{display:block;margin-top:2px;color:#7a887e;font-size:8px;font-weight:800;letter-spacing:1.1px}.top-spacer{flex:1}.top-icon{width:39px;height:39px;border:1px solid var(--line);border-radius:13px;background:#fff;color:var(--forest);display:grid;place-items:center;font-size:18px;cursor:pointer}.avatar{background:#edf6e9;font-size:15px}
-main{padding-top:16px}.welcome{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 0 14px}.welcome small{color:var(--green);font-size:10px;font-weight:900;letter-spacing:1.3px;text-transform:uppercase}.welcome h1{margin:5px 0 0;color:var(--forest);font-size:clamp(22px,5vw,29px);line-height:1.12;letter-spacing:-1px;font-weight:950}.welcome p{margin:6px 0 0;color:var(--muted);font-size:12px;line-height:1.5}
-.searchbox{position:relative;margin:14px 0 15px}.searchbox span{position:absolute;left:15px;top:50%;transform:translateY(-50%);font-size:17px;color:#839187}.searchbox input{width:100%;height:51px;padding:0 15px 0 44px;border:1px solid #dfe9df;border-radius:15px;background:#fff;outline:none;color:var(--ink);font-size:13px;box-shadow:0 5px 18px #073b2b07}.searchbox input:focus{border-color:#79b88b;box-shadow:0 0 0 3px #0b8f3c12}
-.banner{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:17px 17px;border-radius:19px;background:linear-gradient(112deg,#073b2b 0%,#0b7040 72%,#168b45 100%);color:#fff;box-shadow:0 12px 26px #073b2b20}.banner:after{content:"";position:absolute;width:145px;height:145px;border:1px solid #ffffff20;border-radius:50%;right:35px;top:-80px;box-shadow:0 0 0 22px #ffffff08,0 0 0 44px #ffffff06}.banner-copy{position:relative;z-index:1;max-width:70%}.banner small{color:#d7f1d7;font-size:9px;font-weight:900;letter-spacing:1.4px}.banner h2{margin:6px 0;font-size:19px;line-height:1.15;font-weight:950;letter-spacing:-.45px}.banner p{margin:0;color:#e1eee4;font-size:10px;line-height:1.5}.banner a{position:relative;z-index:2;flex:none;padding:10px 12px;border-radius:11px;background:var(--lime);color:#17320e;font-size:10px;font-weight:900;white-space:nowrap}
-.role-panel{margin:18px 0 20px}.section-head{display:flex;align-items:end;justify-content:space-between;gap:10px;margin:0 1px 11px}.section-head h2{margin:0;color:var(--forest);font-size:16px;font-weight:950;letter-spacing:-.35px}.section-head p{margin:4px 0 0;color:var(--muted);font-size:10px}.section-head a{color:var(--green);font-size:10px;font-weight:850;white-space:nowrap}.roles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.role{min-width:0;padding:13px 10px;border:1px solid var(--line);border-radius:15px;background:#fff;box-shadow:0 5px 15px #073b2b06}.role-icon{width:34px;height:34px;display:grid;place-items:center;margin-bottom:9px;border-radius:11px;background:#eaf5e8;font-size:18px}.role:nth-child(2) .role-icon{background:#fff4dc}.role:nth-child(3) .role-icon{background:#edf0ff}.role strong{display:block;color:#20382a;font-size:11px;font-weight:900}.role small{display:block;margin-top:4px;color:#829087;font-size:8px;line-height:1.4}.role b{display:inline-block;margin-top:9px;color:var(--green);font-size:9px}
-.services{margin:20px 0}.service-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.service{min-width:0;min-height:104px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:10px 5px;border:1px solid var(--line);border-radius:15px;background:#fff;text-align:center;box-shadow:0 5px 15px #073b2b05;transition:transform .16s,border-color .16s}.service:active{transform:scale(.97)}.service-icon{width:43px;height:43px;display:grid;place-items:center;border-radius:14px;background:#edf6e9;color:var(--forest);font-size:21px}.service:nth-child(4n+2) .service-icon{background:#fff4df}.service:nth-child(4n+3) .service-icon{background:#edf0ff}.service:nth-child(4n+4) .service-icon{background:#fcecf1}.service strong{font-size:9px;line-height:1.25;font-weight:850;color:#294132;overflow-wrap:anywhere}.service small{font-size:8px;color:#8a968e;line-height:1.2}
-.find-section{margin:22px 0}.find-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.find-card{display:flex;align-items:center;gap:11px;padding:13px;border:1px solid var(--line);border-radius:15px;background:#fff}.find-icon{width:39px;height:39px;flex:none;display:grid;place-items:center;border-radius:12px;background:#edf6e9;font-size:18px}.find-card strong{display:block;font-size:10px;font-weight:900;color:#263e2e}.find-card small{display:block;margin-top:4px;color:#849087;font-size:8px;line-height:1.35}
-.promo{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px;border-radius:17px;background:#fff8e8;border:1px solid #f1e3bf;margin:20px 0}.promo strong{display:block;color:#5c4513;font-size:12px;font-weight:950}.promo p{margin:4px 0 0;color:#8a7443;font-size:9px;line-height:1.4}.promo a{padding:9px 11px;border-radius:10px;background:#8a6415;color:#fff;font-size:9px;font-weight:900;white-space:nowrap}
-.empty{display:none;padding:22px;text-align:center;color:var(--muted);font-size:12px;border:1px dashed #cbd9cd;border-radius:14px;background:#fff}
-.bottomnav{position:fixed;z-index:40;bottom:0;left:0;right:0;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);box-shadow:0 -6px 22px #073b2b0b}.navinner{width:min(100%,560px);margin:auto;display:grid;grid-template-columns:repeat(5,1fr);gap:4px}.navitem{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:48px;color:#829087;font-size:8px;font-weight:800}.navitem span:first-child{font-size:18px;line-height:1}.navitem.active{color:var(--green)}.navitem.active span:first-child{filter:drop-shadow(0 2px 3px #0b8f3c25)}
-footer{padding:15px 0 22px;text-align:center;color:#89958c;font-size:9px}
-@media(min-width:620px){.wrap{width:min(100% - 40px,1000px)}.service-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}.service{min-height:118px}.roles{gap:13px}.role{padding:16px}.role strong{font-size:13px}.role small{font-size:10px}.service strong{font-size:10px}.find-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.banner{padding:22px 24px}.banner h2{font-size:24px}}
-@media(max-width:360px){.wrap{width:calc(100% - 22px)}.service-grid{gap:6px}.service{min-height:94px;padding:8px 3px}.service-icon{width:37px;height:37px}.service strong{font-size:8px}.roles{gap:6px}.role{padding:10px 7px}.role strong{font-size:10px}}
+:root{--forest:#063b2b;--green:#087c43;--green2:#0c9b53;--lime:#d6ef79;--gold:#e7bd51;--ink:#14251d;--muted:#738178;--line:#e8eee9;--paper:#f5f8f5;--white:#fff}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:86px}body{margin:0;background:var(--paper);color:var(--ink);font-family:Inter,system-ui,Arial,sans-serif;padding-bottom:86px}a{color:inherit;text-decoration:none}button,input{font:inherit}.wrap{width:min(100% - 28px,1120px);margin:auto}
+.header{position:sticky;top:0;z-index:50;background:#fff;border-bottom:1px solid var(--line)}.headrow{height:66px;display:flex;align-items:center;gap:12px}.brand{display:flex;align-items:center;gap:9px}.mark{width:39px;height:39px;border-radius:13px;display:grid;place-items:center;background:linear-gradient(145deg,#063b2b,#0c9b53);color:white;font-weight:950;font-size:17px}.brand b{display:block;color:var(--forest);font-size:15px;letter-spacing:-.4px}.brand small{display:block;color:#7c8a80;font-size:8px;font-weight:800;letter-spacing:1.05px;margin-top:2px}.grow{flex:1}.headbtn{width:39px;height:39px;border:1px solid var(--line);border-radius:13px;background:#fff;display:grid;place-items:center;font-size:18px;color:var(--forest)}
+main{padding-top:17px}.intro{display:flex;align-items:center;justify-content:space-between;gap:12px}.eyebrow{font-size:9px;letter-spacing:1.5px;color:var(--green);font-weight:900}.intro h1{font-size:clamp(22px,5vw,30px);line-height:1.12;letter-spacing:-1.1px;margin:6px 0 5px;color:var(--forest);font-weight:900}.intro p{font-size:11px;line-height:1.5;color:var(--muted);margin:0}.search{position:relative;margin:16px 0 14px}.search span{position:absolute;left:15px;top:50%;transform:translateY(-50%);font-size:19px;color:#839188}.search input{height:49px;width:100%;border:1px solid #dfe8e0;border-radius:15px;background:#fff;padding:0 15px 0 43px;outline:0;font-size:12px;box-shadow:0 5px 18px #063b2b08}.search input:focus{border-color:#7ebc94;box-shadow:0 0 0 3px #087c4314}
+.hero{position:relative;overflow:hidden;border-radius:20px;background:linear-gradient(115deg,#063b2b 0%,#087b43 70%,#0d9951 100%);padding:20px;color:#fff;box-shadow:0 12px 28px #063b2b22}.hero:after{content:"";position:absolute;width:180px;height:180px;border:1px solid #ffffff25;border-radius:50%;right:-45px;top:-100px;box-shadow:0 0 0 24px #ffffff0c,0 0 0 48px #ffffff08}.hero-content{position:relative;z-index:1;max-width:75%}.hero .tag{font-size:9px;font-weight:900;letter-spacing:1.3px;color:#d9f4d9}.hero h2{font-size:clamp(20px,5vw,27px);line-height:1.14;letter-spacing:-.7px;margin:7px 0}.hero p{font-size:10px;line-height:1.55;color:#e4f1e8;margin:0 0 14px}.hero a{display:inline-flex;align-items:center;gap:7px;background:var(--lime);color:#19310d;padding:10px 14px;border-radius:11px;font-size:10px;font-weight:900}.hero-art{position:absolute;right:17px;bottom:17px;font-size:52px;opacity:.95;filter:drop-shadow(0 5px 8px #001d1238)}
+.section{margin:23px 0}.secthead{display:flex;align-items:end;justify-content:space-between;gap:10px;margin:0 1px 12px}.secthead h2{margin:0;color:var(--forest);font-size:16px;font-weight:900;letter-spacing:-.4px}.secthead p{margin:4px 0 0;color:var(--muted);font-size:10px}.secthead a{font-size:10px;color:var(--green);font-weight:850;white-space:nowrap}
+.quickgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.tile{min-width:0;min-height:99px;padding:11px 5px 9px;background:#fff;border:1px solid var(--line);border-radius:15px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;box-shadow:0 4px 13px #063b2b06;transition:transform .15s}.tile:active{transform:scale(.97)}.tileicon{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:#eaf5ed;font-size:21px}.tile:nth-child(4n+2) .tileicon{background:#fff4dc}.tile:nth-child(4n+3) .tileicon{background:#edf0ff}.tile:nth-child(4n+4) .tileicon{background:#fceef0}.tile b{font-size:9px;line-height:1.25;font-weight:850;color:#294132}.tile small{font-size:8px;color:#849188;line-height:1.2}
+.featuregrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.feature{display:flex;align-items:center;gap:11px;padding:13px;background:#fff;border:1px solid var(--line);border-radius:15px;min-width:0}.featureicon{width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:12px;background:#edf5ed;font-size:19px}.feature b{display:block;font-size:10px;color:#263e2e;font-weight:900}.feature small{display:block;margin-top:4px;font-size:8px;line-height:1.4;color:#849087}
+.promo{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;border:1px solid #eedfb8;border-radius:17px;background:#fff8e8}.promo b{font-size:12px;color:#5c4513}.promo p{font-size:9px;line-height:1.45;color:#897444;margin:4px 0 0}.promo a{flex:none;background:#8a6415;color:#fff;border-radius:10px;padding:10px 12px;font-size:9px;font-weight:900}
+.empty{display:none;background:#fff;border:1px dashed #cbd9cd;border-radius:14px;padding:22px;text-align:center;color:var(--muted);font-size:12px}.note{font-size:9px;color:#859188;line-height:1.5;margin:12px 2px 0}footer{text-align:center;padding:18px 0 24px;color:#89958c;font-size:9px}
+.bottom{position:fixed;z-index:60;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);padding:7px 8px calc(7px + env(safe-area-inset-bottom));box-shadow:0 -6px 22px #063b2b0b}.nav{width:min(100%,620px);margin:auto;display:grid;grid-template-columns:repeat(5,1fr);gap:3px}.nav a{min-height:49px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:#829087;font-size:8px;font-weight:800}.nav a span:first-child{font-size:19px;line-height:1}.nav a.active{color:var(--green)}
+@media(min-width:620px){.wrap{width:min(100% - 42px,1000px)}.quickgrid{grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}.tile{min-height:112px}.tile b{font-size:10px}.featuregrid{grid-template-columns:repeat(3,minmax(0,1fr))}.hero{padding:26px 28px}.hero-art{font-size:68px;right:35px;bottom:12px}.section{margin:28px 0}}
+@media(max-width:360px){.wrap{width:calc(100% - 22px)}.quickgrid{gap:6px}.tile{min-height:91px;padding:8px 2px}.tileicon{width:37px;height:37px}.tile b{font-size:8px}.hero{padding:17px}.hero-content{max-width:78%}.hero-art{right:10px;font-size:40px}.featuregrid{gap:7px}.feature{padding:10px 8px;gap:8px}}
 </style>
 </head>
 <body>
-<header class="topbar"><div class="wrap topinner">
-<a class="brand" href="index.html" aria-label="NAIJA TASK home"><span class="logo">NT</span><span><strong>NAIJA TASK</strong><small>CONNECT. DISCOVER. GROW.</small></span></a>
-<div class="top-spacer"></div>
-<a class="top-icon" href="notifications.html" aria-label="Notifications">♧</a>
-<a class="top-icon avatar" href="login.html" aria-label="Sign in or profile">♙</a>
+<header class="header"><div class="wrap headrow">
+<a class="brand" href="/" aria-label="NAIJA TASK home"><span class="mark">NT</span><span><b>NAIJA TASK</b><small>CONNECT. DISCOVER. GROW.</small></span></a>
+<div class="grow"></div><a class="headbtn" href="notifications.html" aria-label="Notifications">♧</a><a class="headbtn" href="login.html" aria-label="Account">♙</a>
 </div></header>
 <main class="wrap">
-<section class="welcome"><div><small>YOUR DIGITAL WORLD</small><h1>Good day. What do you need?</h1><p>Discover services, opportunities, business tools and entertainment in one place.</p></div></section>
-<div class="searchbox"><span>⌕</span><input id="serviceSearch" type="search" placeholder="Search airtime, games, marketplace, jobs..." autocomplete="off" aria-label="Search NAIJA TASK"></div>
-<section class="banner"><div class="banner-copy"><small>ONE PLATFORM. MORE POSSIBILITIES.</small><h2>Everything you need, in one place.</h2><p>Explore digital services, grow your business and discover new opportunities.</p></div><a href="#services">Explore now</a></section>
-<section class="role-panel">
-<div class="section-head"><div><h2>Choose your space</h2><p>Each dashboard stays separate and has its own tools.</p></div></div>
-<div class="roles">
-<a class="role" href="dashboard.html"><span class="role-icon">🎯</span><strong>Tasker</strong><small>Tasks, rewards, proofs and your wallet.</small><b>Tasker dashboard →</b></a>
-<a class="role" href="poster-dashboard.html"><span class="role-icon">🏪</span><strong>Business</strong><small>Post jobs, promote and manage activity.</small><b>Business dashboard →</b></a>
-<a class="role" href="admin-login.html"><span class="role-icon">🛡️</span><strong>Admin</strong><small>Secure platform management.</small><b>Admin access →</b></a>
-</div>
-</section>
-<section class="services" id="services">
-<div class="section-head"><div><h2>Explore services</h2><p>Find what you need and open the service directly.</p></div><a href="#all-services">All services ↓</a></div>
-<div class="service-grid" id="serviceGrid">
-<a class="service" data-search="airtime data internet mobile recharge mtn airtel glo 9mobile" href="airtime-data.html"><span class="service-icon">📶</span><strong>Airtime & Data</strong><small>Mobile top-ups</small></a>
-<a class="service" data-search="marketplace shop buy sell products store" href="marketplace.html"><span class="service-icon">🛍️</span><strong>Marketplace</strong><small>Shop and discover</small></a>
-<a class="service" data-search="gaming game topup diamonds points credits free fire pubg codm" href="gaming-topups.html"><span class="service-icon">🎮</span><strong>Game Credits</strong><small>Gaming top-ups</small></a>
-<a class="service" data-search="jobs work vacancies employment apply" href="explore.html"><span class="service-icon">💼</span><strong>Find Jobs</strong><small>Explore opportunities</small></a>
-<a class="service" data-search="post a job hire business task" href="post-job.html"><span class="service-icon">📋</span><strong>Post a Job</strong><small>Reach people</small></a>
-<a class="service" data-search="social media promotion instagram facebook tiktok youtube tasks" href="post-social-media-tasks.html"><span class="service-icon">📣</span><strong>Social Promotion</strong><small>Grow your reach</small></a>
-<a class="service" data-search="naija games play tournaments competition" href="naija-games.html"><span class="service-icon">🏆</span><strong>Naija Games</strong><small>Play and compete</small></a>
-<a class="service" data-search="arena duel battle games" href="arena.html"><span class="service-icon">⚔️</span><strong>Game Arena</strong><small>Challenges</small></a>
-<a class="service" data-search="brain battle quiz knowledge" href="brain-battle.html"><span class="service-icon">🧠</span><strong>Brain Battle</strong><small>Quiz challenges</small></a>
-<a class="service" data-search="community chat connect members" href="community.html"><span class="service-icon">👥</span><strong>Community</strong><small>Connect with people</small></a>
-<a class="service" data-search="referral invite earn rewards" href="referrals.html"><span class="service-icon">🤝</span><strong>Referrals</strong><small>Invite and grow</small></a>
-<a class="service" data-search="vip membership premium" href="vip.html"><span class="service-icon">⭐</span><strong>VIP</strong><small>Member benefits</small></a>
-<a class="service" data-search="wallet balance transactions withdrawals" href="wallet.html"><span class="service-icon">👛</span><strong>Wallet</strong><small>Balance and history</small></a>
-<a class="service" data-search="profile account settings security" href="profile.html"><span class="service-icon">👤</span><strong>My Account</strong><small>Profile and settings</small></a>
-<a class="service" data-search="support help contact customer care" href="support-centre.html"><span class="service-icon">🎧</span><strong>Help Centre</strong><small>Get assistance</small></a>
-<a class="service" data-search="ai assistant tools help" href="ai-assistant.html"><span class="service-icon">✨</span><strong>AI Assistant</strong><small>Smart support</small></a>
+<section class="intro"><div><div class="eyebrow">YOUR EVERYDAY PLATFORM</div><h1>One app. More possibilities.</h1><p>Pay, shop, play, connect and grow — all from one place.</p></div></section>
+<div class="search"><span>⌕</span><input id="serviceSearch" type="search" placeholder="Search services, bills, games, jobs..." autocomplete="off" aria-label="Search all NAIJA TASK services"></div>
+<section class="hero"><div class="hero-content"><div class="tag">WELCOME TO YOUR DIGITAL HUB</div><h2>Everything you need, connected.</h2><p>Explore everyday services, discover opportunities and manage your activities in one place.</p><a href="#services">Explore services <span>→</span></a></div><div class="hero-art" aria-hidden="true">✦</div></section>
+
+<section class="section" id="services"><div class="secthead"><div><h2>Everyday services</h2><p>Quick access to the things you use most.</p></div><a href="#all-services">View all ↓</a></div>
+<div class="quickgrid" id="serviceGrid">
+<a class="tile" data-search="airtime mobile recharge mtn airtel glo 9mobile" href="airtime-data.html"><span class="tileicon">📱</span><b>Airtime</b><small>Top up</small></a>
+<a class="tile" data-search="data internet bundle mtn airtel glo" href="airtime-data.html"><span class="tileicon">📶</span><b>Buy Data</b><small>Stay connected</small></a>
+<a class="tile" data-search="electricity power bill prepaid token" href="airtime-data.html"><span class="tileicon">💡</span><b>Electricity</b><small>Power bills</small></a>
+<a class="tile" data-search="cable tv dstv gotv startimes subscription" href="airtime-data.html"><span class="tileicon">📺</span><b>TV Bills</b><small>Subscriptions</small></a>
+<a class="tile" data-search="wallet balance transactions withdrawals" href="wallet.html"><span class="tileicon">👛</span><b>Wallet</b><small>Manage funds</small></a>
+<a class="tile" data-search="marketplace shopping shop products buy sell" href="marketplace.html"><span class="tileicon">🛍️</span><b>Marketplace</b><small>Shop & sell</small></a>
+<a class="tile" data-search="game credits free fire diamonds pubg codm top up" href="gaming-topups.html"><span class="tileicon">🎮</span><b>Game Credits</b><small>Gaming top-ups</small></a>
+<a class="tile" data-search="jobs work vacancies opportunities" href="explore.html"><span class="tileicon">💼</span><b>Find Work</b><small>Opportunities</small></a>
 </div><div class="empty" id="emptyState">No matching service found. Try another search.</div>
+<p class="note">Some services may open a catalogue or information page while payment and fulfilment integrations are being completed.</p>
 </section>
-<section class="find-section" id="all-services">
-<div class="section-head"><div><h2>Find what you're looking for</h2><p>Quick routes to popular areas of NAIJA TASK.</p></div></div>
-<div class="find-grid">
-<a class="find-card" href="signup.html"><span class="find-icon">🚀</span><span><strong>Start as a Tasker</strong><small>Join and explore task opportunities.</small></span></a>
-<a class="find-card" href="poster-signup.html"><span class="find-icon">🏬</span><span><strong>Start a Business Account</strong><small>Promote your business and post work.</small></span></a>
-<a class="find-card" href="leaderboard.html"><span class="find-icon">🥇</span><span><strong>Leaderboards</strong><small>See current platform competitions.</small></span></a>
-<a class="find-card" href="marketplace.html"><span class="find-icon">🔎</span><span><strong>Discover products</strong><small>Browse marketplace listings.</small></span></a>
-<a class="find-card" href="announcements.html"><span class="find-icon">📢</span><span><strong>Latest updates</strong><small>Platform news and announcements.</small></span></a>
-<a class="find-card" href="support.html"><span class="find-icon">💬</span><span><strong>Contact support</strong><small>Questions and assistance.</small></span></a>
-</div>
-</section>
-<section class="promo"><div><strong>Have a business to grow?</strong><p>Reach an audience and manage your business activity.</p></div><a href="poster-signup.html">Get started</a></section>
+
+<section class="section" id="all-services"><div class="secthead"><div><h2>Explore the platform</h2><p>More services and experiences to discover.</p></div></div>
+<div class="quickgrid" id="moreGrid">
+<a class="tile" data-search="business promote business tools" href="post-business.html"><span class="tileicon">🏪</span><b>Business</b><small>Grow your brand</small></a>
+<a class="tile" data-search="post job hire task" href="post-job.html"><span class="tileicon">📋</span><b>Post a Job</b><small>Find people</small></a>
+<a class="tile" data-search="social media promotion instagram facebook tiktok youtube" href="promote.html"><span class="tileicon">📣</span><b>Promotion</b><small>Build reach</small></a>
+<a class="tile" data-search="naija games tournaments competition" href="naija-games.html"><span class="tileicon">🏆</span><b>Naija Games</b><small>Play & compete</small></a>
+<a class="tile" data-search="arena duel battle games" href="arena.html"><span class="tileicon">⚔️</span><b>Game Arena</b><small>Challenges</small></a>
+<a class="tile" data-search="brain battle quiz" href="brain-battle.html"><span class="tileicon">🧠</span><b>Brain Battle</b><small>Test yourself</small></a>
+<a class="tile" data-search="community chat connect members" href="community.html"><span class="tileicon">👥</span><b>Community</b><small>Connect</small></a>
+<a class="tile" data-search="referral invite rewards" href="referrals.html"><span class="tileicon">🤝</span><b>Referrals</b><small>Invite friends</small></a>
+<a class="tile" data-search="vip membership premium" href="vip.html"><span class="tileicon">⭐</span><b>VIP</b><small>Member benefits</small></a>
+<a class="tile" data-search="leaderboard ranking tournament" href="leaderboard.html"><span class="tileicon">🥇</span><b>Leaderboards</b><small>See rankings</small></a>
+<a class="tile" data-search="notifications updates announcements" href="announcements.html"><span class="tileicon">📢</span><b>Updates</b><small>What's new</small></a>
+<a class="tile" data-search="help support customer care" href="support-centre.html"><span class="tileicon">🎧</span><b>Help Centre</b><small>Get support</small></a>
+</div></section>
+
+<section class="section"><div class="secthead"><div><h2>Earn & grow</h2><p>Separate spaces for people and businesses.</p></div></div>
+<div class="featuregrid">
+<a class="feature" href="signup.html"><span class="featureicon">🎯</span><span><b>Earn with tasks</b><small>Join as a Tasker and access task opportunities.</small></span></a>
+<a class="feature" href="poster-signup.html"><span class="featureicon">🏬</span><span><b>Business account</b><small>Post tasks, promote offers and manage campaigns.</small></span></a>
+<a class="feature" href="explore.html"><span class="featureicon">🔎</span><span><b>Discover opportunities</b><small>Explore listings and activities across the platform.</small></span></a>
+</div></section>
+<section class="promo"><div><b>Need a hand?</b><p>Visit the Help Centre for guidance and support.</p></div><a href="support-centre.html">Get help</a></section>
 <footer>NAIJA TASK · CONNECT. DISCOVER. GROW.</footer>
 </main>
-<nav class="bottomnav" aria-label="Main navigation"><div class="navinner">
-<a class="navitem active" href="index.html"><span>⌂</span><span>Home</span></a>
-<a class="navitem" href="#services"><span>▦</span><span>Services</span></a>
-<a class="navitem" href="explore.html"><span>⌕</span><span>Discover</span></a>
-<a class="navitem" href="notifications.html"><span>♧</span><span>Updates</span></a>
-<a class="navitem" href="login.html"><span>♙</span><span>Account</span></a>
+<nav class="bottom"><div class="nav" aria-label="Main navigation">
+<a class="active" href="/"><span>⌂</span><span>Home</span></a><a href="#services"><span>▦</span><span>Services</span></a><a href="explore.html"><span>⌕</span><span>Discover</span></a><a href="notifications.html"><span>♧</span><span>Activity</span></a><a href="profile.html"><span>♙</span><span>Account</span></a>
 </div></nav>
 <script>
 (function(){
- const input=document.getElementById('serviceSearch');
- const cards=[...document.querySelectorAll('#serviceGrid .service')];
- const empty=document.getElementById('emptyState');
+ const input=document.getElementById("serviceSearch");
+ const cards=[...document.querySelectorAll("#serviceGrid .tile,#moreGrid .tile")];
+ const empty=document.getElementById("emptyState");
  function filter(){
-  const q=(input.value||'').trim().toLowerCase();let count=0;
-  cards.forEach(card=>{const hay=(card.innerText+' '+(card.dataset.search||'')).toLowerCase();const show=!q||hay.includes(q);card.hidden=!show;if(show)count++;});
-  empty.style.display=count?'none':'block';
+  const q=(input.value||"").trim().toLowerCase();let count=0;
+  cards.forEach(card=>{const text=(card.innerText+" "+(card.dataset.search||"")).toLowerCase();const show=!q||text.includes(q);card.hidden=!show;if(show)count++;});
+  empty.style.display=count?"none":"block";
+  document.getElementById("all-services").style.display=q?"block":"";
  }
- input.addEventListener('input',filter);
- document.querySelectorAll('a[href^="#"]').forEach(a=>a.addEventListener('click',()=>{const target=document.querySelector(a.getAttribute('href'));if(target)target.scrollIntoView({behavior:'smooth',block:'start'});}));
+ input.addEventListener("input",filter);
+ document.querySelectorAll('a[href^="#"]').forEach(a=>a.addEventListener("click",()=>{const target=document.querySelector(a.getAttribute("href"));if(target)target.scrollIntoView({behavior:"smooth",block:"start"});}));
 })();
 </script>
 <script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js").catch(e=>console.warn("Offline setup unavailable",e)));}</script>
