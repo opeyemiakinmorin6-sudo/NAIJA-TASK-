@@ -16,7 +16,7 @@ const SUPABASE_URL="https://jwakveeiynpakunwjzkj.supabase.co";
 const SUPABASE_KEY="sb_publishable_iT-y7ZOr_7g_SOx6ZPzR2A_ZjjnLZ6D";
 const params=new URLSearchParams(location.search);
 const roleHint=(params.get("role")||"tasker").toLowerCase();
-const fallback=roleHint==="poster"?"poster-login.html":"login.html";
+const fallback=roleHint==="poster"?"poster-login.html":roleHint==="user"?"platform-login.html":"login.html";
 const title=document.getElementById("title");
 const status=document.getElementById("status");
 const spinner=document.getElementById("spinner");
@@ -28,7 +28,7 @@ function fail(message){
   spinner.hidden=true;
   link.hidden=false;
   link.href=fallback;
-  link.textContent=roleHint==="poster"?"Return to Poster Login":"Return to Tasker Login";
+  link.textContent=roleHint==="poster"?"Return to Poster Login":roleHint==="user"?"Return to NAIJA TASK Login":"Return to Tasker Login";
 }
 async function loadSdk(){
   if(window.supabase?.createClient)return;
@@ -101,23 +101,23 @@ async function loadSdk(){
       setTimeout(()=>location.replace("admin.html"),700);
       return;
     }
-    if((roleHint==="poster"&&!isPoster)||(roleHint!=="poster"&&!isTasker)){
+    if((roleHint==="poster"&&!isPoster)||(roleHint==="tasker"&&!isTasker)||(roleHint==="user"&&actualRole!=="user")){
       await db.auth.signOut();
       throw new Error(isPoster?"This Google account belongs to a Poster account. Please use Poster Login.":"This Google account belongs to a Tasker account. Please use Tasker Login.");
     }
     const destination=flow==="google"
       ? (isPoster?"poster-dashboard.html":"dashboard.html")
-      : (isPoster?"poster-login.html":"login.html");
+      : (roleHint==="user"?"platform-login.html":isPoster?"poster-login.html":"login.html");
     title.textContent=flow==="google"?"Google sign-in successful":"Email verified successfully";
     status.textContent=flow==="google"
       ? "Your "+(isPoster?"Poster":"Tasker")+" account is ready. Opening your workspace."
-      : "Your email is confirmed. Continue to your "+(isPoster?"Poster":"Tasker")+" login.";
+      : roleHint==="user"?"Your email is confirmed. Continue to your NAIJA TASK account.":"Your email is confirmed. Continue to your "+(isPoster?"Poster":"Tasker")+" login.";
     spinner.hidden=true;
     link.href=destination;
     link.hidden=false;
     link.textContent=flow==="google"
       ? "Continue to "+(isPoster?"Poster":"Tasker")+" workspace"
-      : "Continue to "+(isPoster?"Poster":"Tasker")+" Login";
+      : roleHint==="user"?"Continue to NAIJA TASK Login":"Continue to "+(isPoster?"Poster":"Tasker")+" Login";
     setTimeout(()=>location.replace(destination),900);
   }catch(error){
     console.error("NAIJA TASK verification:",error);
