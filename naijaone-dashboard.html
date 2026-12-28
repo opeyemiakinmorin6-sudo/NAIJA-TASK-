@@ -63,6 +63,24 @@ main{padding-top:17px}.intro{display:flex;align-items:center;justify-content:spa
  .workspace-links{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.workspace-links a{font-size:8px;font-weight:900;color:#087c43;background:#eef7ef;border:1px solid #dcebdd;border-radius:8px;padding:6px 7px}
 </style>
   <link rel="stylesheet" href="/assets/naija-design-system.css?v=20261227-form-foundation">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(function(){
+ document.documentElement.style.visibility="hidden";
+ const URL="https://jwakveeiynpakunwjzkj.supabase.co";
+ const KEY="sb_publishable_iT-y7ZOr_7g_SOx6ZPzR2A_ZjjnLZ6D";
+ window.addEventListener("DOMContentLoaded",async function(){
+  try{
+   const client=window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+   const {data:{session}}=await client.auth.getSession();
+   if(!session){location.replace("/platform-login.html");return;}
+   const {data:profile,error}=await client.from("profiles").select("role").eq("id",session.user.id).maybeSingle();
+   if(error||!profile||String(profile.role||"").toLowerCase()!=="user"){await client.auth.signOut();location.replace("/platform-login.html");return;}
+   document.documentElement.style.visibility="visible";
+  }catch(e){location.replace("/platform-login.html");}
+ });
+})();
+</script>
 </head>
 <body>
 <header class="header"><div class="wrap headrow">
