@@ -8,7 +8,6 @@
   }
   if (document.body) {
     document.body.classList.remove('nt-season-active');
-    document.body.style.visibility = document.body.style.visibility === 'hidden' ? 'visible' : document.body.style.visibility;
   }
   [
     'nt-seasonal-campaign',
