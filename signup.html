@@ -123,7 +123,38 @@ function requireNaijaCaptcha(){if(ntTurnstileToken)return true;const msg=documen
 function resetNaijaCaptcha(){ntTurnstileToken="";if(window.turnstile&&ntTurnstileWidgetId!==null)window.turnstile.reset(ntTurnstileWidgetId);}
 initNaijaTurnstile();
 
-function showVerification(email){resendEmail=email;let panel=byId("verificationPanel");if(!panel){panel=document.createElement("section");panel.id="verificationPanel";panel.className="verification-panel";panel.innerHTML='<div class="verification-icon" aria-hidden="true">✉</div><h3>Verify your email address</h3><p class="verification-copy"></p><p class="verification-count" aria-live="polite"></p><button type="button" class="verification-resend" id="resendVerification" disabled>Resend email in 60s</button><p class="verification-note">Open the message from NAIJA TASK and tap its verification button. Check Spam or Promotions if it is missing.</p><a class="verification-login" href="login.html">Already verified? Go to Tasker Login</a>';message.insertAdjacentElement("afterend",panel);}panel.querySelector(".verification-copy").textContent="We sent a verification link to "+email+". Keep this page open; you can request another email when the countdown ends.";byId("resendVerification").onclick=async()=>{const b=byId("resendVerification");if(b.disabled)return;b.disabled=true;b.textContent="Sending…";try{const client=await ensureDb(),{error}=await client.auth.resend({type:"signup",email:resendEmail,options:{emailRedirectTo:CALLBACK}});if(error)throw error;panel.querySelector(".verification-count").textContent="A fresh verification email has been requested. Check your inbox.";startCountdown(60);}catch(error){panel.querySelector(".verification-count").textContent=friendlyAuthError(error);b.disabled=false;b.textContent="Try resending again";}};startCountdown(60);}
+function showVerification(email){
+ resendEmail=email;
+ let panel=byId("verificationPanel");
+ if(!panel){
+  panel=document.createElement("section");panel.id="verificationPanel";panel.className="verification-panel";
+  panel.innerHTML='<div class="verification-icon" aria-hidden="true">✉</div><h3>Verify your email address</h3><p class="verification-copy"></p><label for="emailVerificationCode" style="display:block;text-align:left;margin:12px 0 6px;font-size:12px;font-weight:850;color:#314b39">Enter the code from Gmail</label><input id="emailVerificationCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Enter 6–8 digit code" style="width:100%;height:48px;padding:0 13px;border:1px solid #dce5d9;border-radius:11px;font-size:17px;letter-spacing:4px;text-align:center"><button type="button" class="verification-resend" id="confirmEmailCode" style="margin-top:9px">Verify email with code</button><p class="verification-count" aria-live="polite"></p><button type="button" class="verification-resend" id="resendVerification" disabled>Resend email in 60s</button><p class="verification-note">You can either tap the confirmation link in your Gmail message or enter the code above. Check Spam or Promotions if the email is missing.</p><a class="verification-login" href="login.html">Already verified? Continue to login</a>';
+  message.insertAdjacentElement("afterend",panel);
+ }
+ panel.querySelector(".verification-copy").textContent="We sent a verification email to "+email+". Tap its confirmation link or enter the code here.";
+ byId("confirmEmailCode").onclick=async()=>{
+  const code=String(byId("emailVerificationCode").value||"").replace(/\D/g,"").trim();
+  const status=panel.querySelector(".verification-count");
+  if(code.length<6||code.length>8){status.textContent="Enter the 6–8 digit code from the NAIJA TASK email.";return;}
+  const b=byId("confirmEmailCode");b.disabled=true;b.textContent="Verifying…";
+  try{
+   const client=await ensureDb();
+   const {data,error}=await client.auth.verifyOtp({email:resendEmail,token:code,type:"email"});
+   if(error)throw error;
+   if(!data?.user||!(data.user.email_confirmed_at||data.user.confirmed_at))throw new Error("Email confirmation could not be verified. Request a fresh email and try again.");
+   status.textContent="Email verified. Preparing your account…";
+   b.textContent="Email verified";
+   const destination=ROLE==="user"?"/main-dashboard.html":ROLE==="tasker"?"/activation.html?required=1":"/poster-dashboard.html";
+   location.replace(destination);
+  }catch(error){status.textContent=friendlyAuthError(error);b.disabled=false;b.textContent="Verify email with code";}
+ };
+ byId("resendVerification").onclick=async()=>{
+  const b=byId("resendVerification");if(b.disabled)return;b.disabled=true;b.textContent="Sending…";
+  try{const client=await ensureDb(),{error}=await client.auth.resend({type:"signup",email:resendEmail,options:{emailRedirectTo:CALLBACK}});if(error)throw error;panel.querySelector(".verification-count").textContent="A fresh verification email has been requested. Check your inbox.";startCountdown(60);}
+  catch(error){panel.querySelector(".verification-count").textContent=friendlyAuthError(error);b.disabled=false;b.textContent="Try resending again";}
+ };
+ startCountdown(60);
+}
 function passwordFeedback(){const p=byId("password").value,c=byId("confirmPassword").value,checks=[p.length>=8,/[a-z]/.test(p),/[A-Z]/.test(p),/[0-9]/.test(p)],score=checks.filter(Boolean).length,strength=byId("passwordStrength"),fill=byId("strengthFill"),match=byId("passwordMatch");if(strength){strength.textContent=p?(score===4?"Strong password":score>=2?"Getting stronger":"Weak password"):"Use 8+ characters, upper/lowercase and a number";strength.style.color=score===4?"#187a39":score>=2?"#a36a00":"#a32921";}if(fill){fill.style.width=(score*25)+"%";fill.style.background=score===4?"#187a39":score>=2?"#e0a323":"#d9534f";}if(match){match.textContent=c?(p===c?"Passwords match":"Passwords do not match"):"";match.style.color=p===c&&c?"#187a39":"#a32921";}}
 const signupParams=new URLSearchParams(location.search);const ref=signupParams.get("ref");const vipRef=signupParams.get("vipref");if(byId("referralCode")&&ref)byId("referralCode").value=ref;
 byId("showPassword")?.addEventListener("click",function(){const p=byId("password");p.type=p.type==="password"?"text":"password";this.textContent=p.type==="password"?"Show":"Hide";});byId("password")?.addEventListener("input",passwordFeedback);byId("confirmPassword")?.addEventListener("input",passwordFeedback);
