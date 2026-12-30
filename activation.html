@@ -107,6 +107,15 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:15px}
       return;
     }
 
+    if (!(sessionData.session.user.email_confirmed_at || sessionData.session.user.confirmed_at)) {
+      await client.auth.signOut();
+      priceEl.textContent = "Email verification required";
+      payButton.textContent = "Verify your email first";
+      payButton.disabled = true;
+      showMessage("Confirm your email address from Gmail before paying for Tasker activation.");
+      return;
+    }
+
     const { data: settings, error: settingsError } = await client
       .from("platform_settings_public")
       .select("activation_enabled, activation_fee")
