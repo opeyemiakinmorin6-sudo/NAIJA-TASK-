@@ -282,11 +282,14 @@ async function initiateMembership(user: {
     }
     const { data: profile, error: profileError } = await db
         .from("profiles")
-        .select("is_activated, is_vip")
+        .select("role, is_activated, is_vip")
         .eq("id", user.id)
         .maybeSingle();
     if (profileError || !profile) {
         throw new Error("Your user profile could not be found.");
+    }
+    if (purpose === "activation" && profile.role !== "tasker") {
+        throw new Error("Tasker activation is available only to Tasker accounts.");
     }
     if (purpose === "activation" && profile.is_activated) {
         throw new Error("Your account is already activated.");
@@ -961,6 +964,10 @@ async function verifyMembership(userId: string, purpose: string, txRef: string, 
             }
         }
     }
+    // Recheck the authoritative profile role before applying a verified membership.
+    const { data: membershipProfile, error: membershipProfileError } = await db.from("profiles").select("role").eq("id", userId).maybeSingle();
+    if (membershipProfileError || !membershipProfile) throw new Error("Could not confirm the account type for this payment.");
+    if (purpose === "activation" && membershipProfile.role !== "tasker") throw new Error("Tasker activation can only be applied to a Tasker account.");
     // Apply membership even if a previous attempt failed after saving payment.
     const profileUpdate = purpose === "activation"
         ? { is_activated: true }
@@ -973,7 +980,8 @@ async function verifyMembership(userId: string, purpose: string, txRef: string, 
     const { error: profileError } = await db
         .from("profiles")
         .update(profileUpdate)
-        .eq("id", userId);
+        .eq("id", userId)
+        .eq("role", purpose === "activation" ? "tasker" : membershipProfile.role);
     if (profileError) {
         throw new Error("Payment verified, but the membership update failed. Retry verification or contact support.");
     }
