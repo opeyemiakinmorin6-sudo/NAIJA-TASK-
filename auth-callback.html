@@ -65,8 +65,14 @@ async function loadSdk(){
     }else{
       const tokenHash=params.get("token_hash");
       const tokenType=params.get("type");
-      if(tokenHash&&(tokenType==="email"||tokenType==="signup")){
-        const result=await db.auth.verifyOtp({token_hash:tokenHash,type:tokenType==="signup"?"email":tokenType});
+      const hashParams=new URLSearchParams((location.hash||"").replace(/^#/,""));
+      const hashAccessToken=hashParams.get("access_token");
+      const hashRefreshToken=hashParams.get("refresh_token");
+      if(hashAccessToken&&hashRefreshToken){
+        const result=await db.auth.setSession({access_token:hashAccessToken,refresh_token:hashRefreshToken});
+        data=result.data;error=result.error;
+      }else if(tokenHash&&(tokenType==="email"||tokenType==="signup")){
+        const result=await db.auth.verifyOtp({token_hash:tokenHash,type:tokenType});
         data=result.data;error=result.error;
       }else{
         const code=params.get("code");
@@ -109,20 +115,27 @@ async function loadSdk(){
       await db.auth.signOut();
       throw new Error(isPoster?"This Google account belongs to a Poster account. Please use Poster Login.":actualRole==="user"?"This Google account belongs to a NaijaOne account. Please use NaijaOne Login.":"This Google account belongs to a Tasker account. Please use Tasker Login.");
     }
-    const destination=flow==="google"
-      ? (roleHint==="user"?"main-dashboard.html":isPoster?"poster-dashboard.html":actualRole==="tasker"&&profileResult.data.is_activated!==true?"activation.html?required=1":"dashboard.html")
-      : (roleHint==="user"?"platform-login.html":isPoster?"poster-login.html":"activation.html?required=1");
+    const destination=roleHint==="user"
+      ? "main-dashboard.html"
+      : isPoster
+        ? "poster-dashboard.html"
+        : actualRole==="tasker"&&profileResult.data.is_activated!==true
+          ? "activation.html?required=1"
+          : "dashboard.html";
     title.textContent=flow==="google"?"Google sign-in successful":"Email verified successfully";
-    status.textContent=flow==="google"
-      ? (roleHint==="user"?"Your NaijaOne account is ready. Opening your dashboard.":isPoster?"Your Poster account is ready. Opening your workspace.":actualRole==="tasker"&&profileResult.data.is_activated!==true?"Your Tasker account is ready. Complete verified activation to unlock the dashboard.":"Your Tasker account is ready. Opening your workspace.")
-      : roleHint==="user"?"Your email is confirmed. Continue to your NaijaOne account.":"Your email is confirmed. Continue to your "+(isPoster?"Poster":"Tasker")+" login.";
+    status.textContent=roleHint==="user"
+      ? "Your NaijaOne account is verified. Opening your dashboard."
+      : isPoster
+        ? "Your Poster account is verified. Opening your workspace."
+        : actualRole==="tasker"&&profileResult.data.is_activated!==true
+          ? "Your email is verified. Complete Tasker activation to unlock your dashboard."
+          : "Your Tasker account is verified. Opening your workspace.";
     spinner.hidden=true;
     link.href=destination;
     link.hidden=false;
-    link.textContent=flow==="google"
-      ? (roleHint==="user"?"Continue to NaijaOne":isPoster?"Continue to Poster workspace":actualRole==="tasker"&&profileResult.data.is_activated!==true?"Continue to Tasker Activation":"Continue to Tasker workspace")
-      : roleHint==="user"?"Continue to NaijaOne Login":"Continue to "+(isPoster?"Poster":"Tasker")+" Login";
-    setTimeout(()=>location.replace(destination),900);
+    link.textContent=roleHint==="user"?"Continue to NaijaOne":isPoster?"Continue to Poster workspace":actualRole==="tasker"&&profileResult.data.is_activated!==true?"Continue to Tasker Activation":"Continue to Tasker workspace";
+    history.replaceState({},document.title,location.pathname);
+    setTimeout(()=>location.replace(destination),500);
   }catch(error){
     console.error("NAIJA TASK verification:",error);
     fail(error?.message||"Verification could not be completed. Request a new email and try again.");
