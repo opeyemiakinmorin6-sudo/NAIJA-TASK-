@@ -1261,6 +1261,11 @@ async function checkPoster(){
     window.location.replace("poster-login.html");
     return null;
   }
+  if(!(user.email_confirmed_at||user.confirmed_at)){
+    await supabaseClient.auth.signOut();
+    window.location.replace("poster-login.html?verify=email");
+    return null;
+  }
 
   let profile=null,profileError=null;
   for(let attempt=0;attempt<5;attempt++){
