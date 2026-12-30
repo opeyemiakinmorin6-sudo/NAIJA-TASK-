@@ -239,11 +239,20 @@ async function reconcileMembershipForUser(userId: string, purpose: string, txRef
         throw new Error("A valid membership payment reference is required.");
     }
     const { data: payment, error } = await db.from("membership_payments")
-        .select("id,user_id,purpose,amount,tx_ref,status,created_at,provider_checked_at")
+        .select("id,user_id,purpose,amount,tx_ref,status,created_at,provider_checked_at,flw_transaction_id,verified_at")
         .eq("user_id", userId).eq("purpose", purpose).eq("tx_ref", txRef)
         .maybeSingle();
     if (error || !payment) throw new Error("The pending membership payment could not be found.");
     if (["successful", "verified"].includes(String(payment.status).toLowerCase())) {
+        if (purpose === "activation") {
+            if (!payment.flw_transaction_id || !payment.verified_at) throw new Error("The earlier activation payment is missing its verification record. Contact support; do not pay again.");
+            const { data: activationProfile, error: activationProfileError } = await db.from("profiles").select("role,is_activated").eq("id", userId).maybeSingle();
+            if (activationProfileError || !activationProfile || activationProfile.role !== "tasker") throw new Error("The verified activation payment is not linked to a Tasker profile. Contact support.");
+            if (activationProfile.is_activated !== true) {
+                const { error: restoreError } = await db.from("profiles").update({ is_activated: true }).eq("id", userId).eq("role", "tasker");
+                if (restoreError) throw new Error("Your activation payment is verified, but account activation could not be restored. Please retry or contact support.");
+            }
+        }
         return { success: true, status: "successful", already_verified: true };
     }
     if (String(payment.status).toLowerCase() !== "pending") {
@@ -296,6 +305,19 @@ async function initiateMembership(user: {
     }
     if (purpose === "vip" && profile.is_vip) {
         throw new Error("Your account already has VIP.");
+    }
+    if (purpose === "activation") {
+        const { data: verifiedPayment, error: verifiedPaymentError } = await db.from("membership_payments")
+            .select("tx_ref,status,flw_transaction_id,verified_at")
+            .eq("user_id", user.id).eq("purpose", "activation")
+            .in("status", ["successful", "verified"])
+            .order("created_at", { ascending: false }).limit(1).maybeSingle();
+        if (verifiedPaymentError) throw new Error("Could not check your earlier activation payment. No new charge was started.");
+        if (verifiedPayment) {
+            if (!verifiedPayment.flw_transaction_id || !verifiedPayment.verified_at) throw new Error("An earlier activation payment is awaiting verification review. Do not pay again; contact NAIJA TASK support.");
+            await reconcileMembershipForUser(user.id, "activation", verifiedPayment.tx_ref);
+            throw new Error("Your earlier activation payment has been verified and your account restored. Refresh this page to continue.");
+        }
     }
     // A pending Flutterwave reference may already have been charged even if
     // the browser never returned its transaction ID. Never reopen or reuse it:
