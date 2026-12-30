@@ -95,7 +95,7 @@ async function loadSdk(){
     if(profileResult?.error||!profileResult?.data?.role)throw new Error("Your NAIJA TASK account profile is still being prepared. Please wait a moment and try opening your account again.");
     actualRole=String(profileResult.data.role).trim().toLowerCase();
     const isPoster=actualRole==="poster"||actualRole==="task_poster";
-    const isTasker=actualRole==="tasker"||actualRole==="user";
+    const isTasker=actualRole==="tasker";
     if(actualRole==="admin"){
       title.textContent=flow==="google"?"Google sign-in successful":"Email verified successfully";
       status.textContent="Opening your administrator workspace.";
@@ -105,7 +105,7 @@ async function loadSdk(){
     }
     if((roleHint==="poster"&&!isPoster)||(roleHint==="tasker"&&!isTasker)||(roleHint==="user"&&actualRole!=="user")){
       await db.auth.signOut();
-      throw new Error(isPoster?"This Google account belongs to a Poster account. Please use Poster Login.":"This Google account belongs to a Tasker account. Please use Tasker Login.");
+      throw new Error(isPoster?"This Google account belongs to a Poster account. Please use Poster Login.":actualRole==="user"?"This Google account belongs to a NaijaOne account. Please use NaijaOne Login.":"This Google account belongs to a Tasker account. Please use Tasker Login.");
     }
     const destination=flow==="google"
       ? (roleHint==="user"?"main-dashboard.html":isPoster?"poster-dashboard.html":actualRole==="tasker"&&profileResult.data.is_activated!==true?"activation.html?required=1":"dashboard.html")
