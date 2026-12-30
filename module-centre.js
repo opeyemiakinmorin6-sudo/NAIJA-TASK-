@@ -299,7 +299,7 @@ if(moduleName==="announcements"){
        alert((data && data.message)||"Status updated.");loadOrders();
      }));
    };
-   const dataGb=value=>{const s=String(value||"").toUpperCase();let total=0;for(const match of s.matchAll(/(\\d+(?:\\.\\d+)?)\\s*(GB|MB)\\b/g)){const n=Number(match[1]);total+=match[2]==="GB"?n:n/1024;}return total;};
+   const dataGb=value=>{const s=String(value||"").toUpperCase();let total=0;for(const match of s.matchAll(/(\d+(?:\.\d+)?)\s*(GB|MB)\b/g)){const n=Number(match[1]);total+=match[2]==="GB"?n:n/1024;}return total;};
    const dataRank=rows=>{const usable=rows.filter(p=>dataGb(p.data_size||p.name)>0&&Number(p.selling_price)>0);return {cheapest:usable.slice().sort((a,b)=>Number(a.selling_price)-Number(b.selling_price))[0]?.id||null,best:usable.slice().sort((a,b)=>(dataGb(b.data_size||b.name)/Number(b.selling_price))-(dataGb(a.data_size||a.name)/Number(a.selling_price)))[0]?.id||null,biggest:usable.slice().sort((a,b)=>dataGb(b.data_size||b.name)-dataGb(a.data_size||a.name))[0]?.id||null};};
    const renderForm=()=>{
      const kind=(document.getElementById("vtKind") || {}).value||"data";
