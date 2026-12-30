@@ -103,6 +103,61 @@ Deno.serve(async (req: Request) => {
   const purchasesEnabled = envPurchasesEnabled && (airtimeEnabled || dataEnabled);
   const livePurchasesEnabled = purchasesEnabled && baseUrlIsExplicit;
 
+  if (action === "admin_status") {
+    const { data: adminRecord, error: adminError } = await admin
+      .from("admin_users")
+      .select("user_id")
+      .eq("user_id", authData.user.id)
+      .eq("active", true)
+      .maybeSingle();
+    if (adminError || !adminRecord) {
+      return reply(403, { ok: false, message: "Active administrator access is required." });
+    }
+
+    const catalogCredentialsPresent = !!(apiKey && publicKey);
+    const purchaseCredentialsPresent = !!(apiKey && secretKey);
+    const catalogueChecks = await Promise.all(DATA_SERVICES.map(async service => {
+      if (!catalogCredentialsPresent || !baseUrlIsExplicit) {
+        return { network: service.network, status: "not_checked" };
+      }
+      try {
+        const response = await fetch(
+          base + "/service-variations?serviceID=" + encodeURIComponent(service.id),
+          {
+            headers: { "api-key": apiKey!, "public-key": publicKey!, "Accept": "application/json" },
+            signal: AbortSignal.timeout(15000),
+          },
+        );
+        const payload = await response.json();
+        return {
+          network: service.network,
+          status: response.ok && String(payload?.code ?? payload?.response_description ?? "") === "000"
+            ? "available" : "unavailable",
+        };
+      } catch {
+        return { network: service.network, status: "unavailable" };
+      }
+    }));
+
+    const catalogueReady = catalogueChecks.some(item => item.status === "available");
+    const purchasesReady = envPurchasesEnabled && (airtimeEnabled || dataEnabled) &&
+      baseUrlIsExplicit && purchaseCredentialsPresent && catalogueReady;
+
+    return reply(200, {
+      ok: true,
+      function_status: "online",
+      airtime_enabled: airtimeEnabled,
+      data_enabled: dataEnabled,
+      catalogue_credentials_present: catalogCredentialsPresent,
+      purchase_credentials_present: purchaseCredentialsPresent,
+      live_endpoint_configured: baseUrlIsExplicit,
+      purchase_switch_enabled: envPurchasesEnabled,
+      catalogue_checks: catalogueChecks,
+      purchases_ready: purchasesReady,
+      checked_at: new Date().toISOString(),
+    });
+  }
+
   if (action === "catalog") {
     if (!apiKey || !publicKey) return reply(503, { ok: false, message: "VTpass catalogue credentials are missing. No wallet debit was made." });
     const collected: any[] = [];
