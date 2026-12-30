@@ -129,7 +129,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:15px}
 
     const { data: profile, error: profileError } = await client
       .from("profiles")
-      .select("is_activated")
+      .select("role,is_activated")
       .eq("id", sessionData.session.user.id)
       .maybeSingle();
 
@@ -140,11 +140,21 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:15px}
       return;
     }
 
+    const accountRole = String(profile.role || "").trim().toLowerCase();
+    if (accountRole !== "tasker") {
+      priceEl.textContent = "Not required";
+      payButton.textContent = "Activation not required";
+      showMessage(accountRole === "poster" || accountRole === "task_poster" ? "Poster accounts do not require Tasker activation. Opening your Poster workspace." : "This account does not require Tasker activation. Opening your NaijaOne dashboard.", true);
+      setTimeout(() => location.replace(accountRole === "poster" || accountRole === "task_poster" ? "poster-dashboard.html" : accountRole === "admin" ? "admin.html" : "main-dashboard.html"), 1200);
+      return;
+    }
+
     priceEl.textContent = naira(settings.activation_fee);
 
     if (profile.is_activated === true) {
       payButton.textContent = "Account already activated";
-      showMessage("Your account is already activated.", true);
+      showMessage("Your Tasker account is already activated. Opening your dashboard.", true);
+      setTimeout(() => location.replace("dashboard.html"), 900);
       return;
     }
 
