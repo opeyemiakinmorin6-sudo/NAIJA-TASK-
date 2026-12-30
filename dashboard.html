@@ -3065,7 +3065,7 @@ async function startDashboard(){
     currentUser = restoredSession.user;
     setText("accountStatus", "Verifying account…");
     startNotificationUpdates();
-    const roleResult = await readOwnProfileWithRetry("role");
+    const roleResult = await readOwnProfileWithRetry("role,is_activated");
     const roleProfile = roleResult.data;
     const roleError = roleResult.error;
     if (roleError || !roleProfile) throw roleError || new Error("Your account role could not be verified. Please wait a moment and reopen the dashboard.");
@@ -3081,6 +3081,10 @@ async function startDashboard(){
     if (!["tasker", "user"].includes(dashboardRole)) {
       await supabaseClient.auth.signOut();
       window.location.replace("login.html");
+      return;
+    }
+    if (dashboardRole === "tasker" && roleProfile.is_activated !== true) {
+      window.location.replace("activation.html?required=1");
       return;
     }
     subscribeToChanges();
