@@ -76,10 +76,12 @@ async function loadSdk(){
     }
     if(error)throw error;
     if(!data?.user)throw new Error("We could not confirm your account. Please try again.");
-    if(flow==="google"){
+    if(flow==="google"&&(roleHint==="tasker"||roleHint==="poster")){
       const {data:roleData,error:roleError}=await db.rpc("set_google_signup_role",{p_role:roleHint});
       if(roleError)throw new Error("Google sign-in worked, but NAIJA TASK could not finish setting up your account type. Please contact support.");
     }
+    // NaijaOne uses the existing "user" profile role. Do not send it
+    // through set_google_signup_role, which is reserved for Tasker/Poster.
     let actualRole="";
     /* A brand-new auth session can arrive a fraction before the first profile read is
        visible to PostgREST. Wait briefly for the trigger-created row instead of failing signup. */
@@ -106,18 +108,18 @@ async function loadSdk(){
       throw new Error(isPoster?"This Google account belongs to a Poster account. Please use Poster Login.":"This Google account belongs to a Tasker account. Please use Tasker Login.");
     }
     const destination=flow==="google"
-      ? (isPoster?"poster-dashboard.html":"dashboard.html")
+      ? (roleHint==="user"?"main-dashboard.html":isPoster?"poster-dashboard.html":"dashboard.html")
       : (roleHint==="user"?"platform-login.html":isPoster?"poster-login.html":"login.html");
     title.textContent=flow==="google"?"Google sign-in successful":"Email verified successfully";
     status.textContent=flow==="google"
-      ? "Your "+(isPoster?"Poster":"Tasker")+" account is ready. Opening your workspace."
-      : roleHint==="user"?"Your email is confirmed. Continue to your NAIJA TASK account.":"Your email is confirmed. Continue to your "+(isPoster?"Poster":"Tasker")+" login.";
+      ? (roleHint==="user"?"Your NaijaOne account is ready. Opening your dashboard.":"Your "+(isPoster?"Poster":"Tasker")+" account is ready. Opening your workspace.")
+      : roleHint==="user"?"Your email is confirmed. Continue to your NaijaOne account.":"Your email is confirmed. Continue to your "+(isPoster?"Poster":"Tasker")+" login.";
     spinner.hidden=true;
     link.href=destination;
     link.hidden=false;
     link.textContent=flow==="google"
-      ? "Continue to "+(isPoster?"Poster":"Tasker")+" workspace"
-      : roleHint==="user"?"Continue to NAIJA TASK Login":"Continue to "+(isPoster?"Poster":"Tasker")+" Login";
+      ? (roleHint==="user"?"Continue to NaijaOne": "Continue to "+(isPoster?"Poster":"Tasker")+" workspace")
+      : roleHint==="user"?"Continue to NaijaOne Login":"Continue to "+(isPoster?"Poster":"Tasker")+" Login";
     setTimeout(()=>location.replace(destination),900);
   }catch(error){
     console.error("NAIJA TASK verification:",error);
