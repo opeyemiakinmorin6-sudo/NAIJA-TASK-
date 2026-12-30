@@ -77,6 +77,7 @@ async function loadSdk(){
     }
     if(error)throw error;
     if(!data?.user)throw new Error("We could not confirm your account. Please try again.");
+    if(!(data.user.email_confirmed_at||data.user.confirmed_at))throw new Error("Your email address is not confirmed yet. Open the NAIJA TASK confirmation email and tap its link, or enter its code on the signup page.");
     if(flow==="google"&&(roleHint==="tasker"||roleHint==="poster")){
       const {data:roleData,error:roleError}=await db.rpc("set_google_signup_role",{p_role:roleHint});
       if(roleError)throw new Error("Google sign-in worked, but NAIJA TASK could not finish setting up your account type. Please contact support.");
