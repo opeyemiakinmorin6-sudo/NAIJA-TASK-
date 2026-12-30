@@ -1152,6 +1152,10 @@ td,th{padding:13px 11px}
     📱 Airtime & Data
   </button>
 
+  <button class="nav-btn" data-page="vtpass-status" onclick="navigate('vtpass-status')">
+    ⚡ Edge Functions & VTpass
+  </button>
+
   <div class="nav-group-label">SYSTEM & AUDIT</div>
 
   <button
@@ -4150,6 +4154,45 @@ td,th{padding:13px 11px}
 
 
 <!-- =====================================================
+     EDGE FUNCTIONS & VTPASS STATUS
+     ===================================================== -->
+
+<section id="page-vtpass-status" class="page">
+  <div class="page-header">
+    <div>
+      <h2>Edge Functions & VTpass</h2>
+      <p>Secure, read-only health checks for the airtime and data provider connection.</p>
+    </div>
+    <button class="primary" type="button" onclick="loadVtpassEdgeStatus()">Run Connection Check</button>
+  </div>
+
+  <div id="vtpassEdgeStatusNotice" class="notice">Run the connection check to inspect the deployed VTpass service.</div>
+
+  <div class="grid grid-3" style="margin-bottom:14px">
+    <div class="card"><div class="stat-label">VTpass Edge Function</div><div id="vtpassFunctionStatus" style="margin-top:9px"><span class="badge gray">Not checked</span></div><div class="small" style="margin-top:8px">Authenticated response from vtpass-services.</div></div>
+    <div class="card"><div class="stat-label">Airtime Service</div><div id="vtpassAirtimeStatus" style="margin-top:9px"><span class="badge gray">Not checked</span></div></div>
+    <div class="card"><div class="stat-label">Data Service</div><div id="vtpassDataStatus" style="margin-top:9px"><span class="badge gray">Not checked</span></div></div>
+  </div>
+
+  <div class="card" style="margin-bottom:14px">
+    <h3>Provider Configuration</h3>
+    <div class="setting"><div><strong>Catalogue credentials</strong><small>API key and public key are present on the server.</small></div><span id="vtpassCatalogueCredentials"><span class="badge gray">Not checked</span></span></div>
+    <div class="setting"><div><strong>Purchase credentials</strong><small>API key and secret key are present on the server.</small></div><span id="vtpassPurchaseCredentials"><span class="badge gray">Not checked</span></span></div>
+    <div class="setting"><div><strong>Live VTpass endpoint</strong><small>Confirms the configured endpoint is the production VTpass URL.</small></div><span id="vtpassLiveEndpoint"><span class="badge gray">Not checked</span></span></div>
+    <div class="setting"><div><strong>Purchase switch</strong><small>Server-side purchase enable switch; this check does not change it.</small></div><span id="vtpassPurchaseSwitch"><span class="badge gray">Not checked</span></span></div>
+    <div class="setting"><div><strong>Purchase readiness</strong><small>Requires provider credentials, live endpoint, service setting and a successful catalogue response.</small></div><span id="vtpassPurchaseReadiness"><span class="badge gray">Not checked</span></span></div>
+  </div>
+
+  <div class="card">
+    <h3>VTpass Network Catalogue Checks</h3>
+    <p class="small">Read-only checks against each network's data catalogue. No wallet is debited and no airtime/data is purchased.</p>
+    <div class="table-wrap"><table style="min-width:0"><thead><tr><th>Network</th><th>Catalogue response</th></tr></thead><tbody id="vtpassNetworkRows"><tr><td colspan="2" class="empty">Run the connection check to begin.</td></tr></tbody></table></div>
+    <div class="small" id="vtpassCheckedAt" style="margin-top:12px">Last checked: —</div>
+  </div>
+</section>
+
+
+<!-- =====================================================
      INTEGRITY
      ===================================================== -->
 
@@ -5899,6 +5942,7 @@ function navigate(page) {
     seasons: () => loadMarketplaceSeasons(),
     airtime: () => loadAirtime(),
     "airtime-data": () => loadAirtime(),
+    "vtpass-status": () => loadVtpassEdgeStatus(),
     integrity: () => runIntegrityChecks(),
     activity: () => loadAdminActivity(),
     "verified-usernames": () => loadVerifiedUsernames(),
@@ -12998,6 +13042,69 @@ async function loadAirtime() {
     body.innerHTML = '<tr><td colspan="7" class="empty-row">Airtime/data records could not load: ' + escapeHTML(errorMessage(error, "Database request failed.")) + '</td></tr>';
   }
 }
+
+/* =========================================================
+   VTPASS EDGE FUNCTION HEALTH CHECK
+   ========================================================= */
+
+function setVtpassStatus(id, label, state) {
+  const element = $(id);
+  if (!element) return;
+  const cls = state === true ? "green" : state === false ? "red" : "orange";
+  element.innerHTML = '<span class="badge ' + cls + '">' + escapeHTML(label) + '</span>';
+}
+
+async function loadVtpassEdgeStatus() {
+  const notice = $("vtpassEdgeStatusNotice");
+  const rows = $("vtpassNetworkRows");
+  if (notice) { notice.className = "notice"; notice.textContent = "Checking the deployed VTpass Edge Function and provider connection…"; }
+  if (rows) rows.innerHTML = '<tr><td colspan="2" class="empty">Checking network catalogues…</td></tr>';
+
+  try {
+    if (!supabaseClient) await ensureAdminSupabase();
+    const result = await withTimeout(
+      supabaseClient.functions.invoke("vtpass-services", { body: { action: "admin_status" } }),
+      30000,
+      "VTpass Edge Function health check"
+    );
+    if (result.error) throw new Error(result.error.message || "The VTpass Edge Function could not be reached.");
+    const data = result.data || {};
+    if (data.ok !== true) throw new Error(data.message || "The VTpass health check was not accepted.");
+
+    setVtpassStatus("vtpassFunctionStatus", "Online", true);
+    setVtpassStatus("vtpassAirtimeStatus", data.airtime_enabled ? "Enabled" : "Disabled", !!data.airtime_enabled);
+    setVtpassStatus("vtpassDataStatus", data.data_enabled ? "Enabled" : "Disabled", !!data.data_enabled);
+    setVtpassStatus("vtpassCatalogueCredentials", data.catalogue_credentials_present ? "Present" : "Missing", !!data.catalogue_credentials_present);
+    setVtpassStatus("vtpassPurchaseCredentials", data.purchase_credentials_present ? "Present" : "Missing", !!data.purchase_credentials_present);
+    setVtpassStatus("vtpassLiveEndpoint", data.live_endpoint_configured ? "Production URL" : "Not configured", !!data.live_endpoint_configured);
+    setVtpassStatus("vtpassPurchaseSwitch", data.purchase_switch_enabled ? "ON" : "OFF", !!data.purchase_switch_enabled);
+    setVtpassStatus("vtpassPurchaseReadiness", data.purchases_ready ? "Ready" : "Not ready", !!data.purchases_ready);
+
+    const checks = Array.isArray(data.catalogue_checks) ? data.catalogue_checks : [];
+    if (rows) {
+      rows.innerHTML = checks.map(item => {
+        const ok = item.status === "available";
+        const label = ok ? "Available" : item.status === "not_checked" ? "Not checked" : "Unavailable";
+        const cls = ok ? "green" : item.status === "not_checked" ? "gray" : "red";
+        return '<tr><td>' + escapeHTML(item.network || "Network") + '</td><td><span class="badge ' + cls + '">' + label + '</span></td></tr>';
+      }).join("") || '<tr><td colspan="2" class="empty">No network results were returned.</td></tr>';
+    }
+    const checkedAt = $("vtpassCheckedAt");
+    if (checkedAt) checkedAt.textContent = "Last checked: " + formatDate(data.checked_at);
+    if (notice) {
+      notice.className = data.purchases_ready ? "notice success" : "notice warning";
+      notice.textContent = data.purchases_ready
+        ? "VTpass is responding and the server-side purchase requirements are satisfied. No purchase was made during this check."
+        : "The Edge Function is responding, but live purchases are not ready. Review the items marked Missing, OFF, Not configured or Unavailable below. No wallet debit or purchase was made.";
+    }
+  } catch (error) {
+    reportError("loadVtpassEdgeStatus", error);
+    setVtpassStatus("vtpassFunctionStatus", "Check failed", false);
+    if (notice) { notice.className = "notice danger-box"; notice.textContent = "VTpass health check failed: " + errorMessage(error, "Could not contact the Edge Function."); }
+    if (rows) rows.innerHTML = '<tr><td colspan="2" class="empty">The provider catalogue could not be checked.</td></tr>';
+  }
+}
+
 
 /* =========================================================
    INTEGRITY CHECKS
