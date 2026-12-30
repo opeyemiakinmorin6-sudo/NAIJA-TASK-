@@ -82,9 +82,9 @@ footer{padding:18px 12px;color:var(--act-muted);font-size:11px;text-align:center
    <div id="message" role="status" aria-live="polite"></div>
    <section class="tutorial" aria-labelledby="tutorialTitle">
     <h3 id="tutorialTitle">Watch the Tasker activation tutorial</h3>
-    <p>Watch this short guide if you need help understanding the activation process. You can play it right here.</p>
-    <div class="video"><iframe src="https://www.youtube-nocookie.com/embed/XB3bzQZnG_8" title="NAIJA TASK Tasker activation tutorial" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>
-    <a class="tutorial-link" href="https://youtu.be/XB3bzQZnG_8" target="_blank" rel="noopener noreferrer">Watch on YouTube ↗</a>
+    <p>Watch the guide below. If your browser blocks the embedded player, use the YouTube link underneath.</p>
+    <div class="video"><iframe src="https://www.youtube.com/embed/XB3bzQZnG_8?rel=0" title="NAIJA TASK Tasker activation tutorial" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>
+    <a class="tutorial-link" href="https://www.youtube.com/watch?v=XB3bzQZnG_8" target="_blank" rel="noopener noreferrer">If the player does not load, watch directly on YouTube ↗</a>
    </section>
    <p class="secure-note">🔒 Secure payment processing by Flutterwave</p>
   </div>
@@ -322,8 +322,10 @@ footer{padding:18px 12px;color:var(--act-muted);font-size:11px;text-align:center
       } catch (_) { /* Continue with provider-side reference reconciliation. */ }
     }
 
-    showMessage("Your payment is being checked securely with Flutterwave. Please do not pay again. This page will update automatically.");
-    for (let attempt = 0; attempt < 120; attempt++) {
+    showMessage("Checking Flutterwave now. This page automatically checks again every 15 seconds. Keep this page open and do not start another payment. If Flutterwave confirms a successful charge, your Tasker dashboard will open automatically. If it confirms no charge was created, the payment will be released so you can try again.");
+    // Continue checking for the full 90-minute provider safety window.
+    // The server applies its own 15-second cooldown to Flutterwave requests.
+    for (let attempt = 0; attempt < 360; attempt++) {
       try {
         const result = await reconcileMembership(txRef);
         if (result.success || result.status === "successful") {
@@ -345,9 +347,9 @@ footer{padding:18px 12px;color:var(--act-muted);font-size:11px;text-align:center
           return;
         }
       } catch (_) { /* transient network/provider issue: retry safely */ }
-      await new Promise(resolve => setTimeout(resolve, 5000));
+      await new Promise(resolve => setTimeout(resolve, 15000));
     }
-    showMessage("Flutterwave is still processing this payment. Do not pay again. NAIJA TASK will keep the payment protected; tap Check payment again to refresh its status.");
+    showMessage("We could not get a final response from Flutterwave yet. No new payment has been started. The system will keep this payment protected. Tap Check payment again to continue checking; your account will unlock only after a verified successful payment.");
     payButton.disabled = false;
     payButton.textContent = "Check payment again";
     payButton.onclick = verifyReturn;
