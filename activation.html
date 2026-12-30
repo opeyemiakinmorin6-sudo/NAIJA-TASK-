@@ -1,73 +1,109 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- Hold first paint until the seasonal theme has been resolved. -->
-<script>document.documentElement.classList.add('nt-season-pending');window.setTimeout(function(){document.documentElement.classList.remove('nt-season-pending')},8000);</script>
-<style>html.nt-season-pending{background:#f4f8f2!important}html.nt-season-pending body{visibility:hidden!important}</style>
-
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#087f36">
-<title>Account Activation | NAIJA TASK</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#064e2b">
+<title>Activate your Tasker account | NAIJA TASK</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<link rel="stylesheet" href="/assets/naija-design-system.css?v=2">
 <style>
-:root{--green:#087f36;--deep:#064d25;--lime:#b7ef43;--bg:#f3f8f5;--white:#fff;--text:#183525;--muted:#68786d;--border:#e0eae3}
+:root{--act-green:#0b8f45;--act-deep:#064e2b;--act-ink:#173326;--act-muted:#647568;--act-line:#dce9de;--act-bg:#f1f8f2;--act-card:#fff}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);font-family:Arial,sans-serif;color:var(--text)}
-header{background:var(--green);color:white;padding:18px 16px}.activation-heading{margin-top:10px;display:grid;gap:3px}.activation-heading span{font-size:10px;letter-spacing:1.4px;font-weight:800;color:#d8f4df}.activation-heading strong{font-size:21px;line-height:1.2;color:#fff}
-nav{max-width:720px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:12px}
-.brand{font-size:20px;font-weight:800;letter-spacing:.4px}
-.back{color:white;text-decoration:none;font-size:14px}
-main{max-width:520px;margin:22px auto;padding:0 16px 35px}
-.card{background:white;border:1px solid var(--border);border-radius:18px;padding:24px;box-shadow:0 8px 30px #12331a0b}
-.icon{width:58px;height:58px;border-radius:16px;background:#e5f7e9;display:grid;place-items:center;font-size:28px}
-h1{font-size:25px;margin:18px 0 8px}
-p{line-height:1.6;color:var(--muted);font-size:14px}
-.price{font-size:35px;font-weight:800;color:var(--green);margin:18px 0}
-.badge{display:inline-block;background:#e5f7e9;color:var(--deep);padding:7px 11px;border-radius:20px;font-size:12px;font-weight:700}
-ul{padding-left:20px;color:var(--text);font-size:14px;line-height:1.9}
-button,.btn{width:100%;display:block;border:0;border-radius:11px;background:var(--green);color:white;text-align:center;text-decoration:none;padding:15px;font-size:15px;font-weight:700;cursor:pointer;margin-top:18px}
-button:disabled{opacity:.6;cursor:wait}
-.secondary{background:#edf5ef;color:var(--deep)}
-#message{display:none;padding:12px;border-radius:10px;background:#fff4dd;color:#704d00;font-size:13px;line-height:1.5;margin-top:15px;overflow-wrap:anywhere}
-#message.success{background:#e5f7e9;color:#155b2b}
-.small{text-align:center;font-size:12px;margin-top:18px}
-footer{text-align:center;color:var(--muted);font-size:12px;padding:15px}
+html{background:var(--act-bg)}
+body{margin:0;background:var(--act-bg);color:var(--act-ink);font-family:Inter,system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+.site-header{background:#fff;border-bottom:1px solid var(--act-line)}
+.header-inner{width:min(100% - 32px,1080px);min-height:72px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.brand{display:flex;align-items:center;gap:10px;color:var(--act-deep);font-size:18px;font-weight:900;letter-spacing:.2px;text-decoration:none}
+.brand-mark{width:38px;height:38px;object-fit:contain}
+.header-label{font-size:11px;font-weight:800;letter-spacing:1px;color:var(--act-muted);text-transform:uppercase}
+main{width:min(100% - 28px,760px);margin:28px auto 44px}
+.intro{text-align:center;margin:0 auto 22px;max-width:610px}
+.eyebrow{display:inline-flex;align-items:center;gap:7px;padding:7px 11px;border:1px solid #cfe7d4;border-radius:999px;background:#eaf5ec;color:var(--act-deep);font-size:11px;font-weight:850;letter-spacing:.55px}
+h1{margin:13px 0 8px;color:var(--act-deep);font-size:clamp(25px,5vw,34px);line-height:1.12;letter-spacing:-.6px}
+.intro p{max-width:520px;margin:0 auto;color:var(--act-muted);font-size:14px;line-height:1.65}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:22px auto 18px;max-width:620px}
+.step{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:9px 8px;border:1px solid var(--act-line);border-radius:12px;background:#fff;color:var(--act-muted);font-size:11px;font-weight:800;text-align:center}
+.step b{display:grid;place-items:center;flex:0 0 22px;width:22px;height:22px;border-radius:50%;background:#eaf5ec;color:var(--act-deep);font-size:11px}
+.step.active{border-color:#9dcfac;background:#f6fbf6;color:var(--act-deep)}
+.step.active b{background:var(--act-green);color:#fff}
+.activation-card{overflow:hidden;border:1px solid var(--act-line);border-radius:20px;background:var(--act-card);box-shadow:0 12px 34px rgba(16,57,30,.07)}
+.card-top{padding:23px 24px 18px;border-bottom:1px solid #edf2ed}
+.card-top h2{margin:0;color:var(--act-deep);font-size:19px;line-height:1.3}
+.card-top p{margin:7px 0 0;color:var(--act-muted);font-size:13px;line-height:1.6}
+.card-body{padding:22px 24px 24px}
+.fee-label{margin:0 0 5px;color:var(--act-muted);font-size:11px;font-weight:850;letter-spacing:.8px;text-transform:uppercase}
+.price{margin:0;color:var(--act-green);font-size:clamp(34px,7vw,42px);font-weight:900;letter-spacing:-1px;line-height:1.15}
+.fee-note{margin:7px 0 18px;color:var(--act-muted);font-size:12px;line-height:1.5}
+.included{display:grid;gap:11px;margin:0;padding:16px 0;border-top:1px solid #edf2ed;border-bottom:1px solid #edf2ed;list-style:none}
+.included li{display:flex;align-items:flex-start;gap:10px;color:#314b39;font-size:13px;line-height:1.5}
+.check{display:grid;place-items:center;flex:0 0 20px;width:20px;height:20px;border-radius:50%;background:#e8f6eb;color:#087f36;font-size:12px;font-weight:900}
+.notice{margin:16px 0 0;padding:12px 13px;border-radius:12px;background:#f6faf6;color:#52665a;font-size:12px;line-height:1.6}
+button,.action-button{width:100%;min-height:52px;margin-top:18px;border:0;border-radius:12px;background:var(--act-green);color:#fff;display:flex;align-items:center;justify-content:center;padding:14px 18px;font:inherit;font-size:15px;font-weight:850;text-align:center;text-decoration:none;cursor:pointer;transition:background .15s ease}
+button:hover,.action-button:hover{background:#087a3a}
+button:disabled{opacity:.62;cursor:wait}
+#message{display:none;margin-top:13px;padding:12px 13px;border-radius:11px;background:#fff6df;color:#765312;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+#message.success{background:#e9f7ec;color:#155b2b}
+.tutorial{margin-top:15px;border:1px solid var(--act-line);border-radius:14px;background:#fff}
+.tutorial summary{padding:14px 15px;color:var(--act-deep);font-size:13px;font-weight:850;cursor:pointer}
+.tutorial-content{padding:0 14px 14px}
+.tutorial-content p{margin:0 0 10px;color:var(--act-muted);font-size:12px;line-height:1.55}
+.video{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:10px;background:#102016}
+.video iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.tutorial-link{display:block;margin-top:10px;color:var(--act-green);font-size:12px;font-weight:850;text-align:center;text-decoration:none}
+.secure-note{display:flex;justify-content:center;gap:7px;margin:16px 0 0;color:var(--act-muted);font-size:11px;text-align:center}
+footer{padding:18px 12px;color:var(--act-muted);font-size:11px;text-align:center}
+@media(max-width:520px){.header-inner{min-height:64px}.brand{font-size:16px}.brand-mark{width:32px;height:32px}.header-label{font-size:9px}.steps{gap:6px}.step{display:grid;gap:5px;padding:8px 4px;font-size:10px}.step b{margin:auto}.card-top{padding:19px 18px 15px}.card-body{padding:19px 18px 20px}}
 </style>
-  <link rel="stylesheet" href="/assets/naija-design-system.css?v=2">
-
-<style id="nt-global-root-palette">:root{--nt-forest:#064E2B;--nt-deep:#073B24;--nt-dark-green:#073B24;--nt-green:#0B8F45;--nt-bright:#16A34A;--nt-bright-green:#16A34A;--nt-lime:#B7F34A;--nt-white:#FFFFFF;--nt-surface:#FFFFFF;--nt-card:#FFFFFF;--nt-soft-white:#F7FBF7;--nt-bg:#F1F8F2;--nt-pale:#EAF5EC;--nt-leaf:#EAF5EC;--nt-cream:#F7FBF7;--nt-ink:#173326;--nt-muted:#647568;--nt-line:#DCE9DE;--nt-border:#DCE9DE;--nt-success:#168443}</style>
 </head>
 <body>
-<header><nav><div><div class="brand">🌿 NAIJA TASK</div><div class="activation-heading"><span>ACCOUNT ACTIVATION</span><strong>Activate your account</strong></div></div><a class="back" href="dashboard.html">← Dashboard</a></nav></header>
+<header class="site-header">
+ <div class="header-inner">
+  <a class="brand" href="index.html"><img class="brand-mark" src="/assets/naija-task-logo.svg" alt=""><span>NAIJA TASK</span></a>
+  <span class="header-label">Tasker account setup</span>
+ </div>
+</header>
 <main>
-<section class="card">
-<div class="icon">✓</div>
-<p>Activate your NAIJA TASK account to access the platform's activation-required earning features.</p>
-<div class="price" id="price">Loading price…</div>
-<ul>
-<li>One-time activation payment.</li>
-<li>Payment must be verified before activation.</li>
-<li>VIP membership is optional and is not required to access standard tasks.</li>
-</ul>
-<p style="margin:10px 0;padding:11px;border-radius:10px;background:#f0f8f2;color:#245b35;font-size:12px;line-height:1.55">You are paying for Tasker Account Activation here, not VIP. VIP is a separate optional purchase. <a href="vip.html" style="color:#087f36;font-weight:800">Read the VIP price and benefits before deciding</a>.</p>
-<p style="margin:12px 0;padding:12px;border-radius:11px;background:#fff8e7;color:#684d16;font-size:12px>Review the live activation fee before checkout. This is a one-time activation payment for access to activation-required Tasker features. Watching the tutorial is free and optional. Activation does not guarantee task availability or a specific income. Pay only through the official NAIJA TASK checkout.</p>
-<div class="activation-tutorial" style="margin:18px 0 20px;padding:14px;border:1px solid #dce9de;border-radius:15px;background:#f7fbf7">
-  <h2 style="margin:0 0 7px;font-size:16px;color:#064d25">🎥 Watch the activation tutorial</h2>
-  <p style="margin:0 0 12px;font-size:13px">This free video is optional. It shows the activation steps before you decide to pay; you can still read the instructions and use the page without watching it.</p>
-  <div style="position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:11px;background:#102016">
-    <iframe src="https://www.youtube-nocookie.com/embed/XB3bzQZnG_8" title="How to activate your NAIJA TASK account" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe>
+ <section class="intro">
+  <span class="eyebrow">SECURE ACCOUNT ACTIVATION</span>
+  <h1>One final step to unlock your Tasker dashboard</h1>
+  <p>Your email verification is complete. Review the activation fee and complete the secure payment. Your dashboard opens only after Flutterwave confirms payment.</p>
+ </section>
+ <div class="steps" aria-label="Account setup progress">
+  <div class="step"><b>✓</b><span>Email verified</span></div>
+  <div class="step active"><b>2</b><span>Activate account</span></div>
+  <div class="step"><b>3</b><span>Tasker dashboard</span></div>
+ </div>
+ <section class="activation-card" aria-labelledby="activationTitle">
+  <div class="card-top">
+   <h2 id="activationTitle">Tasker account activation</h2>
+   <p>This payment is specifically for Tasker account activation.</p>
   </div>
-  <a href="https://youtu.be/XB3bzQZnG_8" target="_blank" rel="noopener noreferrer" style="display:block;margin-top:11px;text-align:center;color:#087f36;font-size:13px;font-weight:800;text-decoration:none">Open tutorial on YouTube ↗</a>
-</div>
-<button id="payButton" disabled>Loading…</button>
-<a href="dashboard.html" class="btn secondary">Return to dashboard</a>
-<div id="message" role="status" aria-live="polite"></div>
-<p class="small">Secure payment processing · Flutterwave</p>
-</section>
+  <div class="card-body">
+   <p class="fee-label">Current activation fee</p>
+   <div class="price" id="price">Loading fee…</div>
+   <p class="fee-note">The live fee is retrieved securely from NAIJA TASK before checkout.</p>
+   <ul class="included">
+    <li><span class="check">✓</span><span>Unlocks access to the Tasker dashboard after verified payment.</span></li>
+    <li><span class="check">✓</span><span>Payment is confirmed directly with Flutterwave before your account is activated.</span></li>
+    <li><span class="check">✓</span><span>If payment is pending, your account stays protected while its status is checked.</span></li>
+   </ul>
+   <p class="notice">Activation is required for Tasker accounts. It does not guarantee task availability or a specific income. Do not pay again while an earlier transaction is still being verified.</p>
+   <button id="payButton" disabled>Loading secure checkout…</button>
+   <div id="message" role="status" aria-live="polite"></div>
+   <details class="tutorial">
+    <summary>Need help? Watch the free activation tutorial</summary>
+    <div class="tutorial-content">
+     <p>The tutorial is optional. You can complete activation without watching it.</p>
+     <div class="video"><iframe src="https://www.youtube-nocookie.com/embed/XB3bzQZnG_8" title="NAIJA TASK Tasker activation tutorial" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>
+     <a class="tutorial-link" href="https://youtu.be/XB3bzQZnG_8" target="_blank" rel="noopener noreferrer">Open tutorial on YouTube ↗</a>
+    </div>
+   </details>
+   <p class="secure-note">🔒 Secure payment processing by Flutterwave</p>
+  </div>
+ </section>
 </main>
-<footer>© NAIJA TASK — Complete Tasks. Earn Naira.</footer>
-
+<footer>© NAIJA TASK · CONNECT. DISCOVER. GROW.</footer>
 <script>
 (() => {
   const SUPABASE_URL = "https://jwakveeiynpakunwjzkj.supabase.co";
@@ -353,14 +389,6 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:15px}
   });
 })();
 </script>
-
-
-<!-- NAIJA TASK Adsterra banner -->
-<div class="nt-adsterra-banner" style="width:100%;max-width:320px;min-height:50px;margin:18px auto;text-align:center;overflow:hidden"><script>atOptions={'key':'dc095c7f78341b7c3f8c3cd337d72815','format':'iframe','height':50,'width':320,'params':{}};</script><script src="https://bicea.org/22/dc095c7f78341b7c3f8c3cd337d72815"></script></div>
-
 <script defer src="nt-back-navigation.js?v=20261218-back-fix-6"></script>
-
-<script defer src="assets/seasonal-campaign.js?v=20261208-unified-xmas-4"></script>
-
 </body>
 </html>
