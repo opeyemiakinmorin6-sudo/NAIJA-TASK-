@@ -498,7 +498,7 @@ footer a {
     }
 
     setButton("Checking payment status...", true);
-    showMessage("Your payment is being checked securely with Flutterwave. Please do not pay again.", "info");
+    showMessage("Checking your VIP payment with Flutterwave. This page automatically checks again every 15 seconds. Keep this page open and do not start another payment. If Flutterwave confirms a successful charge, your VIP membership will update here. If Flutterwave confirms that no charge was created, the pending payment will be released so you can try again.", "info");
 
     if (transactionId && status && status.toLowerCase() === "successful") {
       try {
@@ -515,7 +515,10 @@ footer a {
       } catch (_) { /* Continue with server-side reference reconciliation. */ }
     }
 
-    for (let attempt = 0; attempt < 120; attempt++) {
+    // Keep checking for the full 90-minute provider safety window. The server
+    // only releases a pending reference after Flutterwave explicitly confirms
+    // that no transaction exists; elapsed time alone never marks it failed.
+    for (let attempt = 0; attempt < 360; attempt++) {
       try {
         const result = await callPaymentFunction({
           action: "reconcile_membership",
@@ -535,10 +538,10 @@ footer a {
           return true;
         }
       } catch (_) { /* transient provider/network issue; retry the same reference */ }
-      await new Promise(resolve => setTimeout(resolve, 5000));
+      await new Promise(resolve => setTimeout(resolve, 15000));
     }
 
-    showMessage("Flutterwave is still processing this payment. Do not pay again. Your payment remains protected. Check again shortly.", "info");
+    showMessage("Flutterwave has not provided a final result yet. No new payment has been started, and your pending payment remains protected. Tap Check payment again to continue checking. VIP will activate only after a verified successful payment.", "info");
     setButton("Check payment again", false);
     return true;
   }
