@@ -87,7 +87,7 @@ async function loadSdk(){
        visible to PostgREST. Wait briefly for the trigger-created row instead of failing signup. */
     let profileResult=null;
     for(let attempt=0;attempt<8;attempt++){
-      profileResult=await db.from("profiles").select("role").eq("id",data.user.id).maybeSingle();
+      profileResult=await db.from("profiles").select("role,is_activated").eq("id",data.user.id).maybeSingle();
       if(profileResult.data?.role&&!profileResult.error)break;
       if(profileResult.error && profileResult.error.code!=="PGRST116") throw profileResult.error;
       if(attempt<7) await new Promise(resolve=>setTimeout(resolve,300+attempt*250));
@@ -108,17 +108,17 @@ async function loadSdk(){
       throw new Error(isPoster?"This Google account belongs to a Poster account. Please use Poster Login.":"This Google account belongs to a Tasker account. Please use Tasker Login.");
     }
     const destination=flow==="google"
-      ? (roleHint==="user"?"main-dashboard.html":isPoster?"poster-dashboard.html":"dashboard.html")
-      : (roleHint==="user"?"platform-login.html":isPoster?"poster-login.html":"login.html");
+      ? (roleHint==="user"?"main-dashboard.html":isPoster?"poster-dashboard.html":actualRole==="tasker"&&profileResult.data.is_activated!==true?"activation.html?required=1":"dashboard.html")
+      : (roleHint==="user"?"platform-login.html":isPoster?"poster-login.html":"activation.html?required=1");
     title.textContent=flow==="google"?"Google sign-in successful":"Email verified successfully";
     status.textContent=flow==="google"
-      ? (roleHint==="user"?"Your NaijaOne account is ready. Opening your dashboard.":"Your "+(isPoster?"Poster":"Tasker")+" account is ready. Opening your workspace.")
+      ? (roleHint==="user"?"Your NaijaOne account is ready. Opening your dashboard.":isPoster?"Your Poster account is ready. Opening your workspace.":actualRole==="tasker"&&profileResult.data.is_activated!==true?"Your Tasker account is ready. Complete verified activation to unlock the dashboard.":"Your Tasker account is ready. Opening your workspace.")
       : roleHint==="user"?"Your email is confirmed. Continue to your NaijaOne account.":"Your email is confirmed. Continue to your "+(isPoster?"Poster":"Tasker")+" login.";
     spinner.hidden=true;
     link.href=destination;
     link.hidden=false;
     link.textContent=flow==="google"
-      ? (roleHint==="user"?"Continue to NaijaOne": "Continue to "+(isPoster?"Poster":"Tasker")+" workspace")
+      ? (roleHint==="user"?"Continue to NaijaOne":isPoster?"Continue to Poster workspace":actualRole==="tasker"&&profileResult.data.is_activated!==true?"Continue to Tasker Activation":"Continue to Tasker workspace")
       : roleHint==="user"?"Continue to NaijaOne Login":"Continue to "+(isPoster?"Poster":"Tasker")+" Login";
     setTimeout(()=>location.replace(destination),900);
   }catch(error){
