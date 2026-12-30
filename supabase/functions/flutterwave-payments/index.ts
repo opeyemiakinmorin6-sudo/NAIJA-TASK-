@@ -151,12 +151,11 @@ async function reconcileStaleMembershipPayment(payment: {
 }) {
     const txRef = String(payment.tx_ref || "").trim();
     if (!txRef) return { status: "unresolved" as const };
-    const ageMs = Date.now() - new Date(payment.created_at).getTime();
-
-    // Check Flutterwave immediately on every reconciliation request. The
-    // 50-minute window below applies only to releasing a reference that the
-    // provider explicitly says does not exist; it never delays status checks.
-    // Never release a pending lock based only on elapsed time.
+    // Check Flutterwave immediately on every reconciliation request.
+    // A provider response explicitly stating that this exact reference has
+    // no transaction is conclusive: checkout did not create a charge, so the
+    // pending placeholder can be released immediately. Network/API errors,
+    // empty responses, and ambiguous errors remain locked.
     const response = await fetch(
         "https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=" + encodeURIComponent(txRef),
         { method: "GET", headers: { Authorization: "Bearer " + FLW_SECRET_KEY, "Content-Type": "application/json" } }
@@ -211,13 +210,16 @@ async function reconcileStaleMembershipPayment(payment: {
         return { status: "pending" as const };
     }
 
-    // A 400 response explicitly saying that no transaction exists for this
-    // merchant reference means checkout never created a charge. Only then,
-    // and only after the 50-minute safety window, release the pending lock.
+    // Flutterwave's reference-verification endpoint can return 400/404
+    // with an explicit "no transaction found" message when no charge exists.
+    // Release only for that precise provider-confirmed result; never infer
+    // failure from a timeout, generic 400, 401/403, 429, or 5xx response.
     const providerMessage = String(providerResult?.message || providerResult?.error || "").toLowerCase();
-    const definitelyNotFound = response.status === 400 &&
-        /(not found|no transaction|transaction does not exist|invalid tx_ref)/i.test(providerMessage);
-    if (definitelyNotFound && Number.isFinite(ageMs) && ageMs >= 50 * 60 * 1000) {
+    const definitelyNotFound = [400, 404].includes(response.status) &&
+        providerResult?.status === "error" &&
+        providerResult?.data == null &&
+        /(no transaction (was )?found|transaction (was )?not found|transaction does not exist|no transaction exists)/i.test(providerMessage);
+    if (definitelyNotFound) {
         const { error } = await db.from("membership_payments").update({
             status: "failed",
             provider_status: "not_found",
@@ -341,7 +343,7 @@ async function initiateMembership(user: {
                 : "Your previous payment was confirmed successfully. Your VIP membership is now active.");
         }
         if (reconciliation.status !== "failed") {
-            throw new Error("Your previous payment is still being checked with Flutterwave. Do not pay again. You can retry this check later; the system will release the payment automatically only after Flutterwave confirms that no charge succeeded.");
+            throw new Error("Flutterwave has not returned a final result for your previous payment yet. Your Tasker account remains locked. Check again shortly; you can start a new payment as soon as Flutterwave confirms that no transaction was created or that the attempt failed.");
         }
     }
     const txRef = newReference();
