@@ -3061,6 +3061,7 @@ async function startDashboard(){
       if (attempt < 5) await new Promise(resolve => setTimeout(resolve, 250 + attempt * 250));
     }
     if (!restoredSession?.user) { window.location.replace("login.html"); return; }
+    if (!(restoredSession.user.email_confirmed_at || restoredSession.user.confirmed_at)) { await supabaseClient.auth.signOut(); window.location.replace("login.html?verify=email"); return; }
 
     currentUser = restoredSession.user;
     setText("accountStatus", "Verifying account…");
