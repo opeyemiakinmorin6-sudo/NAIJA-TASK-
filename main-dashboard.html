@@ -137,6 +137,7 @@ footer{padding-bottom:28px}
    const client=window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
    const {data:{session}}=await client.auth.getSession();
    if(!session){location.replace("/platform-login.html");return;}
+   if(!(session.user.email_confirmed_at||session.user.confirmed_at)){await client.auth.signOut();location.replace("/platform-login.html?verify=email");return;}
    const {data:profile,error}=await client.from("profiles").select("role").eq("id",session.user.id).maybeSingle();
    if(error||!profile||String(profile.role||"").toLowerCase()!=="user"){await client.auth.signOut();location.replace("/platform-login.html");return;}
    document.documentElement.style.visibility="visible";
