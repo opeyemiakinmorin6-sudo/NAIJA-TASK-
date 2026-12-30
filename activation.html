@@ -39,6 +39,7 @@ button:hover,.action-button:hover{background:#087a3a}
 button:disabled{opacity:.62;cursor:wait}
 #message{display:none;margin-top:13px;padding:12px 13px;border-radius:11px;background:#fff6df;color:#765312;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
 #message.success{background:#e9f7ec;color:#155b2b}
+.resume-checkout{display:none;margin-top:10px;width:100%;min-height:48px;align-items:center;justify-content:center;border:1px solid #0b8f45;border-radius:12px;background:#fff;color:#087a3a;padding:12px 16px;font-size:14px;font-weight:850;text-decoration:none;text-align:center}
 .tutorial{margin-top:18px;padding:16px;border:1px solid var(--act-line);border-radius:16px;background:#fff}
 .tutorial h3{margin:0 0 7px;color:var(--act-deep);font-size:16px}
 .tutorial p{margin:0 0 12px;color:var(--act-muted);font-size:12px;line-height:1.55}
@@ -79,6 +80,7 @@ footer{padding:18px 12px;color:var(--act-muted);font-size:11px;text-align:center
    </ul>
    <p class="notice">Activation is required for Tasker accounts. It does not guarantee task availability or a specific income. Do not pay again while an earlier transaction is still being verified.</p>
    <button id="payButton" disabled>Loading secure checkout…</button>
+   <a id="resumeCheckout" class="resume-checkout" href="#" rel="noopener noreferrer">Return to Flutterwave to finish payment</a>
    <div id="message" role="status" aria-live="polite"></div>
    <section class="tutorial" aria-labelledby="tutorialTitle">
     <h3 id="tutorialTitle">Watch the Tasker activation tutorial</h3>
@@ -101,6 +103,23 @@ footer{padding:18px 12px;color:var(--act-muted);font-size:11px;text-align:center
   const priceEl = document.getElementById("price");
   const payButton = document.getElementById("payButton");
   const messageEl = document.getElementById("message");
+  const resumeCheckout = document.getElementById("resumeCheckout");
+
+  function showSavedCheckout() {
+    try {
+      const savedUrl = sessionStorage.getItem("nt_activation_checkout_url");
+      if (savedUrl && /^https:\/\/(checkout\\.)?flutterwave\\.com\//i.test(savedUrl)) {
+        resumeCheckout.href = savedUrl;
+        resumeCheckout.style.display = "flex";
+      } else {
+        resumeCheckout.removeAttribute("href");
+        resumeCheckout.style.display = "none";
+      }
+    } catch (_) {
+      resumeCheckout.style.display = "none";
+    }
+  }
+  showSavedCheckout();
 
   function showMessage(text, success = false) {
     messageEl.textContent = text;
@@ -244,6 +263,7 @@ footer{padding:18px 12px;color:var(--act-muted);font-size:11px;text-align:center
       }
 
       try { sessionStorage.setItem("nt_activation_checkout_url", result.payment_url); } catch (_) {}
+      showSavedCheckout();
       location.href = result.payment_url;
     } catch (error) {
       showMessage(error.message || "Payment could not be started.");
@@ -349,7 +369,8 @@ footer{padding:18px 12px;color:var(--act-muted);font-size:11px;text-align:center
       } catch (_) { /* transient network/provider issue: retry safely */ }
       await new Promise(resolve => setTimeout(resolve, 15000));
     }
-    showMessage("We could not get a final response from Flutterwave yet. No new payment has been started. The system will keep this payment protected. Tap Check payment again to continue checking; your account will unlock only after a verified successful payment.");
+    showMessage("Flutterwave has not confirmed the final result yet. You can check again or return to the same Flutterwave checkout to finish the existing payment. Do not start a second payment while this one is unresolved.");
+    showSavedCheckout();
     payButton.disabled = false;
     payButton.textContent = "Check payment again";
     payButton.onclick = verifyReturn;
