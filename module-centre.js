@@ -57,9 +57,10 @@ const memberCentreAd=document.getElementById("ntMemberCentreAd");
 document.body.innerHTML='<header class="top"><b>NAIJA TASK</b><a class="back" href="dashboard.html">← Dashboard</a></header><main><section class="hero"><small>MEMBER CENTRE</small><h1>'+(names[moduleName]||"")+' '+esc(titles[moduleName]||titles.more)+'</h1><p>'+esc(descriptions[moduleName]||"Your account services and updates in one place.")+'</p></section><div id="app"><section class="panel muted">Loading…</section></div></main>';
 if(memberCentreAd && ["more","announcements","community","arena","ai-assistant"].includes(moduleName)){document.querySelector("main").appendChild(memberCentreAd);}
 const app=document.getElementById("app");
+let workspaceHome="dashboard.html";
 const note=(s,bad)=>'<div class="note '+(bad?"error":"")+'">'+esc(s)+'</div>';
 if(!window.supabase||typeof window.supabase.createClient!=="function"){
- app.innerHTML='<section class="panel"><h2>'+esc(titles[moduleName]||"This service")+' could not load</h2>'+note("The secure account library did not load. Check your internet connection, then try again. No wallet transaction has been made.",true)+'<button class="btn" id="retryPageLoad" type="button">Try again</button><a class="btn alt" href="dashboard.html">← Back to Dashboard</a></section>';
+ app.innerHTML='<section class="panel"><h2>'+esc(titles[moduleName]||"This service")+' could not load</h2>'+note("The secure account library did not load. Check your internet connection, then try again. No wallet transaction has been made.",true)+'<button class="btn" id="retryPageLoad" type="button">Try again</button><a class="btn alt" href="'+workspaceHome+'">← Back to Home</a></section>';
  const retry=document.getElementById("retryPageLoad");if(retry)retry.addEventListener("click",()=>location.reload());
  return;
 }
@@ -90,12 +91,15 @@ async function start(){
  const roleResult=await sb.from("profiles").select("role").eq("id",user.id).maybeSingle();
  const roleMeta=user.user_metadata||{};
  const memberRole=String(roleResult.data?.role||roleMeta.role||roleMeta.user_type||roleMeta.account_type||"").trim().toLowerCase();
+ workspaceHome=memberRole==="user"?"main-dashboard.html":(["poster","task_poster","task poster"].includes(memberRole)?"poster-dashboard.html":"dashboard.html");
  // Keep the header Back link inside the verified account workspace.
  const workspaceBack=document.querySelector(".top .back");
  if(workspaceBack){
   if(["task_poster","poster","task poster"].includes(memberRole)){
    workspaceBack.href="poster-dashboard.html";workspaceBack.textContent="← Poster Dashboard";
-  }else if(["tasker","user"].includes(memberRole)){
+  }else if(memberRole==="user"){
+   workspaceBack.href="main-dashboard.html";workspaceBack.textContent="← NaijaOne Home";
+  }else if(memberRole==="tasker"){
    workspaceBack.href="dashboard.html";workspaceBack.textContent="← Tasker Dashboard";
   }else if(memberRole==="admin"){
    workspaceBack.href="admin.html";workspaceBack.textContent="← Admin";
@@ -460,7 +464,7 @@ if(moduleName==="announcements"){
 }
 function renderPageFailure(error){
  const message=error&&error.message?error.message:String(error||"Unknown error");
- app.innerHTML='<section class="panel"><h2>'+esc(titles[moduleName]||"This service")+' could not be opened</h2>'+note(message,true)+'<button class="btn" id="retryPageLoad" type="button">Try again</button><a class="btn alt" href="dashboard.html">← Back to Dashboard</a></section>';
+ app.innerHTML='<section class="panel"><h2>'+esc(titles[moduleName]||"This service")+' could not be opened</h2>'+note(message,true)+'<button class="btn" id="retryPageLoad" type="button">Try again</button><a class="btn alt" href="'+workspaceHome+'">← Back to Home</a></section>';
  const retry=document.getElementById("retryPageLoad");if(retry)retry.addEventListener("click",()=>location.reload());
 }
 window.addEventListener("unhandledrejection",event=>{renderPageFailure(event.reason||"A page request failed.");});
