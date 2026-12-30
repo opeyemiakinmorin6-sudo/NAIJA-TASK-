@@ -154,7 +154,7 @@ async function reconcileStaleMembershipPayment(payment: {
     const ageMs = Date.now() - new Date(payment.created_at).getTime();
 
     // Check Flutterwave immediately on every reconciliation request. The
-    // 90-minute window below applies only to releasing a reference that the
+    // 50-minute window below applies only to releasing a reference that the
     // provider explicitly says does not exist; it never delays status checks.
     // Never release a pending lock based only on elapsed time.
     const response = await fetch(
@@ -213,11 +213,11 @@ async function reconcileStaleMembershipPayment(payment: {
 
     // A 400 response explicitly saying that no transaction exists for this
     // merchant reference means checkout never created a charge. Only then,
-    // and only after the 90-minute safety window, release the pending lock.
+    // and only after the 50-minute safety window, release the pending lock.
     const providerMessage = String(providerResult?.message || providerResult?.error || "").toLowerCase();
     const definitelyNotFound = response.status === 400 &&
         /(not found|no transaction|transaction does not exist|invalid tx_ref)/i.test(providerMessage);
-    if (definitelyNotFound && Number.isFinite(ageMs) && ageMs >= 90 * 60 * 1000) {
+    if (definitelyNotFound && Number.isFinite(ageMs) && ageMs >= 50 * 60 * 1000) {
         const { error } = await db.from("membership_payments").update({
             status: "failed",
             provider_status: "not_found",
@@ -416,11 +416,11 @@ async function reconcilePendingPosterPayment(payment: any, userId: string, userC
     const providerMessage = String(providerResult?.message || providerResult?.error || "").toLowerCase();
     const definitelyNotFound = (providerResponse.status === 400 || providerResponse.status === 404) &&
         /(not found|no transaction|transaction does not exist|invalid tx_ref)/i.test(providerMessage);
-    if (definitelyNotFound && Number.isFinite(ageMs) && ageMs >= 90 * 60 * 1000) {
+    if (definitelyNotFound && Number.isFinite(ageMs) && ageMs >= 50 * 60 * 1000) {
         const { error } = await db.from("poster_payments").update({
             status: "REJECTED",
             payment_status: "failed",
-            rejection_reason: "Flutterwave confirmed no transaction exists for this reference after the 90-minute safety window.",
+            rejection_reason: "Flutterwave confirmed no transaction exists for this reference after the 50-minute safety window.",
         }).eq("id", payment.id).eq("poster_id", userId)
           .eq("payment_status", "pending").is("flw_transaction_id", null);
         if (error) throw new Error("Flutterwave found no poster charge, but the pending record could not be released.");
@@ -614,7 +614,7 @@ async function reconcileMarketplaceCheckout(order: any, userId: string) {
     const providerMessage = String(providerResult?.message || providerResult?.error || "").toLowerCase();
     const definitelyNotFound = (providerResponse.status === 400 || providerResponse.status === 404) &&
         /(not found|no transaction|transaction does not exist|invalid tx_ref)/i.test(providerMessage);
-    if (definitelyNotFound && Number.isFinite(ageMs) && ageMs >= 90 * 60 * 1000) {
+    if (definitelyNotFound && Number.isFinite(ageMs) && ageMs >= 50 * 60 * 1000) {
         await releaseMarketplaceCheckoutReservation(String(order.id), txRef);
         return { status: "failed" as const };
     }
@@ -728,7 +728,7 @@ async function reconcilePendingAdPayment(payment: any, userId: string) {
     const providerMessage = String(providerResult?.message || providerResult?.error || "").toLowerCase();
     const definitelyNotFound = (providerResponse.status === 400 || providerResponse.status === 404) &&
         /(not found|no transaction|transaction does not exist|invalid tx_ref)/i.test(providerMessage);
-    if (definitelyNotFound && Number.isFinite(ageMs) && ageMs >= 90 * 60 * 1000) {
+    if (definitelyNotFound && Number.isFinite(ageMs) && ageMs >= 50 * 60 * 1000) {
         const { error } = await db.from("ad_campaign_payments").update({ status: "failed" })
             .eq("id", payment.id).eq("payer_user_id", userId)
             .eq("status", "pending").is("flw_transaction_id", null);
@@ -1149,7 +1149,7 @@ async function adminReconcilePendingMembershipPayments(adminUserId: string) {
         catch (error) {
             // Retry through the conservative reference reconciler. In
             // particular, a provider 400/404 saying "not found" may release
-            // a stale pending reference only after the full 90-minute window.
+            // a stale pending reference only after the full 50-minute window.
             try {
                 const fallback = await reconcileStaleMembershipPayment(payment as any);
                 if (fallback.status === "successful") {
