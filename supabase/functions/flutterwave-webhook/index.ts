@@ -147,8 +147,12 @@ async function handleMembershipTransaction(transactionId: string, webhookRef: st
     if (updateError) throw new Error("Could not save the verified membership payment.");
   }
 
+  const { data: membershipProfile, error: membershipProfileError } = await db.from("profiles").select("role").eq("id", payment.user_id).maybeSingle();
+  if (membershipProfileError || !membershipProfile) throw new Error("Could not confirm the account type for this verified membership payment.");
+  if (payment.purpose === "activation" && membershipProfile.role !== "tasker") throw new Error("Tasker activation payment is linked to a non-Tasker account; manual review is required.");
   const profileUpdate = payment.purpose === "activation" ? { is_activated: true } : { is_vip: true };
-  const { error: profileError } = await db.from("profiles").update(profileUpdate).eq("id", payment.user_id);
+  const profileQuery = db.from("profiles").update(profileUpdate).eq("id", payment.user_id);
+  const { error: profileError } = payment.purpose === "activation" ? await profileQuery.eq("role", "tasker") : await profileQuery;
   if (profileError) throw new Error("Payment was verified, but the membership profile update failed.");
   return { status: "successful" };
 }
