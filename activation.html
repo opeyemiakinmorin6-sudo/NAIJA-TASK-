@@ -108,7 +108,7 @@ footer{padding:18px 12px;color:var(--act-muted);font-size:11px;text-align:center
   function showSavedCheckout() {
     try {
       const savedUrl = sessionStorage.getItem("nt_activation_checkout_url");
-      if (savedUrl && /^https:\/\/(checkout\\.)?flutterwave\\.com\//i.test(savedUrl)) {
+      if (savedUrl && (() => { try { const u = new URL(savedUrl); return u.protocol === "https:" && (u.hostname === "flutterwave.com" || u.hostname.endsWith(".flutterwave.com")); } catch (_) { return false; } })()) {
         resumeCheckout.href = savedUrl;
         resumeCheckout.style.display = "flex";
       } else {
@@ -334,6 +334,7 @@ footer{padding:18px 12px;color:var(--act-muted);font-size:11px;text-align:center
         if (response.ok && result.success) {
           clearPaymentReturn();
           try { sessionStorage.removeItem("nt_activation_checkout_url"); } catch (_) {}
+          showSavedCheckout();
           showMessage("Payment verified. Your account activation is complete!", true);
           payButton.textContent = "Activation successful";
           setTimeout(() => location.href = "dashboard.html", 1800);
