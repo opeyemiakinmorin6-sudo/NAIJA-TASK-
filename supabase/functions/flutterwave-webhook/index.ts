@@ -116,9 +116,11 @@ async function handleMembershipTransaction(transactionId: string, webhookRef: st
 
   const alreadyPaid = ["successful", "verified"].includes(String(payment.status).toLowerCase());
   if (!alreadyPaid) {
-    const { data: prior, error: priorError } = await db.from("membership_payments")
-      .select("id").eq("user_id", payment.user_id).eq("purpose", payment.purpose)
-      .in("status", ["successful", "verified"]).neq("id", payment.id).limit(1).maybeSingle();
+    const { data: prior, error: priorError } = payment.purpose === "activation"
+      ? await db.from("membership_payments")
+          .select("id").eq("user_id", payment.user_id).eq("purpose", "activation")
+          .in("status", ["successful", "verified"]).neq("id", payment.id).limit(1).maybeSingle()
+      : { data: null, error: null };
     if (priorError) throw new Error("Could not check for an earlier successful membership payment.");
 
     if (prior) {
@@ -147,13 +149,35 @@ async function handleMembershipTransaction(transactionId: string, webhookRef: st
     if (updateError) throw new Error("Could not save the verified membership payment.");
   }
 
-  const { data: membershipProfile, error: membershipProfileError } = await db.from("profiles").select("role").eq("id", payment.user_id).maybeSingle();
-  if (membershipProfileError || !membershipProfile) throw new Error("Could not confirm the account type for this verified membership payment.");
-  if (payment.purpose === "activation" && membershipProfile.role !== "tasker") throw new Error("Tasker activation payment is linked to a non-Tasker account; manual review is required.");
-  const profileUpdate = payment.purpose === "activation" ? { is_activated: true } : { is_vip: true };
-  const profileQuery = db.from("profiles").update(profileUpdate).eq("id", payment.user_id);
-  const { error: profileError } = payment.purpose === "activation" ? await profileQuery.eq("role", "tasker") : await profileQuery;
-  if (profileError) throw new Error("Payment was verified, but the membership profile update failed.");
+  if (payment.purpose === "activation") {
+    const { data: activationProfile, error: activationProfileError } = await db.from("profiles")
+      .select("role").eq("id", payment.user_id).maybeSingle();
+    if (activationProfileError || !activationProfile) throw new Error("Could not confirm the account type for this verified activation payment.");
+    if (activationProfile.role !== "tasker") throw new Error("Tasker activation payment is linked to a non-Tasker account; manual review is required.");
+    const { error: profileError } = await db.from("profiles")
+      .update({ is_activated: true }).eq("id", payment.user_id).eq("role", "tasker");
+    if (profileError) throw new Error("Payment was verified, but the membership profile update failed.");
+  } else {
+    const { data: vipProfile, error: vipProfileError } = await db.from("profiles")
+      .select("vip_expires_at").eq("id", payment.user_id).maybeSingle();
+    if (vipProfileError || !vipProfile) throw new Error("Could not load VIP expiry before applying the membership.");
+    if (!alreadyPaid) {
+      const currentExpiry = vipProfile.vip_expires_at ? new Date(vipProfile.vip_expires_at).getTime() : 0;
+      const baseTime = Math.max(Date.now(), Number.isFinite(currentExpiry) ? currentExpiry : 0);
+      const nextExpiry = new Date(baseTime + 365 * 24 * 60 * 60 * 1000).toISOString();
+      const { error: profileError } = await db.from("profiles")
+        .update({ is_vip: true, vip_expires_at: nextExpiry }).eq("id", payment.user_id);
+      if (profileError) throw new Error("Payment was verified, but the VIP expiry update failed.");
+    } else if (!vipProfile.vip_expires_at) {
+      const { error: profileError } = await db.from("profiles")
+        .update({ is_vip: true, vip_expires_at: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString() })
+        .eq("id", payment.user_id);
+      if (profileError) throw new Error("Payment was verified, but the VIP expiry update failed.");
+    } else {
+      const { error: profileError } = await db.from("profiles").update({ is_vip: true }).eq("id", payment.user_id);
+      if (profileError) throw new Error("Payment was verified, but the VIP profile update failed.");
+    }
+  }
   return { status: "successful" };
 }
 
