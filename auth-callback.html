@@ -84,6 +84,30 @@ async function loadSdk(){
     if(error)throw error;
     if(!data?.user)throw new Error("We could not confirm your account. Please try again.");
     if(!(data.user.email_confirmed_at||data.user.confirmed_at))throw new Error("Your email address is not confirmed yet. Open the NAIJA TASK confirmation email and tap its link, or enter its code on the signup page.");
+    if(flow==="google"&&roleHint==="user"){
+      let pending=null;
+      try{pending=JSON.parse(sessionStorage.getItem("naijaone_google_signup_pending")||"null");}catch(_){}
+      if(pending&&pending.role==="user"&&pending.full_name&&pending.phone){
+        const {error:metadataError}=await db.auth.updateUser({data:{
+          full_name:pending.full_name,
+          phone:pending.phone,
+          user_type:"user",
+          role:"user",
+          platform_rules_accepted:true,
+          platform_rules_version:pending.platform_rules_version,
+          platform_rules_accepted_at:pending.platform_rules_accepted_at,
+          ...(pending.referral_code?{referral_code:pending.referral_code}:{}),
+          ...(pending.vip_referral_code?{vip_referral_code:pending.vip_referral_code}:{})
+        }});
+        if(metadataError)throw new Error("Google authentication succeeded, but NaijaOne could not save your signup details. Please retry signup.");
+        const {error:profileUpdateError}=await db.from("profiles").update({
+          full_name:pending.full_name,
+          phone:pending.phone
+        }).eq("id",data.user.id);
+        if(profileUpdateError)throw new Error("Google authentication succeeded, but NaijaOne could not save your name and phone number to your profile. Please contact support.");
+        sessionStorage.removeItem("naijaone_google_signup_pending");
+      }
+    }
     if(flow==="google"&&(roleHint==="tasker"||roleHint==="poster")){
       const {data:roleData,error:roleError}=await db.rpc("set_google_signup_role",{p_role:roleHint});
       if(roleError)throw new Error("Google sign-in worked, but NAIJA TASK could not finish setting up your account type. Please contact support.");
