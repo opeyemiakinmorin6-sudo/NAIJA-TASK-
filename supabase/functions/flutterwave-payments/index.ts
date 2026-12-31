@@ -1882,7 +1882,7 @@ async function initiateNaijaOneWalletDeposit(user: { id: string; email?: string 
         return { ...checkoutResult, deposit_id: deposit.id, amount, currency: "NGN" };
     } catch (error) {
         await db.from("naijaone_wallet_deposits").update({
-            provider_status: "checkout_initialization_failed", updated_at: new Date().toISOString()
+            status: "failed", provider_status: "checkout_initialization_failed", updated_at: new Date().toISOString()
         }).eq("id", deposit.id).eq("status", "pending");
         throw error;
     }
