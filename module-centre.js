@@ -484,6 +484,7 @@ if(moduleName==="announcements"){
        button.textContent="Redirecting to payment…";
        window.location.assign(data.payment_url);
      };
+   };
    const {data,error}=await invoke({action:"catalog"});
    if(error){const detail=await functionErrorMessage(error);catalogBox.innerHTML=note(memberRole==="user"?"Airtime and data are temporarily unavailable. Your wallet has not been charged. "+detail:"Could not load VTpass catalogue: "+detail,true);await loadOrders();return}
    if(!(data && data.ok)){catalogBox.innerHTML=note(memberRole==="user"?"Airtime and data are temporarily unavailable. Your wallet has not been charged. Please try again later.":((data && data.message)||"VTpass catalogue is not available."),true);await loadOrders();return}
