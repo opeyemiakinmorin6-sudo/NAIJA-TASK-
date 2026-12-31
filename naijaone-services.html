@@ -29,10 +29,10 @@
  <button class="hub-card" type="button" data-service="waec"><span class="brandmark waec">WAEC</span><strong>WAEC PINs</strong><p>Choose available registration or result-checker PIN products.</p><span class="hub-action">WAEC options →</span></button>
  <button class="hub-card" type="button" data-service="electricity"><span class="brandmark power">⚡</span><strong>Electricity bills</strong><p>Prepaid and postpaid payments for supported distribution companies.</p><span class="hub-action">Pay electricity →</span></button>
 </div>
-<h2 class="section-title">Buy a bill or service</h2>
+<h2 class="section-title" id="checkoutTitle">Complete your payment</h2>
 <section class="card" id="billCheckout">
  <p class="fine">Choose a live provider and verify your details. Your total includes NaijaOne's 12% markup. Pay from your NaijaOne wallet; no extra Flutterwave fee is added at checkout.</p>
- <label style="display:block;font-size:11px;font-weight:850;margin:12px 0 6px">Service category</label><select id="billCategory" style="width:100%;padding:12px;border:1px solid #dce7e1;border-radius:10px"><option value="electricity">Electricity</option><option value="tv">TV subscription</option><option value="education">Education — JAMB / WAEC</option></select>
+ <label id="billCategoryLabel" style="display:block;font-size:11px;font-weight:850;margin:12px 0 6px">Service category</label><select id="billCategory" style="width:100%;padding:12px;border:1px solid #dce7e1;border-radius:10px"><option value="electricity">Electricity</option><option value="tv">TV subscription</option><option value="education">Education — JAMB / WAEC</option></select>
  <div id="tvModeWrap" style="display:none"><label style="display:block;font-size:11px;font-weight:850;margin:12px 0 6px">Subscription option</label><select id="tvMode" style="width:100%;padding:12px;border:1px solid #dce7e1;border-radius:10px"><option value="change">Change / choose a package</option><option value="renew">Renew current package</option></select><p class="fine">Renewal uses the renewal amount returned after smartcard verification. Package change uses the selected bouquet price.</p></div>
  <label style="display:block;font-size:11px;font-weight:850;margin:12px 0 6px">Provider / plan</label><select id="billProduct" style="width:100%;padding:12px;border:1px solid #dce7e1;border-radius:10px"><option>Loading live catalogue…</option></select>
  <div id="meterTypeWrap"><label style="display:block;font-size:11px;font-weight:850;margin:12px 0 6px">Meter type</label><select id="meterType" style="width:100%;padding:12px;border:1px solid #dce7e1;border-radius:10px"><option value="prepaid">Prepaid</option><option value="postpaid">Postpaid</option></select></div>
@@ -78,11 +78,13 @@
    document.getElementById("billCheckout").scrollIntoView({behavior:"smooth",block:"start"});
   }));
   const identifierLabel=document.getElementById("identifierLabel"),identifier=document.getElementById("billIdentifier");
+  const categoryLabel=document.getElementById("billCategoryLabel"),checkoutTitle=document.getElementById("checkoutTitle");
   const meterWrap=document.getElementById("meterTypeWrap"),amountWrap=document.getElementById("billAmountWrap"),quantityWrap=document.getElementById("billQuantityWrap"),tvModeWrap=document.getElementById("tvModeWrap");
   const verifyBtn=document.getElementById("verifyBill"),payBtn=document.getElementById("payBill");
   let verifiedOrder=null;
   function renderProducts(){
    const cat=category.value,available=products.filter(x=>x.category===cat&&(!requestedService||(requestedService==="jamb"?x.service_id==="jamb":requestedService==="waec"?x.category==="education"&&x.service_id!=="jamb":x.service_id===requestedService)));
+   if(categoryLabel)categoryLabel.style.display=requestedService?"none":"block";category.style.display=requestedService?"none":"block";if(checkoutTitle)checkoutTitle.textContent=requestedService?({dstv:"DStv subscription",gotv:"GOtv subscription",startimes:"StarTimes subscription",jamb:"JAMB PIN vending",waec:"WAEC PINs",electricity:"Electricity bill payment"}[requestedService]||"Complete your payment"):"Complete your payment";
    productSelect.innerHTML=available.map(x=>'<option value="'+x.id+'">'+String(x.provider_name)+' — '+String(x.product_name)+(x.provider_amount?' · ₦'+Number(x.provider_amount).toLocaleString():'')+'</option>').join("")||'<option value="">No confirmed providers for this service yet</option>';
    meterWrap.style.display=cat==="electricity"?"block":"none";amountWrap.style.display=cat==="electricity"?"block":"none";tvModeWrap.style.display=cat==="tv"?"block":"none";
    const selected=available.find(x=>x.id===productSelect.value),isJamb=selected?.service_id==="jamb";quantityWrap.style.display=cat==="education"&&!isJamb?"block":"none";
