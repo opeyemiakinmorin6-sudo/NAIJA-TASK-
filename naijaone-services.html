@@ -8,6 +8,13 @@
 <a class="service" href="airtime-data.html?workspace=naijaone"><span class="ico">📱</span><b>Airtime</b><p>Browse supported Nigerian mobile networks.</p><span class="status live">Catalogue available</span></a>
 <a class="service" href="airtime-data.html?workspace=naijaone"><span class="ico">📶</span><b>Data bundles</b><p>View network bundles, prices and validity.</p><span class="status live">Catalogue available</span></a>
 </div>
+<h2 class="section-title">Live VTpass provider catalogue</h2>
+<section class="card" id="liveProviderCatalogue" aria-live="polite">
+  <p class="fine" id="catalogueMessage">Checking which electricity, TV, education and insurance services your VTpass account currently supports…</p>
+  <div id="catalogueProviders" class="grid"></div>
+  <button id="refreshCatalogue" type="button" style="border:0;border-radius:10px;background:#00a86b;color:#fff;padding:11px 14px;font-weight:850;font-size:11px;margin-top:12px">Refresh provider catalogue</button>
+  <p class="fine" style="margin-top:10px">A listed provider means its catalogue is available. It does not mean checkout is enabled; meter or smartcard verification, payment and delivery must pass before purchases are activated.</p>
+</section>
 <h2 class="section-title">Coming soon to NaijaOne</h2><div class="grid">
 <div class="service" id="electricity"><span class="ico">💡</span><b>Electricity bills</b><p>Prepaid and postpaid meter payments, with meter validation and receipt confirmation.</p><span class="status">Coming soon</span></div>
 <div class="service" id="tv"><span class="ico">📺</span><b>TV subscriptions</b><p>Renew supported television subscriptions and verify smart-card details.</p><span class="status">Coming soon</span></div>
@@ -25,5 +32,28 @@
 <p class="fine">A service marked “Coming soon” is not available for purchase yet. Do not send money to anyone claiming to activate it outside the official NaijaOne checkout.</p><a class="btn" href="support-centre.html?workspace=naijaone">Contact NaijaOne support</a>
 </section></main>
 <script>
-(async()=>{const db=window.supabase.createClient("https://jwakveeiynpakunwjzkj.supabase.co","sb_publishable_iT-y7ZOr_7g_SOx6ZPzR2A_ZjjnLZ6D",{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});const {data:{session},error}=await db.auth.getSession();if(error||!session){location.replace("platform-login.html");return;}const {data:p,error:pe}=await db.from("profiles").select("role").eq("id",session.user.id).maybeSingle();if(pe||!p||String(p.role||"").toLowerCase()!=="user"){location.replace(p?.role==="tasker"?"dashboard.html":p?.role==="poster"||p?.role==="task_poster"?"poster-dashboard.html":"platform-login.html");return;}})();
+(async()=>{
+ const db=window.supabase.createClient("https://jwakveeiynpakunwjzkj.supabase.co","sb_publishable_iT-y7ZOr_7g_SOx6ZPzR2A_ZjjnLZ6D",{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+ const {data:{session},error}=await db.auth.getSession();
+ if(error||!session){location.replace("platform-login.html");return;}
+ const {data:p,error:pe}=await db.from("profiles").select("role").eq("id",session.user.id).maybeSingle();
+ if(pe||!p||String(p.role||"").toLowerCase()!=="user"){location.replace(p?.role==="tasker"?"dashboard.html":p?.role==="poster"||p?.role==="task_poster"?"poster-dashboard.html":"platform-login.html");return;}
+ const message=document.getElementById("catalogueMessage"),list=document.getElementById("catalogueProviders"),button=document.getElementById("refreshCatalogue");
+ async function loadCatalogue(refresh){
+  if(button){button.disabled=true;button.textContent=refresh?"Refreshing…":"Loading…";}
+  if(message)message.textContent=refresh?"Refreshing the live VTpass provider catalogue…":"Loading saved provider availability…";
+  if(refresh){
+   const {data,error}=await db.functions.invoke("naijaone-bill-catalogue",{body:{}});
+   if(error||!data?.ok){if(message)message.textContent=data?.message||error?.message||"Live provider refresh could not be completed. No payment was taken.";if(button){button.disabled=false;button.textContent="Try catalogue refresh again";}return;}
+   const count=(data.providers||[]).length;
+   if(message)message.textContent=count?count+" provider service(s) returned a live catalogue from VTpass.":"VTpass did not return an enabled provider catalogue for this account.";
+  }
+  const {data:rows,error:readError}=await db.from("naijaone_bill_catalogue").select("category,provider_name,product_name,variation_code,availability_status,synced_at").eq("active",true).eq("availability_status","available").order("category").order("provider_name").limit(120);
+  if(readError){if(message)message.textContent="Provider catalogue is not available right now.";if(button){button.disabled=false;button.textContent="Refresh provider catalogue";}return;}
+  if(list)list.innerHTML=(rows||[]).length?(rows||[]).map(x=>'<div class="service" style="min-height:100px"><span class="ico">'+(x.category==="electricity"?"💡":x.category==="tv"?"📺":x.category==="education"?"🎓":"🛡️")+'</span><b>'+String(x.provider_name).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))+'</b><p>'+String(x.category).replace(/_/g," ")+' · '+(x.variation_code?"Plans listed":"Provider listed")+'</p><span class="status live">Catalogue available</span></div>').join(""):'<p class="fine">No live providers have been confirmed for this account yet. Planned services remain unavailable for purchase.</p>';
+  if(button){button.disabled=false;button.textContent="Refresh provider catalogue";}
+ }
+ button?.addEventListener("click",()=>loadCatalogue(true));
+ await loadCatalogue(true);
+})();
 </script></body></html>
