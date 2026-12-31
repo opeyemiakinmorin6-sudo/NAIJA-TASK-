@@ -428,7 +428,16 @@ if(moduleName==="announcements"){
        const result=document.getElementById("vtResult");
        if(error){result.innerHTML=note(error.message,true);button.disabled=false;button.textContent="Try again";return}
        result.innerHTML=note((data && data.message)||"Purchase request received.",!(data && data.ok));
-       button.textContent="Purchase request sent";
+       if(!data || data.ok!==true){
+         button.disabled=false;
+         button.textContent="Try again";
+       }else if(String(data.status||"").toLowerCase()==="pending"){
+         button.disabled=true;
+         button.textContent="Processing · check order status";
+       }else{
+         button.disabled=true;
+         button.textContent="Purchase completed";
+       }
        await loadNaijaOneWallet();
        const walletBalanceNode=catalogBox.querySelector(".vt-wallet-balance");
        if(walletBalanceNode)walletBalanceNode.textContent=naijaOneWalletBalance===null?"Balance unavailable":money(naijaOneWalletBalance);
