@@ -59,7 +59,7 @@
   if(button){button.disabled=true;button.textContent=refresh?"Refreshing…":"Loading…";}
   if(message)message.textContent=refresh?"Refreshing the live VTpass provider catalogue…":"Loading saved provider availability…";
   if(refresh){
-   const {data,error}=await db.functions.invoke("naijaone-bill-catalogue",{body:{}});
+   const {data,error}=await db.functions.invoke("naijaone-bill-catalogue",{body:{action:"sync"}});
    if(error||!data?.ok){if(message)message.textContent=data?.message||error?.message||"Live provider refresh could not be completed. No payment was taken.";if(button){button.disabled=false;button.textContent="Try catalogue refresh again";}return;}
    const count=(data.providers||[]).length;
    if(message)message.textContent=count?count+" provider service(s) returned a live catalogue from VTpass.":"VTpass did not return an enabled provider catalogue for this account.";
