@@ -452,7 +452,7 @@ if(moduleName==="announcements"){
    // Cached plans are browse-only until a live provider refresh succeeds.
     purchasesEnabled=data.purchases_enabled===true && data.catalogue_stale!==true && (memberRole!=="user" || Number(naijaOneWalletBalance)>0);
     if(data.purchases_enabled!==true || data.catalogue_stale===true)purchaseDisabledMessage="Purchases are paused until VTpass confirms a fresh production catalogue and all required networks.";
-    else if(memberRole==="user" && !(Number(naijaOneWalletBalance)>0))purchaseDisabledMessage="Your NaijaOne wallet has no spendable balance. Wallet funding is not available yet, so purchases are paused.";
+    else if(memberRole==="user" && !(Number(naijaOneWalletBalance)>0))purchaseDisabledMessage="Your NaijaOne wallet has no spendable balance. Fund your wallet to continue.";
    if(!products.length){catalogBox.innerHTML=note("No products are currently available from VTpass.",true)}
    else renderForm();
    if(data.catalogue_stale===true)catalogBox.insertAdjacentHTML("afterbegin",note("Showing the latest saved data plans because VTpass could not refresh the live catalogue. You can browse the plans, but purchases are disabled until a fresh provider check succeeds."));
