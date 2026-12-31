@@ -353,10 +353,12 @@ if(moduleName==="announcements"){
    if(error){catalogBox.innerHTML=note(memberRole==="user"?"Airtime and data are temporarily unavailable. Your wallet has not been charged. Please try again later.":"Could not load VTpass catalogue: "+error.message,true);await loadOrders();return}
    if(!(data && data.ok)){catalogBox.innerHTML=note(memberRole==="user"?"Airtime and data are temporarily unavailable. Your wallet has not been charged. Please try again later.":((data && data.message)||"VTpass catalogue is not available."),true);await loadOrders();return}
    products=data.products||[];
-   purchasesEnabled=data.purchases_enabled===true;
+   // Cached plans are browse-only until a live provider refresh succeeds.
+    purchasesEnabled=data.purchases_enabled===true && data.catalogue_stale!==true;
    if(!products.length){catalogBox.innerHTML=note("No products are currently available from VTpass.",true)}
    else renderForm();
-   if((data.warnings && data.warnings.length))catalogBox.insertAdjacentHTML("beforeend",note("Some network catalogues could not refresh: "+data.warnings.join(", ")));
+   if(data.catalogue_stale===true)catalogBox.insertAdjacentHTML("afterbegin",note("Showing the latest saved data plans because VTpass could not refresh the live catalogue. You can browse the plans, but purchases are disabled until a fresh provider check succeeds."));
+    else if((data.warnings && data.warnings.length))catalogBox.insertAdjacentHTML("beforeend",note("Some network catalogues could not refresh: "+data.warnings.join(", ")));
    await loadOrders();
    return;
  }
