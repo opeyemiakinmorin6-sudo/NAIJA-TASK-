@@ -310,6 +310,7 @@ if(moduleName==="announcements"){
    let purchaseDisabledMessage="Purchases are paused until the live provider checks are complete.";
    let networkManuallySelected=false;
    let phoneDigitsLastSeen="";
+   let pendingPhoneCheckout=false;
    let activePlanCategory="all";
    const invoke=async payload=>sb.functions.invoke("vtpass-services",{body:payload});
    const functionErrorMessage=async error=>{
@@ -401,7 +402,7 @@ if(moduleName==="announcements"){
      if(airtimeAmountInput)airtimeAmountInput.addEventListener("input",()=>{const face=Number(airtimeAmountInput.value||0),price=airtimeCustomerPrice(face),node=document.getElementById("vtAirtimePrice");if(node)node.textContent=face>=50&&face<=50000?"Total price: "+money(price):"Enter an airtime amount to see the total payable. The recipient receives the full airtime amount.";});
      document.getElementById("vtKind").addEventListener("change",renderForm);
      document.getElementById("vtNetwork").addEventListener("change",()=>{networkManuallySelected=true;renderForm()});
-     catalogBox.querySelectorAll(".network-card").forEach(card=>card.addEventListener("click",()=>{networkManuallySelected=true;document.getElementById("vtNetwork").value=card.dataset.network;renderForm()}));
+     catalogBox.querySelectorAll(".network-card").forEach(card=>card.addEventListener("click",()=>{networkManuallySelected=true;document.getElementById("vtNetwork").value=card.dataset.network;renderForm();continueAfterSelection()}));
      if(document.getElementById("vtPlan"))document.getElementById("vtPlan").addEventListener("change",renderForm);
      catalogBox.querySelectorAll(".vt-category").forEach(tab=>tab.addEventListener("click",()=>{activePlanCategory=tab.dataset.category;if(activePlanCategory!=="all"){const first=products.find(p=>p.product_type==="data"&&p.network===document.getElementById("vtNetwork").value&&planCategory(p)===activePlanCategory);const plan=document.getElementById("vtPlan");if(first&&plan)plan.value=first.id;}renderForm()}));
      const continueAfterSelection=()=>{
@@ -412,8 +413,10 @@ if(moduleName==="announcements"){
          const hint=document.getElementById("vtNetworkHint");
          if(hint)hint.textContent="Enter a valid phone number first. Then tap your bundle to continue.";
          if(phone)phone.focus();
+         pendingPhoneCheckout=true;
          return;
        }
+       pendingPhoneCheckout=false;
        const form=document.getElementById("vtPurchase");
        if(form)form.requestSubmit();
      };
@@ -432,9 +435,10 @@ if(moduleName==="announcements"){
        else if(national.length===10)national="0"+national;
        if(national.length!==11||!/^0[789]\d{9}$/.test(national)){
          const hint=document.getElementById("vtNetworkHint");
-         if(hint&&digits.length>=10)hint.textContent="Check the phone number. Use 080…, 8012345678 or +234 8012345678.";
+         if(hint&&digits.length>=10)hint.textContent="Check the phone number. Enter 08012345678 or 2348012345678 using digits only.";
          return;
        }
+       if(networkManuallySelected&&pendingPhoneCheckout){pendingPhoneCheckout=false;document.getElementById("vtPurchase")?.requestSubmit();return;}
        const prefix=national.slice(0,4);
        const prefixMap={
          "mtn":["0703","0704","0706","0803","0806","0810","0813","0814","0816","0903","0906","0913","0916"],
@@ -459,6 +463,7 @@ if(moduleName==="announcements"){
        renderForm();
        const restored=document.getElementById("vtPhone");
        if(restored){restored.value=currentPhone;restored.focus();restored.setSelectionRange(currentPhone.length,currentPhone.length);}
+       if(pendingPhoneCheckout){pendingPhoneCheckout=false;document.getElementById("vtPurchase")?.requestSubmit();}
      });
      document.getElementById("vtPurchase").onsubmit=async e=>{
        e.preventDefault();
