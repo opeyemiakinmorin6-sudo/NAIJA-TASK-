@@ -52,12 +52,12 @@ const style=document.createElement("style");style.textContent=css+`.top{min-heig
 `;document.head.appendChild(style);
 const names={};
 const descriptions={"applied-jobs":"Track every task you have submitted and its review status.","airtime-data":"Buy airtime and data from supported Nigerian networks, track delivery and check pending transactions.","ai-care":"Start a care conversation. Messages are stored for review; automated AI replies are not enabled here.","security":"Protect your account and change your password securely."};
-document.title=(titles[moduleName]||titles.more)+" — NAIJA TASK";
+const isNaijaOneRequest=new URLSearchParams(location.search).get("workspace")==="naijaone";
+document.title=(titles[moduleName]||titles.more)+" — "+(isNaijaOneRequest?"NaijaOne":"NAIJA TASK");
 const memberCentreAd=document.getElementById("ntMemberCentreAd");
-document.body.innerHTML='<header class="top"><b>NAIJA TASK</b><a class="back" href="dashboard.html">← Dashboard</a></header><main><section class="hero"><small>MEMBER CENTRE</small><h1>'+(names[moduleName]||"")+' '+esc(titles[moduleName]||titles.more)+'</h1><p>'+esc(descriptions[moduleName]||"Your account services and updates in one place.")+'</p></section><div id="app"><section class="panel muted">Loading…</section></div></main>';
+document.body.innerHTML='<header class="top"><b>'+(isNaijaOneRequest?'NaijaOne':'NAIJA TASK')+'</b><a class="back" href="'+(isNaijaOneRequest?'main-dashboard.html?workspace=naijaone':'dashboard.html')+'">'+(isNaijaOneRequest?'← NaijaOne Home':'← Dashboard')+'</a></header><main><section class="hero"><small>MEMBER CENTRE</small><h1>'+(names[moduleName]||"")+' '+esc(titles[moduleName]||titles.more)+'</h1><p>'+esc(descriptions[moduleName]||"Your account services and updates in one place.")+'</p></section><div id="app"><section class="panel muted">Loading…</section></div></main>';
 if(memberCentreAd && ["more","announcements","community","arena","ai-assistant"].includes(moduleName)){document.querySelector("main").appendChild(memberCentreAd);}
 const app=document.getElementById("app");
-const isNaijaOneRequest=new URLSearchParams(location.search).get("workspace")==="naijaone";
 let workspaceHome=isNaijaOneRequest?"main-dashboard.html":"dashboard.html";
 const note=(s,bad)=>'<div class="note '+(bad?"error":"")+'">'+esc(s)+'</div>';
 if(!window.supabase||typeof window.supabase.createClient!=="function"){
