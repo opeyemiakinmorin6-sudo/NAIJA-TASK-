@@ -309,6 +309,18 @@ if(moduleName==="announcements"){
    let networkManuallySelected=false;
    let activePlanCategory="all";
    const invoke=async payload=>sb.functions.invoke("vtpass-services",{body:payload});
+   const functionErrorMessage=async error=>{
+     const fallback=String(error?.message||"The service could not complete the request. Please try again.");
+     const context=error?.context;
+     if(context&&typeof context.clone==="function"){
+       try{
+         const payload=await context.clone().json();
+         const detail=payload?.message||payload?.error||payload?.details;
+         if(detail)return String(detail);
+       }catch(_){}
+     }
+     return fallback;
+   };
    let naijaOneWalletBalance=null;
    const loadNaijaOneWallet=async()=>{
      if(memberRole!=="user")return;
@@ -327,7 +339,7 @@ if(moduleName==="announcements"){
      ordersBox.querySelectorAll(".vt-requery").forEach(button=>button.addEventListener("click",async()=>{
        button.disabled=true;button.textContent="Checking…";
        const {data,error}=await invoke({action:"requery",order_id:button.dataset.id});
-       if(error){button.disabled=false;button.textContent="Try again";alert(error.message);return}
+       if(error){button.disabled=false;button.textContent="Try again";alert(await functionErrorMessage(error));return}
        alert((data && data.message)||"Status updated.");loadOrders();
      }));
    };
@@ -392,7 +404,8 @@ if(moduleName==="announcements"){
        if(digits.length<10)networkManuallySelected=false;
        let national=digits;
        if(national.startsWith("234"))national="0"+national.slice(3);
-       if(national.length!==11||!national.startsWith("0"))return;
+       else if(national.length===10)national="0"+national;
+       if(national.length!==11||!/^0[789]\d{9}$/.test(national))return;
        const prefix=national.slice(0,4);
        const prefixMap={
          "mtn":["0703","0704","0706","0803","0806","0810","0813","0814","0816","0903","0906","0913","0916"],
@@ -417,7 +430,9 @@ if(moduleName==="announcements"){
      document.getElementById("vtPurchase").onsubmit=async e=>{
        e.preventDefault();
        const form=e.currentTarget,fd=new FormData(form),button=document.getElementById("vtBuy");
-       const orderKind=String(fd.get("kind")),phone=String(fd.get("phone")).replace(/\D/g,"");
+       const orderKind=String(fd.get("kind")),enteredPhone=String(fd.get("phone")).replace(/\D/g,"");
+       const phone=enteredPhone.startsWith("234")?"0"+enteredPhone.slice(3):(enteredPhone.length===10?"0"+enteredPhone:enteredPhone);
+       if(!/^0[789]\d{9}$/.test(phone)){document.getElementById("vtResult").innerHTML=note("Enter a valid 11-digit Nigerian mobile number, or use the +234 country-code format.",true);return;}
        const chosen=products.find(p=>String(p.id)===String(fd.get("product_id")));
        if(orderKind==="data"&&!chosen){document.getElementById("vtResult").innerHTML=note("Please choose a valid data plan.",true);return}
        if(!confirm("Confirm "+orderKind+" purchase on "+String(fd.get("network"))+" for "+phone+"? The wallet will be debited only when the order is reserved."))return;
@@ -426,7 +441,15 @@ if(moduleName==="announcements"){
        if(orderKind==="airtime")payload.amount=Number(fd.get("amount"));
        const {data,error}=await invoke(payload);
        const result=document.getElementById("vtResult");
-       if(error){result.innerHTML=note(error.message,true);button.disabled=false;button.textContent="Try again";return}
+       if(error){
+         const detail=await functionErrorMessage(error);
+         result.innerHTML=note(detail,true);
+         if(memberRole==="user"&&/insufficient wallet balance/i.test(detail)){
+           result.insertAdjacentHTML("beforeend",'<a class="btn" href="naijaone-wallet.html">Fund NaijaOne wallet</a>');
+           button.disabled=true;button.textContent="Fund wallet to continue";
+         }else{button.disabled=false;button.textContent="Try again";}
+         return;
+       }
        result.innerHTML=note((data && data.message)||"Purchase request received.",!(data && data.ok));
        if(!data || data.ok!==true){
          button.disabled=false;
@@ -446,7 +469,7 @@ if(moduleName==="announcements"){
    };
    await loadNaijaOneWallet();
    const {data,error}=await invoke({action:"catalog"});
-   if(error){catalogBox.innerHTML=note(memberRole==="user"?"Airtime and data are temporarily unavailable. Your wallet has not been charged. Please try again later.":"Could not load VTpass catalogue: "+error.message,true);await loadOrders();return}
+   if(error){const detail=await functionErrorMessage(error);catalogBox.innerHTML=note(memberRole==="user"?"Airtime and data are temporarily unavailable. Your wallet has not been charged. "+detail:"Could not load VTpass catalogue: "+detail,true);await loadOrders();return}
    if(!(data && data.ok)){catalogBox.innerHTML=note(memberRole==="user"?"Airtime and data are temporarily unavailable. Your wallet has not been charged. Please try again later.":((data && data.message)||"VTpass catalogue is not available."),true);await loadOrders();return}
    products=data.products||[];
    // Cached plans are browse-only until a live provider refresh succeeds.
