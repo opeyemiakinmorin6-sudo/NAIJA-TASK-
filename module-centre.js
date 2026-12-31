@@ -338,8 +338,8 @@ if(moduleName==="announcements"){
    };
    const planValidity=p=>{
      const name=String(p.name||p.data_size||"");
-     const match=name.match(/(\d+\\s*(?:hours?|hrs?|days?|weeks?|months?))/i);
-     return match?match[1].replace(/\\s+/g," "):"Validity as listed by provider";
+     const match=name.match(/(\d+\s*(?:hours?|hrs?|days?|weeks?|months?))/i);
+     return match?match[1].replace(/\s+/g," "):"Validity as listed by provider";
    };
    const renderForm=()=>{
      const kind=(document.getElementById("vtKind") || {}).value||"data";
@@ -374,7 +374,7 @@ if(moduleName==="announcements"){
      document.getElementById("vtNetwork").addEventListener("change",()=>{networkManuallySelected=true;renderForm()});
      catalogBox.querySelectorAll(".network-card").forEach(card=>card.addEventListener("click",()=>{networkManuallySelected=true;document.getElementById("vtNetwork").value=card.dataset.network;renderForm()}));
      if(document.getElementById("vtPlan"))document.getElementById("vtPlan").addEventListener("change",renderForm);
-     catalogBox.querySelectorAll(".vt-category").forEach(tab=>tab.addEventListener("click",()=>{activePlanCategory=tab.dataset.category;renderForm()}));
+     catalogBox.querySelectorAll(".vt-category").forEach(tab=>tab.addEventListener("click",()=>{activePlanCategory=tab.dataset.category;if(activePlanCategory!=="all"){const first=products.find(p=>p.product_type==="data"&&p.network===document.getElementById("vtNetwork").value&&planCategory(p)===activePlanCategory);const plan=document.getElementById("vtPlan");if(first&&plan)plan.value=first.id;}renderForm()}));
      catalogBox.querySelectorAll(".vt-plan-card").forEach(card=>card.addEventListener("click",()=>{document.getElementById("vtPlan").value=card.dataset.planId;renderForm()}));
      catalogBox.querySelectorAll(".vt-recommend").forEach(card=>card.addEventListener("click",()=>{document.getElementById("vtPlan").value=card.dataset.planId;renderForm()}));
      catalogBox.querySelectorAll(".vt-hotpick[data-plan-id]").forEach(card=>card.addEventListener("click",()=>{document.getElementById("vtPlan").value=card.dataset.planId;renderForm()}));
