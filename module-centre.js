@@ -16,13 +16,16 @@ const css = `:root{--g:#087f36;--d:#064d25;--bg:#f2f7f3;--ink:#173326;--muted:#7
 .vt-category-row{display:flex;gap:7px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:thin}
 .vt-category{flex:none;border:1px solid #dce8df;background:#fff;color:#355642;border-radius:20px;padding:9px 13px;font-size:11px;font-weight:850;cursor:pointer}
 .vt-category.active{background:#087f36;border-color:#087f36;color:#fff}
-.vt-plan-list{display:grid;grid-template-columns:1fr;gap:8px;margin:4px 0 12px}
-.vt-plan-card{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;width:100%;border:1px solid #e0eae3;background:#fff;border-radius:12px;padding:13px;cursor:pointer}
-.vt-plan-card.selected{border:2px solid #087f36;background:#f3faf4}
-.vt-plan-card strong{display:block;font-size:12px;color:#173326}
+.vt-plan-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:5px 0 14px}
+.vt-plan-card{display:flex;min-width:0;min-height:94px;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:9px;text-align:left;width:100%;border:1px solid #e0eae3;background:#fff;border-radius:13px;padding:12px;cursor:pointer}
+.vt-plan-card.selected{border:2px solid #087f36;background:#f0faf2;box-shadow:0 4px 12px #087f3612}
+.vt-plan-card strong{display:block;font-size:12px;line-height:1.35;color:#173326;overflow-wrap:anywhere}
 .vt-plan-card small{display:block;font-size:10px;color:#728276;margin-top:4px}
-.vt-plan-card b{flex:none;color:#087f36;font-size:14px}
-@media(min-width:620px){.vt-plan-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.vt-plan-card b{display:block;flex:none;color:#087f36;font-size:15px}
+.vt-category-row{gap:8px;padding:4px 1px 12px;scrollbar-width:none}
+.vt-category-row::-webkit-scrollbar{display:none}
+.vt-category{padding:9px 14px;white-space:nowrap}
+@media(min-width:620px){.vt-plan-list{grid-template-columns:repeat(3,minmax(0,1fr))}}
 /* Airtime & Data visual refresh */
 /* Data value highlights: recommendations are calculated only from the live VTpass catalogue. */
 .vt-recommend-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0 12px}
