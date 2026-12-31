@@ -335,15 +335,32 @@ if(moduleName==="announcements"){
    };
    const walletStrip=()=>'<div class="vt-wallet-strip"><div><small>NAIJAONE MAIN WALLET</small><strong class="vt-wallet-balance">'+(naijaOneWalletBalance===null?'Balance unavailable':money(naijaOneWalletBalance))+'</strong><small>Purchases use this dedicated NaijaOne wallet. Your Tasker and Poster balance stays separate.</small></div><a href="naijaone-wallet.html">Add money</a></div>';
 
-   const loadOrders=async()=>{
-     const q=await sb.from("airtime_data_orders").select("id,phone_number,network,amount,status,created_at,order_type,product_name,request_id,wallet_refunded_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(30);
-     if(q.error){ordersBox.innerHTML=note(q.error.message,true);return}
-     savedRecipients=[...new Set((q.data||[]).filter(x=>/success|complete|delivered|paid/i.test(String(x.status||""))).map(x=>String(x.phone_number||"").replace(/\D/g,"")).filter(x=>/^0[789]\d{9}$/.test(x)))].slice(0,20);
+   const refreshSavedRecipients=async()=>{
+     let rows=[];
+     for(let from=0;;from+=1000){
+       const page=await sb.from("airtime_data_saved_numbers").select("phone_number,network").eq("user_id",user.id).order("last_used_at",{ascending:false}).range(from,from+999);
+       if(page.error)break;
+       const batch=page.data||[];rows.push(...batch);
+       if(batch.length<1000)break;
+     }
+     savedRecipients=rows.filter(x=>/^0[789]\d{9}$/.test(String(x.phone_number||""))).map(x=>String(x.phone_number));
      const savedBox=document.getElementById("vtSavedNumbers");
      if(savedBox){
        savedBox.innerHTML=savedRecipients.length?'<small>Saved numbers</small><div class="vt-saved-list">'+savedRecipients.map(n=>'<button type="button" class="vt-saved-number" data-phone="'+esc(n)+'">'+esc(n)+'</button>').join("")+'</div>':'<small>Numbers you successfully buy for will be saved here.</small>';
        savedBox.querySelectorAll(".vt-saved-number").forEach(saved=>saved.addEventListener("click",()=>{const input=document.getElementById("vtPhone");if(input){input.value=saved.dataset.phone;input.dispatchEvent(new Event("input",{bubbles:true}));}}));
      }
+   };
+
+   const loadOrders=async()=>{
+     const q=await sb.from("airtime_data_orders").select("id,phone_number,network,amount,status,created_at,order_type,product_name,request_id,wallet_refunded_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(30);
+     if(q.error){ordersBox.innerHTML=note(q.error.message,true);return}
+     const completedByPhone=new Map();
+     (q.data||[]).filter(x=>/success|complete|delivered|paid/i.test(String(x.status||""))).forEach(x=>{
+       const phone=String(x.phone_number||"").replace(/\D/g,"");
+       if(/^0[789]\d{9}$/.test(phone))completedByPhone.set(phone,{user_id:user.id,phone_number:phone,network:x.network||null,last_used_at:new Date().toISOString()});
+     });
+     if(completedByPhone.size)await sb.from("airtime_data_saved_numbers").upsert([...completedByPhone.values()],{onConflict:"user_id,phone_number"});
+     await refreshSavedRecipients();
      ordersBox.innerHTML=list(q.data,x=>{
        const pending=/pending|processing/i.test(x.status||"")&&!x.wallet_refunded_at;
        return '<article class="item"><div><strong>'+esc(x.network||"Service")+' '+esc(x.order_type||"")+' · '+esc(x.phone_number)+'</strong><small>'+esc(x.product_name||"Airtime/Data")+' · '+date(x.created_at)+'</small></div><div><span class="pill '+pill(x.status)+'">'+esc(x.status)+'</span><small>'+money(x.amount)+'</small>'+(pending?'<button class="btn alt vt-requery" data-id="'+esc(x.id)+'">Check status</button>':x.wallet_refunded_at?'<small>Refunded</small>':"")+'</div></article>';
@@ -521,6 +538,7 @@ if(moduleName==="announcements"){
      };
    };
    await loadNaijaOneWallet();
+   await refreshSavedRecipients();
    const {data,error}=await invoke({action:"catalog"});
    if(error){const detail=await functionErrorMessage(error);catalogBox.innerHTML=note(memberRole==="user"?"Airtime and data are temporarily unavailable. Your wallet has not been charged. "+detail:"Could not load VTpass catalogue: "+detail,true);await loadOrders();return}
    if(!(data && data.ok)){catalogBox.innerHTML=note(memberRole==="user"?"Airtime and data are temporarily unavailable. Your wallet has not been charged. Please try again later.":((data && data.message)||"VTpass catalogue is not available."),true);await loadOrders();return}
