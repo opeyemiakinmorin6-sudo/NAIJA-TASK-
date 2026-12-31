@@ -95,7 +95,7 @@ async function loadSdk(){
        visible to PostgREST. Wait briefly for the trigger-created row instead of failing signup. */
     let profileResult=null;
     for(let attempt=0;attempt<8;attempt++){
-      profileResult=await db.from("profiles").select("role,is_activated").eq("id",data.user.id).maybeSingle();
+      profileResult=await db.from("profiles").select("role,is_activated,full_name,phone,phone_verified_at").eq("id",data.user.id).maybeSingle();
       if(profileResult.data?.role&&!profileResult.error)break;
       if(profileResult.error && profileResult.error.code!=="PGRST116") throw profileResult.error;
       if(attempt<7) await new Promise(resolve=>setTimeout(resolve,300+attempt*250));
@@ -116,7 +116,7 @@ async function loadSdk(){
       throw new Error(isPoster?"This Google account belongs to a Poster account. Please use Poster Login.":actualRole==="user"?"This Google account belongs to a NaijaOne account. Please use NaijaOne Login.":"This Google account belongs to a Tasker account. Please use Tasker Login.");
     }
     const destination=roleHint==="user"
-      ? "main-dashboard.html"
+      ? (profileResult.data.phone_verified_at ? "main-dashboard.html" : "naijaone-phone-verify.html")
       : isPoster
         ? "poster-dashboard.html"
         : actualRole==="tasker"&&profileResult.data.is_activated!==true
@@ -124,7 +124,7 @@ async function loadSdk(){
           : "dashboard.html";
     title.textContent=flow==="google"?"Google sign-in successful":"Email verified successfully";
     status.textContent=roleHint==="user"
-      ? "Your NaijaOne account is verified. Opening your dashboard."
+      ? (profileResult.data.phone_verified_at ? "Your NaijaOne account is verified. Opening your dashboard." : "Your email is confirmed. Verify your mobile number to finish setting up NaijaOne.")
       : isPoster
         ? "Your Poster account is verified. Opening your workspace."
         : actualRole==="tasker"&&profileResult.data.is_activated!==true
@@ -133,7 +133,7 @@ async function loadSdk(){
     spinner.hidden=true;
     link.href=destination;
     link.hidden=false;
-    link.textContent=roleHint==="user"?"Continue to NaijaOne":isPoster?"Continue to Poster workspace":actualRole==="tasker"&&profileResult.data.is_activated!==true?"Continue to Tasker Activation":"Continue to Tasker workspace";
+    link.textContent=roleHint==="user"?(profileResult.data.phone_verified_at?"Continue to NaijaOne":"Verify mobile number"):isPoster?"Continue to Poster workspace":actualRole==="tasker"&&profileResult.data.is_activated!==true?"Continue to Tasker Activation":"Continue to Tasker workspace";
     history.replaceState({},document.title,location.pathname);
     setTimeout(()=>location.replace(destination),500);
   }catch(error){
