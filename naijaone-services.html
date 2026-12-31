@@ -60,9 +60,8 @@
   if(message)message.textContent=refresh?"Refreshing the live VTpass provider catalogue…":"Loading saved provider availability…";
   if(refresh){
    const {data,error}=await db.functions.invoke("naijaone-bill-catalogue",{body:{action:"sync"}});
-   if(error||!data?.ok){if(message)message.textContent=data?.message||error?.message||"Live provider refresh could not be completed. No payment was taken.";if(button){button.disabled=false;button.textContent="Try catalogue refresh again";}return;}
-   const count=(data.providers||[]).length;
-   if(message)message.textContent=count?count+" provider service(s) returned a live catalogue from VTpass.":"VTpass did not return an enabled provider catalogue for this account.";
+   if(error||!data?.ok){if(message)message.textContent=(data?.message||error?.message||"Live provider refresh could not be completed.")+" Showing only previously verified catalogue entries if available.";}
+   else {const count=(data.providers||[]).length;if(message)message.textContent=count?count+" provider service(s) returned a live catalogue from VTpass.":"VTpass did not return enabled providers for this account.";}
   }
   const {data:rows,error:readError}=await db.from("naijaone_bill_catalogue").select("category,provider_name,product_name,variation_code,availability_status,synced_at").eq("active",true).eq("availability_status","available").order("category").order("provider_name").limit(120);
   if(readError){if(message)message.textContent="Provider catalogue is not available right now.";if(button){button.disabled=false;button.textContent="Refresh provider catalogue";}return;}
