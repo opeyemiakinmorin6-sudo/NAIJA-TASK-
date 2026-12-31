@@ -95,6 +95,7 @@ async function start(){
  workspaceHome=memberRole==="user"?"main-dashboard.html":(["poster","task_poster","task poster"].includes(memberRole)?"poster-dashboard.html":"dashboard.html");
  if(isNaijaOneRequest&&memberRole!=="user"){location.replace(memberRole==="poster"||memberRole==="task_poster"?"poster-dashboard.html":memberRole==="tasker"?"dashboard.html":"platform-login.html");return;}
  // Keep the header Back link inside the verified account workspace.
+ if(memberRole==="user"){const brand=document.querySelector(".top b");if(brand)brand.textContent="NaijaOne";}
  const workspaceBack=document.querySelector(".top .back");
  if(workspaceBack){
   if(["task_poster","poster","task poster"].includes(memberRole)){
