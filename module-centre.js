@@ -401,7 +401,7 @@ if(moduleName==="announcements"){
      catalogBox.querySelectorAll(".vt-plan-card").forEach(card=>card.addEventListener("click",()=>{document.getElementById("vtPlan").value=card.dataset.planId;renderForm()}));
      catalogBox.querySelectorAll(".vt-recommend").forEach(card=>card.addEventListener("click",()=>{document.getElementById("vtPlan").value=card.dataset.planId;renderForm()}));
      catalogBox.querySelectorAll(".vt-hotpick[data-plan-id]").forEach(card=>card.addEventListener("click",()=>{document.getElementById("vtPlan").value=card.dataset.planId;renderForm()}));
-     catalogBox.querySelectorAll(".vt-airtime-pick").forEach(card=>card.addEventListener("click",()=>{const amount=document.querySelector('#vtPurchase [name="amount"]');if(amount){amount.value=card.dataset.amount;amount.focus();}}));
+     catalogBox.querySelectorAll(".vt-airtime-pick").forEach(card=>card.addEventListener("click",()=>{const amount=document.querySelector('#vtPurchase [name="amount"]');if(amount){amount.value=card.dataset.amount;amount.focus();amount.dispatchEvent(new Event("input",{bubbles:true}));}}));
      const phoneInput=document.getElementById("vtPhone");
      if(phoneInput)phoneInput.addEventListener("input",()=>{
        const digits=phoneInput.value.replace(/\D/g,"");
