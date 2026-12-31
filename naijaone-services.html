@@ -84,15 +84,15 @@
   function renderProducts(){
    const cat=category.value,available=products.filter(x=>x.category===cat&&(!requestedService||(requestedService==="jamb"?x.service_id==="jamb":requestedService==="waec"?x.category==="education"&&x.service_id!=="jamb":x.service_id===requestedService)));
    productSelect.innerHTML=available.map(x=>'<option value="'+x.id+'">'+String(x.provider_name)+' — '+String(x.product_name)+(x.provider_amount?' · ₦'+Number(x.provider_amount).toLocaleString():'')+'</option>').join("")||'<option value="">No confirmed providers for this service yet</option>';
-   meterWrap.style.display=cat==="electricity"?"block":"none";amountWrap.style.display=cat==="electricity"?"block":"none";quantityWrap.style.display=cat==="education"?"block":"none";tvModeWrap.style.display=cat==="tv"?"block":"none";
-   const selected=available.find(x=>x.id===productSelect.value),isJamb=selected?.service_id==="jamb";
+   meterWrap.style.display=cat==="electricity"?"block":"none";amountWrap.style.display=cat==="electricity"?"block":"none";tvModeWrap.style.display=cat==="tv"?"block":"none";
+   const selected=available.find(x=>x.id===productSelect.value),isJamb=selected?.service_id==="jamb";quantityWrap.style.display=cat==="education"&&!isJamb?"block":"none";
    identifierLabel.textContent=cat==="electricity"?"Meter number":cat==="tv"?"Smartcard / IUC number":isJamb?"JAMB Profile ID":"Recipient mobile number";
    identifier.placeholder=isJamb?"Enter JAMB Profile ID":cat==="education"?"Use mobile number below":"Enter "+(cat==="electricity"?"meter":"smartcard")+" number";
    identifier.style.display=cat==="education"&&!isJamb?"none":"block";
    identifierLabel.style.display=cat==="education"&&!isJamb?"none":"block";
    verifiedOrder=null;payBtn.style.display="none";document.getElementById("billVerification").textContent="";
   }
-  category.addEventListener("change",()=>{requestedService=null;renderProducts();});productSelect.addEventListener("change",()=>{const selected=products.find(x=>x.id===productSelect.value),isJamb=selected?.service_id==="jamb";identifier.style.display=category.value==="education"&&!isJamb?"none":"block";identifierLabel.style.display=category.value==="education"&&!isJamb?"none":"block";identifierLabel.textContent=category.value==="electricity"?"Meter number":category.value==="tv"?"Smartcard / IUC number":isJamb?"JAMB Profile ID":"Recipient mobile number";identifier.placeholder=isJamb?"Enter JAMB Profile ID":"Enter customer number";});renderProducts();
+  category.addEventListener("change",()=>{requestedService=null;renderProducts();});productSelect.addEventListener("change",()=>{const selected=products.find(x=>x.id===productSelect.value),isJamb=selected?.service_id==="jamb";quantityWrap.style.display=category.value==="education"&&!isJamb?"block":"none";identifier.style.display=category.value==="education"&&!isJamb?"none":"block";identifierLabel.style.display=category.value==="education"&&!isJamb?"none":"block";identifierLabel.textContent=category.value==="electricity"?"Meter number":category.value==="tv"?"Smartcard / IUC number":isJamb?"JAMB Profile ID":"Recipient mobile number";identifier.placeholder=isJamb?"Enter JAMB Profile ID":"Enter customer number";});renderProducts();
   verifyBtn.onclick=async()=>{
    const productId=productSelect.value,cat=category.value,phone=document.getElementById("billPhone").value.replace(/\D/g,"");
    const selected=products.find(x=>x.id===productId),identifierValue=selected?.service_id==="jamb"?identifier.value.trim():cat==="education"?phone:identifier.value.trim();
