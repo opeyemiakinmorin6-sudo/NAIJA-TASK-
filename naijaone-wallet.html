@@ -17,7 +17,7 @@
 <section class="card"><div class="label">NAIJAONE WALLET BALANCE</div><div class="balance" id="balance">Loading…</div><div class="muted">Only confirmed wallet funding is added to this balance.</div></section>
 <section class="card"><h2 style="font-size:15px;margin:0">Add money</h2><p class="muted">Choose an amount between ₦100 and ₦500,000. You will complete payment on Flutterwave's secure checkout.</p>
 <form id="fundForm"><label for="amount">Amount (NGN)</label><input id="amount" name="amount" type="number" min="100" max="500000" step="1" required placeholder="Enter amount"><button id="fundButton" type="submit">Continue to secure payment</button></form><div id="fundResult"></div></section>
-<section class="card"><h2 style="font-size:14px;margin:0 0 5px">Recent wallet funding</h2><div class="muted" style="margin-bottom:8px">Your latest verified and pending deposits.</div><div id="history" class="muted">Loading…</div></section>
+<section class="card"><h2 style="font-size:14px;margin:0 0 5px">Recent wallet funding</h2><div class="muted" style="margin-bottom:8px">Your latest verified, pending and unsuccessful deposits.</div><div id="history" class="muted">Loading…</div></section>
 </main>
 <script>
 (async()=>{
@@ -33,10 +33,21 @@
  async function refresh(){
    const wallet=await db.from("naijaone_wallets").select("balance").eq("user_id",session.user.id).maybeSingle();
    document.getElementById("balance").textContent=wallet.error||!wallet.data?"Balance unavailable":money(wallet.data.balance);
-   const history=await db.from("naijaone_wallet_deposits").select("id,amount,status,created_at,provider_status").eq("user_id",session.user.id).order("created_at",{ascending:false}).limit(10);
+   let history=await db.from("naijaone_wallet_deposits").select("id,amount,status,created_at,provider_status,tx_ref").eq("user_id",session.user.id).order("created_at",{ascending:false}).limit(10);
    const box=document.getElementById("history");
    if(history.error){box.textContent="Could not load wallet funding history.";return;}
-   box.innerHTML=(history.data||[]).map(x=>'<div class="item"><span>'+money(x.amount)+'<br><small>'+new Date(x.created_at).toLocaleString()+'</small></span><span class="pill '+String(x.status).toLowerCase()+'">'+String(x.status).replace(/_/g," ")+'</span></div>').join("")||"No wallet funding yet.";
+   const pending=(history.data||[]).filter(x=>String(x.status).toLowerCase()==="pending"&&x.tx_ref);
+   if(pending.length){
+     await Promise.all(pending.map(x=>db.functions.invoke("flutterwave-payments",{body:{action:"reconcile_naijaone_wallet_deposit",tx_ref:x.tx_ref}})));
+     history=await db.from("naijaone_wallet_deposits").select("id,amount,status,created_at,provider_status").eq("user_id",session.user.id).order("created_at",{ascending:false}).limit(10);
+     if(history.error){box.textContent="Could not refresh wallet funding status.";return;}
+   }
+   box.innerHTML=(history.data||[]).map(x=>{
+     const status=String(x.status||"pending").toLowerCase();
+     const provider=String(x.provider_status||"").toLowerCase();
+     const label=status==="failed"&&["cancelled","canceled"].includes(provider)?"cancelled":status.replace(/_/g," ");
+     return '<div class="item"><span>'+money(x.amount)+'<br><small>'+new Date(x.created_at).toLocaleString()+'</small></span><span class="pill '+(status==="failed"?"failed":status)+'">'+label+'</span></div>';
+   }).join("")||"No wallet funding yet.";
  }
  await refresh();
  const params=new URLSearchParams(location.search);
