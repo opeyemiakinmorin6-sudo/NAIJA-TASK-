@@ -16,7 +16,7 @@ const css = `:root{--g:#087f36;--d:#064d25;--bg:#f2f7f3;--ink:#173326;--muted:#7
 .vt-category-row{display:flex;gap:7px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:thin}
 .vt-category{flex:none;border:1px solid #dce8df;background:#fff;color:#355642;border-radius:20px;padding:9px 13px;font-size:11px;font-weight:850;cursor:pointer}
 .vt-category.active{background:#087f36;border-color:#087f36;color:#fff}
-.vt-plan-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:5px 0 14px}
+.vt-plan-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:5px 0 14px}
 .vt-plan-card{display:flex;min-width:0;min-height:94px;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:9px;text-align:left;width:100%;border:1px solid #e0eae3;background:#fff;border-radius:13px;padding:12px;cursor:pointer}
 .vt-plan-card.selected{border:2px solid #087f36;background:#f0faf2;box-shadow:0 4px 12px #087f3612}
 .vt-plan-card strong{display:block;font-size:12px;line-height:1.35;color:#173326;overflow-wrap:anywhere}
@@ -25,7 +25,7 @@ const css = `:root{--g:#087f36;--d:#064d25;--bg:#f2f7f3;--ink:#173326;--muted:#7
 .vt-category-row{gap:8px;padding:4px 1px 12px;scrollbar-width:none}
 .vt-category-row::-webkit-scrollbar{display:none}
 .vt-category{padding:9px 14px;white-space:nowrap}
-@media(min-width:620px){.vt-plan-list{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:360px){.vt-plan-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.vt-plan-card{padding:9px;min-height:82px}}
 /* Airtime & Data visual refresh */
 /* Data value highlights: recommendations are calculated only from the live VTpass catalogue. */
 .vt-recommend-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0 12px}
@@ -394,7 +394,7 @@ if(moduleName==="announcements"){
      const planCards=visiblePlans.map(p=>'<button type="button" class="vt-plan-card '+(String(p.id)===String(selectedProduct&&selectedProduct.id)?'selected':'')+'" data-plan-id="'+esc(p.id)+'"><span><strong>'+esc(p.name)+'</strong><small>'+esc(planValidity(p))+(planBadge(p)?" · "+planBadge(p):"")+'</small></span><b>'+money(customerPlanPrice(p))+'</b></button>').join("")||'<div class="empty">No bundles in this category for this network. Choose another category.</div>';
      const categoryTabs=categories.map(([key,label])=>'<button type="button" class="vt-category '+(activePlanCategory===key?'active':'')+'" data-category="'+key+'">'+label+'</button>').join("");
      const recommendedPlans=[{id:planRanks.cheapest,label:"Lowest price"},{id:planRanks.best,label:"Best data value"},{id:planRanks.biggest,label:"Most data"}].filter((x,i,a)=>x.id&&a.findIndex(y=>String(y.id)===String(x.id))===i).map(x=>{const p=availablePlans.find(z=>String(z.id)===String(x.id));return '<button type="button" class="vt-recommend" data-plan-id="'+esc(p.id)+'"><small>'+x.label+'</small><strong>'+esc(p.name)+'</strong><b>'+money(customerPlanPrice(p))+'</b></button>'}).join("");
-     catalogBox.innerHTML=walletStrip()+hotNowHtml+'<form id="vtPurchase"><label>Service</label><select class="vt-select" id="vtKind" name="kind"><option value="data" '+(kind==="data"?'selected':'')+'>Data bundle</option><option value="airtime" '+(kind==="airtime"?'selected':'')+'>Airtime</option></select><label>Recipient phone number</label><input id="vtPhone" name="phone" type="tel" inputmode="numeric" pattern="[0-9+() -]{10,20}" minlength="10" maxlength="20" required placeholder="e.g. 08012345678 or +234 8012345678"><div id="vtNetworkHint" class="note">Enter a phone number and we’ll suggest its network automatically. You can still change the network manually.</div><div class="note">Numbers moved to another network may not follow their original prefix. Confirm the detected network before continuing.</div><div class="vt-kicker">01 · CHOOSE YOUR NETWORK</div><div class="network-grid">'+networkCards+'</div><select class="vt-select" id="vtNetwork" name="network" aria-label="Selected network" style="display:none">'+networkOptions+'</select>'+(kind==="data"?'<label>Find your data bundle</label><div class="vt-category-row">'+categoryTabs+'</div><div class="vt-plan-list">'+planCards+'</div><select class="vt-select" id="vtPlan" name="product_id" style="display:none">'+planOptions+'</select><div class="vt-plan-preview"><div><small>Selected bundle · '+esc(planBadge(selectedProduct)||"Available plan")+'</small><br><strong>'+esc((selectedProduct && selectedProduct.name)||"Choose a plan") +'</strong><small>'+esc(selectedProduct?planValidity(selectedProduct):"Choose a provider-listed plan") +'</small></div><span><small>Total payable</small><br>'+money(selectedProduct?customerPlanPrice(selectedProduct):0)+'</span></div>':'<label>Airtime amount (₦50 – ₦50,000)</label><input id="vtAirtimeAmount" name="amount" type="number" min="50" max="50000" step="1" required placeholder="Enter amount"><div id="vtAirtimePrice" class="note">Enter an airtime amount to see the total payable. The recipient receives the full airtime amount.</div>')+'<button class="btn vt-buy" id="vtBuy" '+(purchasesEnabled?'':'disabled')+'>'+(purchasesEnabled?'Continue securely':'Purchases temporarily disabled')+'</button>'+(purchasesEnabled?'':'<div class="vt-status">'+esc(purchaseDisabledMessage)+'</div>'+(memberRole==="user"&&naijaOneWalletBalance!==null&&naijaOneWalletBalance<=0?'<a class="btn alt" href="naijaone-wallet.html">Fund NaijaOne wallet</a>':''))+'<div id="vtResult"></div></form>';
+     catalogBox.innerHTML=walletStrip()+hotNowHtml+'<form id="vtPurchase"><label>Service</label><select class="vt-select" id="vtKind" name="kind"><option value="data" '+(kind==="data"?'selected':'')+'>Data bundle</option><option value="airtime" '+(kind==="airtime"?'selected':'')+'>Airtime</option></select><label>Recipient phone number</label><input id="vtPhone" name="phone" type="tel" inputmode="numeric" pattern="[0-9+() -]{10,20}" minlength="10" maxlength="20" required placeholder="e.g. 08012345678 or +234 8012345678"><div id="vtNetworkHint" class="note">Enter a phone number and we’ll suggest its network automatically. You can still change the network manually.</div><div class="vt-kicker">01 · CHOOSE YOUR NETWORK</div><div class="network-grid">'+networkCards+'</div><select class="vt-select" id="vtNetwork" name="network" aria-label="Selected network" style="display:none">'+networkOptions+'</select>'+(kind==="data"?'<label>Find your data bundle</label><div class="vt-category-row">'+categoryTabs+'</div><div class="vt-plan-list">'+planCards+'</div><select class="vt-select" id="vtPlan" name="product_id" style="display:none">'+planOptions+'</select><div class="vt-plan-preview"><div><small>Selected bundle · '+esc(planBadge(selectedProduct)||"Available plan")+'</small><br><strong>'+esc((selectedProduct && selectedProduct.name)||"Choose a plan") +'</strong><small>'+esc(selectedProduct?planValidity(selectedProduct):"Choose a provider-listed plan") +'</small></div><span><small>Total payable</small><br>'+money(selectedProduct?customerPlanPrice(selectedProduct):0)+'</span></div>':'<label>Airtime amount (₦50 – ₦50,000)</label><input id="vtAirtimeAmount" name="amount" type="number" min="50" max="50000" step="1" required placeholder="Enter amount"><div id="vtAirtimePrice" class="note">Enter an airtime amount to see the total payable. The recipient receives the full airtime amount.</div>')+'<button class="btn vt-buy" id="vtBuy" '+(purchasesEnabled?'':'disabled')+'>'+(purchasesEnabled?'Continue securely':'Purchases temporarily disabled')+'</button>'+(purchasesEnabled?'':'<div class="vt-status">'+esc(purchaseDisabledMessage)+'</div>'+(memberRole==="user"&&naijaOneWalletBalance!==null&&naijaOneWalletBalance<=0?'<a class="btn alt" href="naijaone-wallet.html">Fund NaijaOne wallet</a>':''))+'<div id="vtResult"></div></form>';
      const airtimeAmountInput=document.getElementById("vtAirtimeAmount");
      if(airtimeAmountInput)airtimeAmountInput.addEventListener("input",()=>{const face=Number(airtimeAmountInput.value||0),price=airtimeCustomerPrice(face),node=document.getElementById("vtAirtimePrice");if(node)node.textContent=face>=50&&face<=50000?"Airtime delivered: "+money(face)+" · Total payable: "+money(price):"Enter an airtime amount to see the total payable. The recipient receives the full airtime amount.";});
      document.getElementById("vtKind").addEventListener("change",renderForm);
@@ -415,7 +415,7 @@ if(moduleName==="announcements"){
        else if(national.length===10)national="0"+national;
        if(national.length!==11||!/^0[789]\d{9}$/.test(national)){
          const hint=document.getElementById("vtNetworkHint");
-         if(hint&&digits.length>=10)hint.textContent="Enter a valid Nigerian mobile number. You can use 080…, 8012345678 or +234 8012345678.";
+         if(hint&&digits.length>=10)hint.textContent="Check the phone number. Use 080…, 8012345678 or +234 8012345678.";
          return;
        }
        const prefix=national.slice(0,4);
@@ -438,7 +438,7 @@ if(moduleName==="announcements"){
        const currentPhone=phoneInput.value;
        selector.value=matchedNetwork;
        const hint=document.getElementById("vtNetworkHint");
-       if(hint)hint.textContent="Detected "+matchedNetwork+" from number prefix "+prefix+". Please confirm: number portability can change the actual network.";
+       if(hint)hint.textContent="Network suggestion: "+matchedNetwork+". If this number has been moved to another network, choose the correct network below.";
        renderForm();
        const restored=document.getElementById("vtPhone");
        if(restored){restored.value=currentPhone;restored.focus();restored.setSelectionRange(currentPhone.length,currentPhone.length);}
@@ -463,7 +463,7 @@ if(moduleName==="announcements"){
          const detail=await functionErrorMessage(error);
          result.innerHTML=note(detail,true);
          if(memberRole==="user"&&/insufficient wallet balance/i.test(detail)){
-           result.insertAdjacentHTML("beforeend",note("Your NaijaOne wallet balance is insufficient. The Buy button remains available. Direct Flutterwave checkout for individual airtime/data purchases still needs its secure server-side payment flow; you can add funds to your wallet in the meantime."));
+           result.insertAdjacentHTML("beforeend",note("Your wallet balance is too low. Direct Flutterwave payment for airtime and data is not connected yet, so this purchase cannot continue."));
            button.disabled=false;button.textContent="Continue securely";
          }else{button.disabled=false;button.textContent="Try again";}
          return;
