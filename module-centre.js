@@ -396,7 +396,7 @@ if(moduleName==="announcements"){
      const planCards=visiblePlans.map(p=>'<button type="button" class="vt-plan-card '+(String(p.id)===String(selectedProduct&&selectedProduct.id)?'selected':'')+'" data-plan-id="'+esc(p.id)+'"><span><strong>'+esc(customerPlanName(p))+'</strong><small>'+esc(planValidity(p))+(planBadge(p)?" · "+planBadge(p):"")+'</small></span><b>'+money(customerPlanPrice(p))+'</b></button>').join("")||'<div class="empty">No bundles in this category for this network. Choose another category.</div>';
      const categoryTabs=categories.map(([key,label])=>'<button type="button" class="vt-category '+(activePlanCategory===key?'active':'')+'" data-category="'+key+'">'+label+'</button>').join("");
      const recommendedPlans=[{id:planRanks.cheapest,label:"Lowest price"},{id:planRanks.best,label:"Best data value"},{id:planRanks.biggest,label:"Most data"}].filter((x,i,a)=>x.id&&a.findIndex(y=>String(y.id)===String(x.id))===i).map(x=>{const p=availablePlans.find(z=>String(z.id)===String(x.id));return '<button type="button" class="vt-recommend" data-plan-id="'+esc(p.id)+'"><small>'+x.label+'</small><strong>'+esc(customerPlanName(p))+'</strong><b>'+money(customerPlanPrice(p))+'</b></button>'}).join("");
-     catalogBox.innerHTML=hotNowHtml+'<form id="vtPurchase"><label>Service</label><select class="vt-select" id="vtKind" name="kind"><option value="data" '+(kind==="data"?'selected':'')+'>Data bundle</option><option value="airtime" '+(kind==="airtime"?'selected':'')+'>Airtime</option></select><label>Recipient phone number</label><input id="vtPhone" name="phone" type="tel" inputmode="numeric" pattern="[0-9+() -]{10,20}" minlength="10" maxlength="20" required placeholder="e.g. 08012345678 or +234 8012345678"><div id="vtNetworkHint" class="note">Enter a phone number and we’ll suggest its network automatically. You can still change the network manually.</div><div class="vt-kicker">01 · CHOOSE YOUR NETWORK</div><div class="network-grid">'+networkCards+'</div><select class="vt-select" id="vtNetwork" name="network" aria-label="Selected network" style="display:none">'+networkOptions+'</select>'+(kind==="data"?'<label>Find your data bundle</label><div class="vt-category-row">'+categoryTabs+'</div><div class="vt-plan-list">'+planCards+'</div><select class="vt-select" id="vtPlan" name="product_id" style="display:none">'+planOptions+'</select><div class="vt-plan-preview"><div><small>Selected bundle · '+esc(planBadge(selectedProduct)||"Available plan")+'</small><br><strong>'+esc(selectedProduct?customerPlanName(selectedProduct):"Choose a plan") +'</strong><small>'+esc(selectedProduct?planValidity(selectedProduct):"Choose a provider-listed plan") +'</small></div><span><small>Total payable</small><br>'+money(selectedProduct?customerPlanPrice(selectedProduct):0)+'</span></div>':'<label>Airtime amount (₦50 – ₦50,000)</label><input id="vtAirtimeAmount" name="amount" type="number" min="50" max="50000" step="1" required placeholder="Enter amount"><div id="vtAirtimePrice" class="note">Enter an airtime amount to see the total payable. The recipient receives the full airtime amount.</div>')+'<button class="btn vt-buy" id="vtBuy" '+(purchasesEnabled?'':'disabled')+'>'+(purchasesEnabled?'Pay with Flutterwave':'Purchases temporarily disabled')+'</button>'+(purchasesEnabled?'':'<div class="vt-status">'+esc(purchaseDisabledMessage)+'</div>'+(memberRole==="user"&&naijaOneWalletBalance!==null&&naijaOneWalletBalance<=0?'<a class="btn alt" href="naijaone-wallet.html">Fund NaijaOne wallet</a>':''))+'<div id="vtResult"></div></form>';
+     catalogBox.innerHTML=hotNowHtml+'<form id="vtPurchase"><label>Service</label><select class="vt-select" id="vtKind" name="kind"><option value="data" '+(kind==="data"?'selected':'')+'>Data bundle</option><option value="airtime" '+(kind==="airtime"?'selected':'')+'>Airtime</option></select><label>Recipient phone number</label><input id="vtPhone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" pattern="[0-9]{10,13}" minlength="10" maxlength="13" required placeholder="08012345678 or 2348012345678"><div id="vtNetworkHint" class="note">Enter a phone number and we’ll suggest its network automatically. You can still change the network manually.</div><div class="vt-kicker">01 · CHOOSE YOUR NETWORK</div><div class="network-grid">'+networkCards+'</div><select class="vt-select" id="vtNetwork" name="network" aria-label="Selected network" style="display:none">'+networkOptions+'</select>'+(kind==="data"?'<label>Find your data bundle</label><div class="vt-category-row">'+categoryTabs+'</div><div class="vt-plan-list">'+planCards+'</div><select class="vt-select" id="vtPlan" name="product_id" style="display:none">'+planOptions+'</select><div class="vt-plan-preview"><div><small>Selected bundle · '+esc(planBadge(selectedProduct)||"Available plan")+'</small><br><strong>'+esc(selectedProduct?customerPlanName(selectedProduct):"Choose a plan") +'</strong><small>'+esc(selectedProduct?planValidity(selectedProduct):"Choose a provider-listed plan") +'</small></div><span><small>Total payable</small><br>'+money(selectedProduct?customerPlanPrice(selectedProduct):0)+'</span></div>':'<label>Airtime amount (₦50 – ₦50,000)</label><input id="vtAirtimeAmount" name="amount" type="number" min="50" max="50000" step="1" required placeholder="Enter amount"><div id="vtAirtimePrice" class="note">Enter an airtime amount to see the total payable. The recipient receives the full airtime amount.</div>')+'<button class="btn vt-buy" id="vtBuy" '+(purchasesEnabled?'':'disabled')+'>'+(purchasesEnabled?'Continue to payment':'Purchases temporarily disabled')+'</button>'+(purchasesEnabled?'':'<div class="vt-status">'+esc(purchaseDisabledMessage)+'</div>'+(memberRole==="user"&&naijaOneWalletBalance!==null&&naijaOneWalletBalance<=0?'<a class="btn alt" href="naijaone-wallet.html">Fund NaijaOne wallet</a>':''))+'<div id="vtResult"></div></form>';
      const airtimeAmountInput=document.getElementById("vtAirtimeAmount");
      if(airtimeAmountInput)airtimeAmountInput.addEventListener("input",()=>{const face=Number(airtimeAmountInput.value||0),price=airtimeCustomerPrice(face),node=document.getElementById("vtAirtimePrice");if(node)node.textContent=face>=50&&face<=50000?"Total price: "+money(price):"Enter an airtime amount to see the total payable. The recipient receives the full airtime amount.";});
      document.getElementById("vtKind").addEventListener("change",renderForm);
@@ -423,7 +423,9 @@ if(moduleName==="announcements"){
      catalogBox.querySelectorAll(".vt-airtime-pick").forEach(card=>card.addEventListener("click",()=>{const amount=document.querySelector('#vtPurchase [name="amount"]');if(amount){amount.value=card.dataset.amount;amount.dispatchEvent(new Event("input",{bubbles:true}));continueAfterSelection()}}));
      const phoneInput=document.getElementById("vtPhone");
      if(phoneInput)phoneInput.addEventListener("input",()=>{
-       const digits=phoneInput.value.replace(/\D/g,"");
+       const raw=phoneInput.value;
+       const digits=raw.replace(/\D/g,"").slice(0,13);
+       if(phoneInput.value!==digits)phoneInput.value=digits;
        if(digits!==phoneDigitsLastSeen){networkManuallySelected=false;phoneDigitsLastSeen=digits;}
        let national=digits;
        if(national.startsWith("234"))national="0"+national.slice(3);
@@ -472,7 +474,22 @@ if(moduleName==="announcements"){
        const displayedTotal=orderKind==="airtime"?airtimeCustomerPrice(face):customerPlanPrice(chosen);
        const deliveredLabel=orderKind==="airtime"?money(face)+" airtime":String(chosen.name||"selected data bundle");
        if(!confirm("Pay "+money(displayedTotal)+" for "+deliveredLabel+" on "+network+" to "+phone+". That's the full amount payable; no extra NaijaOne checkout fee will be added."))return;
-       button.disabled=true;button.textContent="Opening Flutterwave…";
+       button.disabled=true;
+       const useWallet=memberRole==="user"&&Number.isFinite(naijaOneWalletBalance)&&naijaOneWalletBalance>=displayedTotal;
+       button.textContent=useWallet?"Processing wallet payment…":"Opening Flutterwave…";
+       if(useWallet){
+         const {data:paid,error:walletError}=await invoke({action:"purchase",order_type:orderKind,product_id:chosen.id,phone,...(orderKind==="airtime"?{amount:face}:{})});
+         if(walletError||!paid?.ok){
+           const detail=walletError?await functionErrorMessage(walletError):String(paid?.message||"Wallet payment could not be completed.");
+           document.getElementById("vtResult").innerHTML=note(detail,true);
+           button.disabled=false;button.textContent="Continue to payment";
+           await loadNaijaOneWallet();return;
+         }
+         document.getElementById("vtResult").innerHTML=note(paid.message||"Wallet payment submitted. Your airtime/data delivery is being confirmed.");
+         await loadNaijaOneWallet();await loadOrders();
+         button.disabled=false;button.textContent="Continue to payment";
+         return;
+       }
        const {data,error}=await sb.functions.invoke("airtime-data-payments",{body:{
          action:"initiate",order_type:orderKind,product_id:chosen.id,phone,
          ...(orderKind==="airtime"?{amount:face}:{}),redirect_url:window.location.href
@@ -480,13 +497,14 @@ if(moduleName==="announcements"){
        if(error||!data?.success||!data?.payment_url){
          const detail=error?await functionErrorMessage(error):String(data?.error||"Flutterwave could not start payment. Please try again.");
          document.getElementById("vtResult").innerHTML=note(detail,true);
-         button.disabled=false;button.textContent="Pay with Flutterwave";
+         button.disabled=false;button.textContent="Continue to payment";
          return;
        }
        button.textContent="Redirecting to payment…";
        window.location.assign(data.payment_url);
      };
    };
+   await loadNaijaOneWallet();
    const {data,error}=await invoke({action:"catalog"});
    if(error){const detail=await functionErrorMessage(error);catalogBox.innerHTML=note(memberRole==="user"?"Airtime and data are temporarily unavailable. Your wallet has not been charged. "+detail:"Could not load VTpass catalogue: "+detail,true);await loadOrders();return}
    if(!(data && data.ok)){catalogBox.innerHTML=note(memberRole==="user"?"Airtime and data are temporarily unavailable. Your wallet has not been charged. Please try again later.":((data && data.message)||"VTpass catalogue is not available."),true);await loadOrders();return}
