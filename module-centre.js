@@ -451,8 +451,8 @@ if(moduleName==="announcements"){
          const detail=await functionErrorMessage(error);
          result.innerHTML=note(detail,true);
          if(memberRole==="user"&&/insufficient wallet balance/i.test(detail)){
-           result.insertAdjacentHTML("beforeend",'<a class="btn" href="naijaone-wallet.html">Fund NaijaOne wallet</a>');
-           button.disabled=true;button.textContent="Fund wallet to continue";
+           result.insertAdjacentHTML("beforeend",note("Your NaijaOne wallet balance is insufficient. The Buy button remains available. Direct Flutterwave checkout for individual airtime/data purchases still needs its secure server-side payment flow; you can add funds to your wallet in the meantime."));
+           button.disabled=false;button.textContent="Continue securely";
          }else{button.disabled=false;button.textContent="Try again";}
          return;
        }
@@ -479,7 +479,7 @@ if(moduleName==="announcements"){
    if(!(data && data.ok)){catalogBox.innerHTML=note(memberRole==="user"?"Airtime and data are temporarily unavailable. Your wallet has not been charged. Please try again later.":((data && data.message)||"VTpass catalogue is not available."),true);await loadOrders();return}
    products=data.products||[];
    // Cached plans are browse-only until a live provider refresh succeeds.
-    purchasesEnabled=data.purchases_enabled===true && data.catalogue_stale!==true && (memberRole!=="user" || Number(naijaOneWalletBalance)>0);
+    purchasesEnabled=data.purchases_enabled===true && data.catalogue_stale!==true;
     if(data.purchases_enabled!==true || data.catalogue_stale===true)purchaseDisabledMessage="Purchases are paused until VTpass confirms a fresh production catalogue and all required networks.";
     else if(memberRole==="user" && !(Number(naijaOneWalletBalance)>0))purchaseDisabledMessage="Your NaijaOne wallet has no spendable balance. Fund your wallet to continue.";
    if(!products.length){catalogBox.innerHTML=note("No products are currently available from VTpass.",true)}
