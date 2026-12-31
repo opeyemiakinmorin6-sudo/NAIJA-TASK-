@@ -22,12 +22,12 @@
 <div class="service-hub" id="naijaoneServiceHub">
  <a class="hub-card" href="airtime-data.html?workspace=naijaone"><span class="brandmark gotv">VTU</span><strong>Airtime recharge</strong><p>Recharge MTN, Airtel, Glo and 9mobile lines.</p><span class="hub-action">Buy airtime →</span></a>
  <a class="hub-card" href="airtime-data.html?workspace=naijaone"><span class="brandmark startimes">DATA</span><strong>Mobile data</strong><p>Browse available bundles, prices and validity.</p><span class="hub-action">Buy data →</span></a>
- <button class="hub-card" type="button" data-service="dstv"><span class="brandmark dstv">DStv</span><strong>DStv subscription</strong><p>Choose a bouquet, verify your smartcard and renew or change your package.</p><span class="hub-action">Pay DStv →</span></button>
- <button class="hub-card" type="button" data-service="gotv"><span class="brandmark gotv">GOtv</span><strong>GOtv subscription</strong><p>Select GOtv Jolli, Jinja, Max, Supa and other available bouquets.</p><span class="hub-action">Pay GOtv →</span></button>
- <button class="hub-card" type="button" data-service="startimes"><span class="brandmark startimes">StarTimes</span><strong>StarTimes subscription</strong><p>Browse available bouquets and verify your smartcard number.</p><span class="hub-action">Pay StarTimes →</span></button>
- <button class="hub-card" type="button" data-service="jamb"><span class="brandmark jamb">JAMB</span><strong>JAMB PIN vending</strong><p>UTME mock, UTME without mock and available PIN options. Profile ID verification required.</p><span class="hub-action">JAMB options →</span></button>
- <button class="hub-card" type="button" data-service="waec"><span class="brandmark waec">WAEC</span><strong>WAEC PINs</strong><p>Choose available registration or result-checker PIN products.</p><span class="hub-action">WAEC options →</span></button>
- <button class="hub-card" type="button" data-service="electricity"><span class="brandmark power">⚡</span><strong>Electricity bills</strong><p>Prepaid and postpaid payments for supported distribution companies.</p><span class="hub-action">Pay electricity →</span></button>
+ <button class="hub-card" type="button" data-service="dstv"><span class="brandmark dstv">DStv</span><strong>DStv subscription</strong><p>Choose a bouquet, verify your smartcard and renew or change your package.</p><span class="hub-action">Pay DStv →</span><span class="hub-status" data-status-for="dstv">Checking availability…</span></button>
+ <button class="hub-card" type="button" data-service="gotv"><span class="brandmark gotv">GOtv</span><strong>GOtv subscription</strong><p>Select GOtv Jolli, Jinja, Max, Supa and other available bouquets.</p><span class="hub-action">Pay GOtv →</span><span class="hub-status" data-status-for="gotv">Checking availability…</span></button>
+ <button class="hub-card" type="button" data-service="startimes"><span class="brandmark startimes">StarTimes</span><strong>StarTimes subscription</strong><p>Browse available bouquets and verify your smartcard number.</p><span class="hub-action">Pay StarTimes →</span><span class="hub-status" data-status-for="startimes">Checking availability…</span></button>
+ <button class="hub-card" type="button" data-service="jamb"><span class="brandmark jamb">JAMB</span><strong>JAMB PIN vending</strong><p>UTME mock, UTME without mock and available PIN options. Profile ID verification required.</p><span class="hub-action">JAMB options →</span><span class="hub-status" data-status-for="jamb">Checking availability…</span></button>
+ <button class="hub-card" type="button" data-service="waec"><span class="brandmark waec">WAEC</span><strong>WAEC PINs</strong><p>Choose available registration or result-checker PIN products.</p><span class="hub-action">WAEC options →</span><span class="hub-status" data-status-for="waec">Checking availability…</span></button>
+ <button class="hub-card" type="button" data-service="electricity"><span class="brandmark power">⚡</span><strong>Electricity bills</strong><p>Prepaid and postpaid payments for supported distribution companies.</p><span class="hub-action">Pay electricity →</span><span class="hub-status" data-status-for="electricity">Checking availability…</span></button>
 </div>
 <h2 class="section-title" id="checkoutTitle">Complete your payment</h2>
 <section class="card" id="billCheckout">
@@ -69,6 +69,9 @@
   if(button){button.disabled=false;button.textContent="Refresh provider catalogue";}
   const billCall=await db.functions.invoke("naijaone-bill-payments",{body:{action:"catalog"}});
   const products=billCall.data?.products||[];
+  const serviceIds={dstv:["dstv"],gotv:["gotv"],startimes:["startimes"],jamb:["jamb"],waec:["waec","waec-registration"],electricity:["ikeja-electric","eko-electric","abuja-electric","portharcourt-electric","jos-electric","kano-electric","ibadan-electric","enugu-electric","kaduna-electric"]};
+  document.querySelectorAll("#naijaoneServiceHub [data-service]").forEach(card=>{const key=card.dataset.service,badge=card.querySelector("[data-status-for]"),count=products.filter(p=>serviceIds[key]?.includes(p.service_id)).length;if(badge){badge.textContent=count?(key==="electricity"?count+" providers available":count+" plans available"):"Not enabled on this account";badge.classList.toggle("planned",!count);}});
+
   const category=document.getElementById("billCategory"),productSelect=document.getElementById("billProduct");
   let requestedService=null;
   document.querySelectorAll("#naijaoneServiceHub [data-service]").forEach(card=>card.addEventListener("click",()=>{
