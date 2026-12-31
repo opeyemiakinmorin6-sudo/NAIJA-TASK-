@@ -339,6 +339,11 @@ if(moduleName==="announcements"){
      const q=await sb.from("airtime_data_orders").select("id,phone_number,network,amount,status,created_at,order_type,product_name,request_id,wallet_refunded_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(30);
      if(q.error){ordersBox.innerHTML=note(q.error.message,true);return}
      savedRecipients=[...new Set((q.data||[]).filter(x=>/success|complete|delivered|paid/i.test(String(x.status||""))).map(x=>String(x.phone_number||"").replace(/\D/g,"")).filter(x=>/^0[789]\d{9}$/.test(x)))].slice(0,20);
+     const savedBox=document.getElementById("vtSavedNumbers");
+     if(savedBox){
+       savedBox.innerHTML=savedRecipients.length?'<small>Saved numbers</small><div class="vt-saved-list">'+savedRecipients.map(n=>'<button type="button" class="vt-saved-number" data-phone="'+esc(n)+'">'+esc(n)+'</button>').join("")+'</div>':'<small>Numbers you successfully buy for will be saved here.</small>';
+       savedBox.querySelectorAll(".vt-saved-number").forEach(saved=>saved.addEventListener("click",()=>{const input=document.getElementById("vtPhone");if(input){input.value=saved.dataset.phone;input.dispatchEvent(new Event("input",{bubbles:true}));}}));
+     }
      ordersBox.innerHTML=list(q.data,x=>{
        const pending=/pending|processing/i.test(x.status||"")&&!x.wallet_refunded_at;
        return '<article class="item"><div><strong>'+esc(x.network||"Service")+' '+esc(x.order_type||"")+' · '+esc(x.phone_number)+'</strong><small>'+esc(x.product_name||"Airtime/Data")+' · '+date(x.created_at)+'</small></div><div><span class="pill '+pill(x.status)+'">'+esc(x.status)+'</span><small>'+money(x.amount)+'</small>'+(pending?'<button class="btn alt vt-requery" data-id="'+esc(x.id)+'">Check status</button>':x.wallet_refunded_at?'<small>Refunded</small>':"")+'</div></article>';
@@ -409,7 +414,7 @@ if(moduleName==="announcements"){
      if(airtimeAmountInput)airtimeAmountInput.addEventListener("input",()=>{const face=Number(airtimeAmountInput.value||0),price=airtimeCustomerPrice(face),node=document.getElementById("vtAirtimePrice");if(node)node.textContent=face>=50&&face<=50000?"Total price: "+money(price):"Enter an airtime amount to see the total payable. The recipient receives the full airtime amount.";});
      document.getElementById("vtKind").addEventListener("change",renderForm);
      document.getElementById("vtNetwork").addEventListener("change",()=>{networkManuallySelected=true;renderForm()});
-     catalogBox.querySelectorAll(".network-card").forEach(card=>card.addEventListener("click",()=>{networkManuallySelected=true;document.getElementById("vtNetwork").value=card.dataset.network;renderForm()}));
+     catalogBox.querySelectorAll(".network-card").forEach(card=>card.addEventListener("click",()=>{networkManuallySelected=true;document.getElementById("vtNetwork").value=card.dataset.network;renderForm();if(pendingPhoneCheckout)continueAfterSelection()}));
      if(document.getElementById("vtPlan"))document.getElementById("vtPlan").addEventListener("change",renderForm);
      catalogBox.querySelectorAll(".vt-category").forEach(tab=>tab.addEventListener("click",()=>{activePlanCategory=tab.dataset.category;if(activePlanCategory!=="all"){const first=products.find(p=>p.product_type==="data"&&p.network===document.getElementById("vtNetwork").value&&planCategory(p)===activePlanCategory);const plan=document.getElementById("vtPlan");if(first&&plan)plan.value=first.id;}renderForm()}));
      const continueAfterSelection=()=>{
