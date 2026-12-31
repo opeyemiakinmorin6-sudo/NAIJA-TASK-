@@ -469,7 +469,9 @@ if(moduleName==="announcements"){
 }
 function renderPageFailure(error){
  const message=error&&error.message?error.message:String(error||"Unknown error");
- app.innerHTML='<section class="panel"><h2>'+esc(titles[moduleName]||"This service")+' could not be opened</h2>'+note(message,true)+'<button class="btn" id="retryPageLoad" type="button">Try again</button><a class="btn alt" href="'+workspaceHome+'">← Back to Home</a></section>';
+ const naijaOne=memberRole==="user"||isNaijaOneRequest;
+ const safeMessage=naijaOne?"NaijaOne could not load this service right now. Your wallet has not been charged. Please check your connection and try again.":message;
+ app.innerHTML='<section class="panel"><h2>'+esc(titles[moduleName]||"This service")+' could not be opened</h2>'+note(safeMessage,true)+(naijaOne?'<details class="nt-error-details"><summary>Technical details</summary><small>'+esc(message)+'</small></details>':'')+'<button class="btn" id="retryPageLoad" type="button">Try again</button><a class="btn alt" href="'+workspaceHome+'">← '+(naijaOne?'Back to NaijaOne':'Back to Home')+'</a></section>';
  const retry=document.getElementById("retryPageLoad");if(retry)retry.addEventListener("click",()=>location.reload());
 }
 window.addEventListener("unhandledrejection",event=>{renderPageFailure(event.reason||"A page request failed.");});
