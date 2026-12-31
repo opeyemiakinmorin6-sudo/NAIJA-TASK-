@@ -15,6 +15,22 @@
   <button id="refreshCatalogue" type="button" style="border:0;border-radius:10px;background:#00a86b;color:#fff;padding:11px 14px;font-weight:850;font-size:11px;margin-top:12px">Refresh provider catalogue</button>
   <p class="fine" style="margin-top:10px">A listed provider means its catalogue is available. It does not mean checkout is enabled; meter or smartcard verification, payment and delivery must pass before purchases are activated.</p>
 </section>
+<h2 class="section-title">Buy a bill or service</h2>
+<section class="card" id="billCheckout">
+ <p class="fine">Choose a live provider and verify your details. Your total includes NaijaOne's 12% markup. Pay from your NaijaOne wallet; no extra Flutterwave fee is added at checkout.</p>
+ <label style="display:block;font-size:11px;font-weight:850;margin:12px 0 6px">Service category</label><select id="billCategory" style="width:100%;padding:12px;border:1px solid #dce7e1;border-radius:10px"><option value="electricity">Electricity</option><option value="tv">TV subscription</option><option value="education">WAEC PINs</option></select>
+ <label style="display:block;font-size:11px;font-weight:850;margin:12px 0 6px">Provider / plan</label><select id="billProduct" style="width:100%;padding:12px;border:1px solid #dce7e1;border-radius:10px"><option>Loading live catalogue…</option></select>
+ <div id="meterTypeWrap"><label style="display:block;font-size:11px;font-weight:850;margin:12px 0 6px">Meter type</label><select id="meterType" style="width:100%;padding:12px;border:1px solid #dce7e1;border-radius:10px"><option value="prepaid">Prepaid</option><option value="postpaid">Postpaid</option></select></div>
+ <label id="identifierLabel" style="display:block;font-size:11px;font-weight:850;margin:12px 0 6px">Meter number</label><input id="billIdentifier" inputmode="numeric" placeholder="Enter meter number" style="width:100%;padding:12px;border:1px solid #dce7e1;border-radius:10px">
+ <label style="display:block;font-size:11px;font-weight:850;margin:12px 0 6px">Mobile number</label><input id="billPhone" inputmode="numeric" placeholder="Enter mobile number" style="width:100%;padding:12px;border:1px solid #dce7e1;border-radius:10px">
+ <div id="billAmountWrap" style="display:none"><label style="display:block;font-size:11px;font-weight:850;margin:12px 0 6px">Electricity amount (₦)</label><input id="billAmount" type="number" min="500" max="500000" placeholder="Enter amount" style="width:100%;padding:12px;border:1px solid #dce7e1;border-radius:10px"></div>
+ <div id="billQuantityWrap" style="display:none"><label style="display:block;font-size:11px;font-weight:850;margin:12px 0 6px">Quantity</label><input id="billQuantity" type="number" min="1" max="10" value="1" style="width:100%;padding:12px;border:1px solid #dce7e1;border-radius:10px"></div>
+ <button id="verifyBill" type="button" class="btn" style="border:0;cursor:pointer">Verify details</button>
+ <div id="billVerification" class="fine" style="margin-top:10px"></div>
+ <button id="payBill" type="button" class="btn" style="display:none;border:0;cursor:pointer">Pay securely from NaijaOne wallet</button>
+ <p id="billResult" class="fine" style="margin-top:10px"></p>
+ <a class="btn" href="naijaone-wallet.html">Fund NaijaOne wallet</a>
+</section>
 <h2 class="section-title">Coming soon to NaijaOne</h2><div class="grid">
 <div class="service" id="electricity"><span class="ico">💡</span><b>Electricity bills</b><p>Prepaid and postpaid meter payments, with meter validation and receipt confirmation.</p><span class="status">Coming soon</span></div>
 <div class="service" id="tv"><span class="ico">📺</span><b>TV subscriptions</b><p>Renew supported television subscriptions and verify smart-card details.</p><span class="status">Coming soon</span></div>
@@ -52,6 +68,43 @@
   if(readError){if(message)message.textContent="Provider catalogue is not available right now.";if(button){button.disabled=false;button.textContent="Refresh provider catalogue";}return;}
   if(list)list.innerHTML=(rows||[]).length?(rows||[]).map(x=>'<div class="service" style="min-height:100px"><span class="ico">'+(x.category==="electricity"?"💡":x.category==="tv"?"📺":x.category==="education"?"🎓":"🛡️")+'</span><b>'+String(x.provider_name).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))+'</b><p>'+String(x.category).replace(/_/g," ")+' · '+(x.variation_code?"Plans listed":"Provider listed")+'</p><span class="status live">Catalogue available</span></div>').join(""):'<p class="fine">No live providers have been confirmed for this account yet. Planned services remain unavailable for purchase.</p>';
   if(button){button.disabled=false;button.textContent="Refresh provider catalogue";}
+  const billCall=await db.functions.invoke("naijaone-bill-payments",{body:{action:"catalog"}});
+  const products=billCall.data?.products||[];
+  const category=document.getElementById("billCategory"),productSelect=document.getElementById("billProduct");
+  const identifierLabel=document.getElementById("identifierLabel"),identifier=document.getElementById("billIdentifier");
+  const meterWrap=document.getElementById("meterTypeWrap"),amountWrap=document.getElementById("billAmountWrap"),quantityWrap=document.getElementById("billQuantityWrap");
+  const verifyBtn=document.getElementById("verifyBill"),payBtn=document.getElementById("payBill");
+  let verifiedOrder=null;
+  function renderProducts(){
+   const cat=category.value,available=products.filter(x=>x.category===cat);
+   productSelect.innerHTML=available.map(x=>'<option value="'+x.id+'">'+String(x.provider_name)+' — '+String(x.product_name)+(x.provider_amount?' · ₦'+Number(x.provider_amount).toLocaleString():'')+'</option>').join("")||'<option value="">No confirmed providers for this service yet</option>';
+   meterWrap.style.display=cat==="electricity"?"block":"none";amountWrap.style.display=cat==="electricity"?"block":"none";quantityWrap.style.display=cat==="education"?"block":"none";
+   identifierLabel.textContent=cat==="electricity"?"Meter number":cat==="tv"?"Smartcard / IUC number":"Recipient mobile number";
+   identifier.placeholder=cat==="education"?"Use mobile number below":"Enter "+(cat==="electricity"?"meter": "smartcard")+" number";
+   identifier.style.display=cat==="education"?"none":"block";
+   verifiedOrder=null;payBtn.style.display="none";document.getElementById("billVerification").textContent="";
+  }
+  category.addEventListener("change",renderProducts);renderProducts();
+  verifyBtn.onclick=async()=>{
+   const productId=productSelect.value,cat=category.value,phone=document.getElementById("billPhone").value.replace(/\D/g,"");
+   const identifierValue=cat==="education"?phone:identifier.value.trim();
+   if(!productId||phone.length<10){document.getElementById("billVerification").textContent="Choose a listed plan and enter a valid mobile number.";return;}
+   verifyBtn.disabled=true;verifyBtn.textContent="Checking…";
+   const {data,error}=await db.functions.invoke("naijaone-bill-payments",{body:{action:"verify",product_id:productId,identifier:identifierValue,phone,meter_type:document.getElementById("meterType").value}});
+   verifyBtn.disabled=false;verifyBtn.textContent="Verify details";
+   if(error||!data?.ok){document.getElementById("billVerification").textContent=data?.message||error?.message||"Verification failed.";return;}
+   verifiedOrder=data.order_id;document.getElementById("billVerification").textContent=(data.customer_name?"Account name: "+data.customer_name+". ":"")+"Details checked. Continue when ready.";
+   payBtn.style.display="block";
+  };
+  payBtn.onclick=async()=>{
+   if(!verifiedOrder)return;payBtn.disabled=true;payBtn.textContent="Processing securely…";
+   const cat=category.value,payload={action:"purchase",order_id:verifiedOrder,product_id:productSelect.value,phone:document.getElementById("billPhone").value.replace(/\D/g,""),amount:cat==="electricity"?Number(document.getElementById("billAmount").value):undefined,quantity:cat==="education"?Number(document.getElementById("billQuantity").value):1};
+   const {data,error}=await db.functions.invoke("naijaone-bill-payments",{body:payload});
+   document.getElementById("billResult").textContent=data?.message||error?.message||"Purchase status unavailable.";
+   if(data?.status==="successful"&&data.delivery)document.getElementById("billResult").textContent+=" Delivery details: "+JSON.stringify(data.delivery);
+   payBtn.disabled=false;payBtn.textContent="Pay securely from NaijaOne wallet";
+   if(data?.status==="successful"||data?.status==="refunded"||data?.status==="manual_review"){verifiedOrder=null;payBtn.style.display="none";}
+  };
  }
  button?.addEventListener("click",()=>loadCatalogue(true));
  await loadCatalogue(true);
