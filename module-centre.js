@@ -466,6 +466,7 @@ if(moduleName==="announcements"){
        if(national.startsWith("234"))national="0"+national.slice(3);
        else if(national.length===10)national="0"+national;
        if(national.length!==11||!/^0[789]\d{9}$/.test(national)){
+         const detectedBadge=document.getElementById("vtDetectedNetwork");if(detectedBadge)detectedBadge.innerHTML="";
          const hint=document.getElementById("vtNetworkHint");
          if(hint&&digits.length>=10)hint.textContent="Check the phone number. Enter 08012345678 or 2348012345678 using digits only.";
          return;
@@ -502,6 +503,9 @@ if(moduleName==="announcements"){
        renderForm();
        const restored=document.getElementById("vtPhone");
        if(restored){restored.value=currentPhone;restored.focus();restored.setSelectionRange(currentPhone.length,currentPhone.length);}
+       const refreshedBadge=document.getElementById("vtDetectedNetwork");
+       const refreshedBrand=brandFor(detectedKey);
+       if(refreshedBadge)refreshedBadge.innerHTML='<span class="network-mark '+refreshedBrand[0]+'">'+refreshedBrand[1]+'</span><span>'+refreshedBrand[1]+' detected from number prefix</span>';
        if(pendingPhoneCheckout){pendingPhoneCheckout=false;document.getElementById("vtPurchase")?.requestSubmit();}
      });
      document.getElementById("vtPurchase").onsubmit=async e=>{
