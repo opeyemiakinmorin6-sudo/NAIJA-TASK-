@@ -57,7 +57,8 @@ const memberCentreAd=document.getElementById("ntMemberCentreAd");
 document.body.innerHTML='<header class="top"><b>NAIJA TASK</b><a class="back" href="dashboard.html">← Dashboard</a></header><main><section class="hero"><small>MEMBER CENTRE</small><h1>'+(names[moduleName]||"")+' '+esc(titles[moduleName]||titles.more)+'</h1><p>'+esc(descriptions[moduleName]||"Your account services and updates in one place.")+'</p></section><div id="app"><section class="panel muted">Loading…</section></div></main>';
 if(memberCentreAd && ["more","announcements","community","arena","ai-assistant"].includes(moduleName)){document.querySelector("main").appendChild(memberCentreAd);}
 const app=document.getElementById("app");
-let workspaceHome="dashboard.html";
+const isNaijaOneRequest=new URLSearchParams(location.search).get("workspace")==="naijaone";
+let workspaceHome=isNaijaOneRequest?"main-dashboard.html":"dashboard.html";
 const note=(s,bad)=>'<div class="note '+(bad?"error":"")+'">'+esc(s)+'</div>';
 if(!window.supabase||typeof window.supabase.createClient!=="function"){
  app.innerHTML='<section class="panel"><h2>'+esc(titles[moduleName]||"This service")+' could not load</h2>'+note("The secure account library did not load. Check your internet connection, then try again. No wallet transaction has been made.",true)+'<button class="btn" id="retryPageLoad" type="button">Try again</button><a class="btn alt" href="'+workspaceHome+'">← Back to Home</a></section>';
@@ -72,7 +73,7 @@ async function start(){
  const auth=await sb.auth.getUser();
  if(auth.error)throw auth.error;
  const user=auth.data&&auth.data.user;
- if(!user){location.replace("login.html");return}
+ if(!user){location.replace(isNaijaOneRequest?"platform-login.html":"login.html");return}
  const ntPresenceChannel=sb.channel("nt-global-online",{config:{presence:{key:user.id+":"+Math.random().toString(36).slice(2,8)}}});
  const ntPresencePref=await sb.from("member_presence_settings").select("show_online").eq("user_id",user.id).maybeSingle();
  const ntShowOnline=!ntPresencePref.error&&ntPresencePref.data?.show_online!==false;
@@ -92,6 +93,7 @@ async function start(){
  const roleMeta=user.user_metadata||{};
  const memberRole=String(roleResult.data?.role||roleMeta.role||roleMeta.user_type||roleMeta.account_type||"").trim().toLowerCase();
  workspaceHome=memberRole==="user"?"main-dashboard.html":(["poster","task_poster","task poster"].includes(memberRole)?"poster-dashboard.html":"dashboard.html");
+ if(isNaijaOneRequest&&memberRole!=="user"){location.replace(memberRole==="poster"||memberRole==="task_poster"?"poster-dashboard.html":memberRole==="tasker"?"dashboard.html":"platform-login.html");return;}
  // Keep the header Back link inside the verified account workspace.
  const workspaceBack=document.querySelector(".top .back");
  if(workspaceBack){
@@ -113,6 +115,8 @@ async function start(){
   app.innerHTML='<section class="panel"><h2>Verifying your account</h2><p class="muted">We could not confirm your account type right now. Your account and data are safe. Please try again.</p><button class="btn" type="button" onclick="location.reload()">Try again</button></section>';
   return;
  }
+ const naijaOneAllowedModules=["airtime-data","support","notifications","notification-settings"];
+ if(memberRole==="user"&&!naijaOneAllowedModules.includes(moduleName)){location.replace("main-dashboard.html");return;}
  const taskerOnlyModules=["more","applied-jobs","approved","retry","cancelled","arena","ai-care","appeals","community","ai-assistant"];
  if(taskerOnlyModules.includes(moduleName)&&["task_poster","poster","task poster"].includes(memberRole)){app.innerHTML='<section class="panel"><h2>Tasker section</h2><p class="muted">This section is available only to Tasker accounts. Your Poster account, workspace, payments and records remain separate and unchanged.</p></section>';return}
 
