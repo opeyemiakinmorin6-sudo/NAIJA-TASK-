@@ -35,8 +35,9 @@ main{padding-top:18px}.welcome{display:flex;align-items:center;justify-content:s
    const {data:{session},error:sessionError}=await db.auth.getSession();
    if(sessionError||!session){location.replace("/platform-login.html");return;}
    if(!(session.user.email_confirmed_at||session.user.confirmed_at)){await db.auth.signOut();location.replace("/platform-login.html?verify=email");return;}
-   const {data:profile,error}=await db.from("profiles").select("id,role,full_name,balance,avatar_url,referral_code").eq("id",session.user.id).maybeSingle();
+   const {data:profile,error}=await db.from("profiles").select("id,role,full_name,balance,avatar_url,referral_code,phone,phone_verified_at").eq("id",session.user.id).maybeSingle();
    if(error||!profile||String(profile.role||"").toLowerCase()!=="user"){await db.auth.signOut();location.replace("/platform-login.html");return;}
+   if(!profile.phone_verified_at||!profile.phone||!profile.full_name||profile.full_name==="NAIJA TASK Member"){location.replace("/naijaone-phone-verify.html");return;}
    window.naijaOneDB=db;window.naijaOneUser=session.user;window.naijaOneProfile=profile;const displayName=(profile.full_name||session.user.user_metadata?.full_name||"").trim();if(displayName){const greeting=document.getElementById("greeting");if(greeting)greeting.textContent="WELCOME, "+displayName.toUpperCase();const avatar=document.getElementById("avatar");if(avatar)avatar.textContent=(displayName[0]||"N").toUpperCase();}resolve(profile);
   }catch(e){console.error("NaijaOne session:",e);location.replace("/platform-login.html");reject(e);}
  });
