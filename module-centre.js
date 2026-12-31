@@ -61,7 +61,7 @@ const app=document.getElementById("app");
 let workspaceHome=isNaijaOneRequest?"main-dashboard.html":"dashboard.html";
 const note=(s,bad)=>'<div class="note '+(bad?"error":"")+'">'+esc(s)+'</div>';
 if(!window.supabase||typeof window.supabase.createClient!=="function"){
- app.innerHTML='<section class="panel"><h2>'+esc(titles[moduleName]||"This service")+' could not load</h2>'+note("The secure account library did not load. Check your internet connection, then try again. No wallet transaction has been made.",true)+'<button class="btn" id="retryPageLoad" type="button">Try again</button><a class="btn alt" href="'+workspaceHome+'">← Back to Home</a></section>';
+ app.innerHTML='<section class="panel"><h2>'+esc(titles[moduleName]||"This service")+' could not load</h2>'+note(isNaijaOneRequest?"NaijaOne could not load this service. Your wallet has not been charged. Please check your connection and try again.":"The secure account library did not load. Check your internet connection, then try again. No wallet transaction has been made.",true)+'<button class="btn" id="retryPageLoad" type="button">Try again</button><a class="btn alt" href="'+workspaceHome+'">← '+(isNaijaOneRequest?'Back to NaijaOne':'Back to Home')+'</a></section>';
  const retry=document.getElementById("retryPageLoad");if(retry)retry.addEventListener("click",()=>location.reload());
  return;
 }
@@ -469,7 +469,7 @@ if(moduleName==="announcements"){
 }
 function renderPageFailure(error){
  const message=error&&error.message?error.message:String(error||"Unknown error");
- const naijaOne=memberRole==="user"||isNaijaOneRequest;
+ const naijaOne=isNaijaOneRequest;
  const safeMessage=naijaOne?"NaijaOne could not load this service right now. Your wallet has not been charged. Please check your connection and try again.":message;
  app.innerHTML='<section class="panel"><h2>'+esc(titles[moduleName]||"This service")+' could not be opened</h2>'+note(safeMessage,true)+(naijaOne?'<details class="nt-error-details"><summary>Technical details</summary><small>'+esc(message)+'</small></details>':'')+'<button class="btn" id="retryPageLoad" type="button">Try again</button><a class="btn alt" href="'+workspaceHome+'">← '+(naijaOne?'Back to NaijaOne':'Back to Home')+'</a></section>';
  const retry=document.getElementById("retryPageLoad");if(retry)retry.addEventListener("click",()=>location.reload());
