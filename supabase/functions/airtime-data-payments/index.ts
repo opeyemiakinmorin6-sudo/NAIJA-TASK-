@@ -189,7 +189,7 @@ async function verifyAndFulfil(user: any, txRef: string, transactionId: string) 
     throw new Error("Payment is confirmed, but delivery configuration needs review. Do not pay again; contact support.");
   }
   let vtPayload: any = null;
-  if (String(order.status).toLowerCase() === "pending") {
+  if (["pending", "submitting"].includes(String(order.status).toLowerCase())) {
     // A previous /pay call may have reached VTpass even if its response was lost.
     // Requery only; never submit the same paid order to /pay a second time.
     try {
