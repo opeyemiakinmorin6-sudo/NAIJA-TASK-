@@ -408,7 +408,7 @@ if(moduleName==="announcements"){
      const selected=(document.getElementById("vtPlan") || {}).value||(matching[0] && matching[0].id)||"";
      const selectedProduct=matching.find(p=>String(p.id)===String(selected))||matching[0];
      const networkOptions=networks.map(n=>'<option value="'+esc(n)+'" '+(n===network?'selected':'')+'>'+esc(n)+'</option>').join("");
-     const logoFor=n=>{const k=String(n||"").toLowerCase();if(k.includes("mtn"))return ["mtn","MTN","Yellow network"];if(k.includes("airtel"))return ["airtel","airtel","Red network"];if(k.includes("glo"))return ["glo","glo","Grandmasters of data"];return ["mobile9","9mobile","Green network"];};
+     const logoFor=n=>{const k=String(n||"").toLowerCase();if(k.includes("mtn"))return ["mtn","MTN","Yellow network"];if(k.includes("airtel"))return ["airtel","airtel","Red network"];if(k.includes("glo"))return ["glo","glo","Grandmasters of data"];if(k.includes("spectranet"))return ["spectranet","S","Internet data"];return ["mobile9","9mobile","Green network"];};
      const networkCards=networks.map(n=>{const logo=logoFor(n);return '<button type="button" class="network-card '+(n===network?'selected':'')+'" data-network="'+esc(n)+'"><span class="network-mark '+logo[0]+'">'+logo[1]+'</span><b>'+esc(n)+'</b><small>'+logo[2]+'</small></button>'}).join("");
      const availablePlans=matching.filter(p=>kind==="data").slice().sort((a,b)=>Number(a.selling_price)-Number(b.selling_price));
      const planRanks=kind==="data"?dataRank(availablePlans):{cheapest:null,best:null,biggest:null};
