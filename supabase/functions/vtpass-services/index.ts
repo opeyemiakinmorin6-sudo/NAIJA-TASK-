@@ -26,19 +26,22 @@ function reply(status: number, body: Record<string, unknown>) {
 }
 
 function requestId() {
-  const d = new Date();
-  const stamp = [
-    d.getUTCFullYear(),
-    String(d.getUTCMonth() + 1).padStart(2, "0"),
-    String(d.getUTCDate()).padStart(2, "0"),
-    String(d.getUTCHours()).padStart(2, "0"),
-    String(d.getUTCMinutes()).padStart(2, "0"),
-  ].join("");
+  // VTpass requires the first 12 digits to be YYYYMMDDHHmm in Africa/Lagos time.
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Lagos",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date());
+  const value = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  const stamp = value.year + value.month + value.day + value.hour + value.minute;
   const bytes = new Uint8Array(6);
   crypto.getRandomValues(bytes);
   return stamp + Array.from(bytes, b => String(b % 10)).join("");
 }
-
 function providerStatus(payload: any) {
   const code = String(payload?.code ?? payload?.response_code ?? "");
   const state = String(payload?.content?.transactions?.status ?? payload?.status ?? "").toLowerCase();
@@ -101,7 +104,7 @@ Deno.serve(async (req: Request) => {
   const airtimeEnabled = serviceSettings.airtime_service_enabled === true;
   const dataEnabled = serviceSettings.data_service_enabled === true;
   const purchasesEnabled = envPurchasesEnabled && (airtimeEnabled || dataEnabled);
-  const livePurchasesEnabled = purchasesEnabled && baseUrlIsExplicit;
+  const livePurchasesEnabled = purchasesEnabled && baseUrlIsExplicit && !!(apiKey && secretKey);
 
   if (action === "admin_status") {
     const { data: adminRecord, error: adminError } = await admin
@@ -159,11 +162,15 @@ Deno.serve(async (req: Request) => {
   }
 
   if (action === "catalog") {
-    if (!apiKey || !publicKey) return reply(503, { ok: false, message: "VTpass catalogue credentials are missing. No wallet debit was made." });
     const collected: any[] = [];
     const errors: string[] = [];
     const syncedServices: string[] = [];
 
+    // Keep previously synced plans visible if the live provider refresh is unavailable.
+    // Purchases remain separately fail-closed.
+    if (!apiKey || !publicKey || !baseUrlIsExplicit) {
+      errors.push("Live VTpass refresh is not configured; showing the last saved catalogue.");
+    } else {
     for (const service of DATA_SERVICES) {
       try {
         const url = base + "/service-variations?serviceID=" + encodeURIComponent(service.id);
@@ -198,6 +205,7 @@ Deno.serve(async (req: Request) => {
       } catch {
         errors.push(service.network + " data catalogue request failed");
       }
+    }
     }
 
     // VTpass can repeat a variation_code in its catalogue response.
@@ -241,7 +249,15 @@ Deno.serve(async (req: Request) => {
       .eq("active", true)
       .order("network").order("amount");
     if (readError) return reply(500, { ok: false, message: readError.message });
-    return reply(200, { ok: true, products: products || [], plans_synced: uniqueCollected.length, warnings: errors, purchases_enabled: livePurchasesEnabled });
+    return reply(200, {
+      ok: true,
+      products: products || [],
+      plans_synced: uniqueCollected.length,
+      warnings: errors,
+      catalogue_source: syncedServices.length ? (errors.length ? "live_and_cached" : "live") : "cached",
+      catalogue_stale: syncedServices.length !== DATA_SERVICES.length,
+      purchases_enabled: livePurchasesEnabled && syncedServices.length === DATA_SERVICES.length,
+    });
   }
 
   if (action === "purchase" && !livePurchasesEnabled) {
