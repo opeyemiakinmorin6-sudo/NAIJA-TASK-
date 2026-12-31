@@ -309,6 +309,7 @@ if(moduleName==="announcements"){
    let purchasesEnabled=false;
    let purchaseDisabledMessage="Purchases are paused until the live provider checks are complete.";
    let networkManuallySelected=false;
+   let phoneDigitsLastSeen="";
    let activePlanCategory="all";
    const invoke=async payload=>sb.functions.invoke("vtpass-services",{body:payload});
    const functionErrorMessage=async error=>{
@@ -393,7 +394,7 @@ if(moduleName==="announcements"){
      const planCards=visiblePlans.map(p=>'<button type="button" class="vt-plan-card '+(String(p.id)===String(selectedProduct&&selectedProduct.id)?'selected':'')+'" data-plan-id="'+esc(p.id)+'"><span><strong>'+esc(p.name)+'</strong><small>'+esc(planValidity(p))+(planBadge(p)?" · "+planBadge(p):"")+'</small></span><b>'+money(customerPlanPrice(p))+'</b></button>').join("")||'<div class="empty">No bundles in this category for this network. Choose another category.</div>';
      const categoryTabs=categories.map(([key,label])=>'<button type="button" class="vt-category '+(activePlanCategory===key?'active':'')+'" data-category="'+key+'">'+label+'</button>').join("");
      const recommendedPlans=[{id:planRanks.cheapest,label:"Lowest price"},{id:planRanks.best,label:"Best data value"},{id:planRanks.biggest,label:"Most data"}].filter((x,i,a)=>x.id&&a.findIndex(y=>String(y.id)===String(x.id))===i).map(x=>{const p=availablePlans.find(z=>String(z.id)===String(x.id));return '<button type="button" class="vt-recommend" data-plan-id="'+esc(p.id)+'"><small>'+x.label+'</small><strong>'+esc(p.name)+'</strong><b>'+money(customerPlanPrice(p))+'</b></button>'}).join("");
-     catalogBox.innerHTML=walletStrip()+hotNowHtml+'<form id="vtPurchase"><label>Service</label><select class="vt-select" id="vtKind" name="kind"><option value="data" '+(kind==="data"?'selected':'')+'>Data bundle</option><option value="airtime" '+(kind==="airtime"?'selected':'')+'>Airtime</option></select><div class="vt-kicker">01 · CHOOSE YOUR NETWORK</div><div class="network-grid">'+networkCards+'</div><select class="vt-select" id="vtNetwork" name="network" aria-label="Selected network" style="display:none">'+networkOptions+'</select>'+(kind==="data"?'<label>Find your data bundle</label><div class="vt-category-row">'+categoryTabs+'</div><div class="vt-plan-list">'+planCards+'</div><select class="vt-select" id="vtPlan" name="product_id" style="display:none">'+planOptions+'</select><div class="vt-plan-preview"><div><small>Selected bundle · '+esc(planBadge(selectedProduct)||"Available plan")+'</small><br><strong>'+esc((selectedProduct && selectedProduct.name)||"Choose a plan") +'</strong><small>'+esc(selectedProduct?planValidity(selectedProduct):"Choose a provider-listed plan") +'</small></div><span><small>Total payable</small><br>'+money(selectedProduct?customerPlanPrice(selectedProduct):0)+'</span></div>':'<label>Airtime amount (₦50 – ₦50,000)</label><input id="vtAirtimeAmount" name="amount" type="number" min="50" max="50000" step="1" required placeholder="Enter amount"><div id="vtAirtimePrice" class="note">Enter an airtime amount to see the total payable. The recipient receives the full airtime amount.</div>')+'<label>Recipient phone number</label><input id="vtPhone" name="phone" type="tel" inputmode="numeric" pattern="[0-9]{10,14}" minlength="10" maxlength="14" required placeholder="e.g. 08012345678"><div id="vtNetworkHint" class="note">Enter a phone number and we’ll suggest its network automatically. You can still change the network manually.</div><div class="note">Numbers moved to another network may not follow their original prefix. Confirm the detected network before continuing.</div><button class="btn vt-buy" id="vtBuy" '+(purchasesEnabled?'':'disabled')+'>'+(purchasesEnabled?'Continue securely':'Purchases temporarily disabled')+'</button>'+(purchasesEnabled?'':'<div class="vt-status">'+esc(purchaseDisabledMessage)+'</div>'+(memberRole==="user"&&naijaOneWalletBalance!==null&&naijaOneWalletBalance<=0?'<a class="btn alt" href="naijaone-wallet.html">Fund NaijaOne wallet</a>':''))+'<div id="vtResult"></div></form>';
+     catalogBox.innerHTML=walletStrip()+hotNowHtml+'<form id="vtPurchase"><label>Service</label><select class="vt-select" id="vtKind" name="kind"><option value="data" '+(kind==="data"?'selected':'')+'>Data bundle</option><option value="airtime" '+(kind==="airtime"?'selected':'')+'>Airtime</option></select><div class="vt-kicker">01 · CHOOSE YOUR NETWORK</div><div class="network-grid">'+networkCards+'</div><select class="vt-select" id="vtNetwork" name="network" aria-label="Selected network" style="display:none">'+networkOptions+'</select>'+(kind==="data"?'<label>Find your data bundle</label><div class="vt-category-row">'+categoryTabs+'</div><div class="vt-plan-list">'+planCards+'</div><select class="vt-select" id="vtPlan" name="product_id" style="display:none">'+planOptions+'</select><div class="vt-plan-preview"><div><small>Selected bundle · '+esc(planBadge(selectedProduct)||"Available plan")+'</small><br><strong>'+esc((selectedProduct && selectedProduct.name)||"Choose a plan") +'</strong><small>'+esc(selectedProduct?planValidity(selectedProduct):"Choose a provider-listed plan") +'</small></div><span><small>Total payable</small><br>'+money(selectedProduct?customerPlanPrice(selectedProduct):0)+'</span></div>':'<label>Airtime amount (₦50 – ₦50,000)</label><input id="vtAirtimeAmount" name="amount" type="number" min="50" max="50000" step="1" required placeholder="Enter amount"><div id="vtAirtimePrice" class="note">Enter an airtime amount to see the total payable. The recipient receives the full airtime amount.</div>')+'<label>Recipient phone number</label><input id="vtPhone" name="phone" type="tel" inputmode="numeric" pattern="[0-9+() -]{10,20}" minlength="10" maxlength="20" required placeholder="e.g. 08012345678 or +234 8012345678"><div id="vtNetworkHint" class="note">Enter a phone number and we’ll suggest its network automatically. You can still change the network manually.</div><div class="note">Numbers moved to another network may not follow their original prefix. Confirm the detected network before continuing.</div><button class="btn vt-buy" id="vtBuy" '+(purchasesEnabled?'':'disabled')+'>'+(purchasesEnabled?'Continue securely':'Purchases temporarily disabled')+'</button>'+(purchasesEnabled?'':'<div class="vt-status">'+esc(purchaseDisabledMessage)+'</div>'+(memberRole==="user"&&naijaOneWalletBalance!==null&&naijaOneWalletBalance<=0?'<a class="btn alt" href="naijaone-wallet.html">Fund NaijaOne wallet</a>':''))+'<div id="vtResult"></div></form>';
      const airtimeAmountInput=document.getElementById("vtAirtimeAmount");
      if(airtimeAmountInput)airtimeAmountInput.addEventListener("input",()=>{const face=Number(airtimeAmountInput.value||0),price=airtimeCustomerPrice(face),node=document.getElementById("vtAirtimePrice");if(node)node.textContent=face>=50&&face<=50000?"Airtime delivered: "+money(face)+" · Total payable: "+money(price):"Enter an airtime amount to see the total payable. The recipient receives the full airtime amount.";});
      document.getElementById("vtKind").addEventListener("change",renderForm);
@@ -408,11 +409,15 @@ if(moduleName==="announcements"){
      const phoneInput=document.getElementById("vtPhone");
      if(phoneInput)phoneInput.addEventListener("input",()=>{
        const digits=phoneInput.value.replace(/\D/g,"");
-       if(digits.length<10)networkManuallySelected=false;
+       if(digits!==phoneDigitsLastSeen){networkManuallySelected=false;phoneDigitsLastSeen=digits;}
        let national=digits;
        if(national.startsWith("234"))national="0"+national.slice(3);
        else if(national.length===10)national="0"+national;
-       if(national.length!==11||!/^0[789]\d{9}$/.test(national))return;
+       if(national.length!==11||!/^0[789]\d{9}$/.test(national)){
+         const hint=document.getElementById("vtNetworkHint");
+         if(hint&&digits.length>=10)hint.textContent="Enter a valid Nigerian mobile number. You can use 080…, 8012345678 or +234 8012345678.";
+         return;
+       }
        const prefix=national.slice(0,4);
        const prefixMap={
          "mtn":["0703","0704","0706","0803","0806","0810","0813","0814","0816","0903","0906","0913","0916"],
@@ -422,7 +427,11 @@ if(moduleName==="announcements"){
        };
        if(networkManuallySelected)return;
        const detectedKey=Object.keys(prefixMap).find(key=>prefixMap[key].includes(prefix));
-       if(!detectedKey)return;
+       if(!detectedKey){
+         const hint=document.getElementById("vtNetworkHint");
+         if(hint)hint.textContent="We could not identify this number's original network from its prefix. Please select the correct network manually; ported numbers may differ.";
+         return;
+       }
        const matchedNetwork=networks.find(n=>String(n).toLowerCase().includes(detectedKey));
        const selector=document.getElementById("vtNetwork");
        if(!matchedNetwork||!selector||selector.value===matchedNetwork)return;
