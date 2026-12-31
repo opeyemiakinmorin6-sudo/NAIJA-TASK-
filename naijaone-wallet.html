@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#00a86b">
+<title>NaijaOne Wallet</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--g:#00a86b;--d:#064b38;--bg:#f5f8f7;--ink:#172b25;--muted:#7b8984;--line:#e8eeeb}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,Arial,sans-serif}.wrap{width:min(100% - 28px,620px);margin:auto}.top{background:#fff;border-bottom:1px solid var(--line);padding:16px 0}.top a{color:var(--d);font-size:12px;font-weight:850;text-decoration:none}.hero{margin:18px 0;background:linear-gradient(120deg,#064b38,#008b61 72%,#00a86b);border-radius:20px;padding:22px;color:#fff}.hero small{font-size:9px;letter-spacing:1px;font-weight:900;color:#d8f5e8}.hero h1{font-size:23px;margin:8px 0}.hero p{font-size:11px;line-height:1.6;color:#e2f5ec;margin:0}.card{background:#fff;border:1px solid var(--line);border-radius:17px;padding:17px;margin:12px 0}.label{font-size:10px;color:var(--muted);font-weight:850;letter-spacing:.6px}.balance{font-size:29px;font-weight:950;color:var(--d);margin:7px 0 4px}.muted{font-size:11px;color:var(--muted);line-height:1.6}label{display:block;font-size:11px;font-weight:850;margin:14px 0 6px}input{width:100%;padding:14px;border:1px solid #dce7e1;border-radius:11px;font:inherit;font-size:14px}button,.btn{display:flex;align-items:center;justify-content:center;width:100%;border:0;border-radius:11px;background:var(--g);color:white;padding:14px;font-size:12px;font-weight:900;text-decoration:none;cursor:pointer;margin-top:12px}button:disabled{opacity:.6;cursor:not-allowed}.msg{font-size:11px;line-height:1.6;padding:11px;border-radius:10px;background:#f1f8f4;color:var(--d);margin-top:12px;overflow-wrap:anywhere}.msg.error{background:#fff0ef;color:#a12c25}.item{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #eff2f0;font-size:11px}.item:last-child{border:0}.pill{font-size:9px;font-weight:900;padding:5px 8px;border-radius:30px;background:#fff4db;color:#825c05}.pill.successful{background:#e6f7ed;color:#087b50}.pill.failed{background:#fff0ef;color:#a12c25}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><a href="main-dashboard.html">← NaijaOne Home</a></div></header>
+<main class="wrap">
+<section class="hero"><small>NAIJAONE · SECURE WALLET</small><h1>Your money, your everyday services.</h1><p>Fund your dedicated NaijaOne wallet through Flutterwave. Verified payments are credited automatically; Tasker and Poster balances are kept separate.</p></section>
+<section class="card"><div class="label">NAIJAONE WALLET BALANCE</div><div class="balance" id="balance">Loading…</div><div class="muted">Only confirmed wallet funding is added to this balance.</div></section>
+<section class="card"><h2 style="font-size:15px;margin:0">Add money</h2><p class="muted">Choose an amount between ₦100 and ₦500,000. You will complete payment on Flutterwave's secure checkout.</p>
+<form id="fundForm"><label for="amount">Amount (NGN)</label><input id="amount" name="amount" type="number" min="100" max="500000" step="1" required placeholder="Enter amount"><button id="fundButton" type="submit">Continue to secure payment</button></form><div id="fundResult"></div></section>
+<section class="card"><h2 style="font-size:14px;margin:0 0 5px">Recent wallet funding</h2><div class="muted" style="margin-bottom:8px">Your latest verified and pending deposits.</div><div id="history" class="muted">Loading…</div></section>
+</main>
+<script>
+(async()=>{
+ const SUPABASE_URL="https://jwakveeiynpakunwjzkj.supabase.co";
+ const SUPABASE_KEY="sb_publishable_iT-y7ZOr_7g_SOx6ZPzR2A_ZjjnLZ6D";
+ const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+ const money=v=>new Intl.NumberFormat("en-NG",{style:"currency",currency:"NGN"}).format(Number(v)||0);
+ const msg=(text,error=false)=>'<div class="msg '+(error?'error':'')+'">'+String(text).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]))+'</div>';
+ const {data:{session},error:sessionError}=await db.auth.getSession();
+ if(sessionError||!session){location.replace("platform-login.html");return;}
+ const {data:profile,error:profileError}=await db.from("profiles").select("role").eq("id",session.user.id).maybeSingle();
+ if(profileError||!profile||String(profile.role||"").toLowerCase()!=="user"){location.replace("platform-login.html");return;}
+ async function refresh(){
+   const wallet=await db.from("naijaone_wallets").select("balance").eq("user_id",session.user.id).maybeSingle();
+   document.getElementById("balance").textContent=wallet.error||!wallet.data?"Balance unavailable":money(wallet.data.balance);
+   const history=await db.from("naijaone_wallet_deposits").select("id,amount,status,created_at,provider_status").eq("user_id",session.user.id).order("created_at",{ascending:false}).limit(10);
+   const box=document.getElementById("history");
+   if(history.error){box.textContent="Could not load wallet funding history.";return;}
+   box.innerHTML=(history.data||[]).map(x=>'<div class="item"><span>'+money(x.amount)+'<br><small>'+new Date(x.created_at).toLocaleString()+'</small></span><span class="pill '+String(x.status).toLowerCase()+'">'+String(x.status).replace(/_/g," ")+'</span></div>').join("")||"No wallet funding yet.";
+ }
+ await refresh();
+ const params=new URLSearchParams(location.search);
+ if(params.get("payment")==="return"){
+   const txRef=params.get("tx_ref")||"";
+   const transactionId=params.get("transaction_id")||"";
+   const result=document.getElementById("fundResult");
+   if(txRef&&transactionId){
+     result.innerHTML=msg("Confirming your Flutterwave payment…");
+     const {data,error}=await db.functions.invoke("flutterwave-payments",{body:{action:"verify",purpose:"naijaone_wallet_deposit",tx_ref:txRef,transaction_id:transactionId}});
+     result.innerHTML=error?msg(error.message,true):msg((data&&data.message)||(data&&data.status==="successful"?"Wallet funded successfully.":"Payment status: "+String(data&&data.status||"pending")),!(data&&data.success));
+     await refresh();
+   }else{
+     result.innerHTML=msg("Payment was not confirmed. No wallet credit has been recorded. If you completed payment, return to this page from Flutterwave or contact support with your payment reference.",true);
+   }
+   history.replaceState({},document.title,location.pathname);
+ }
+ document.getElementById("fundForm").addEventListener("submit",async e=>{
+   e.preventDefault();
+   const amount=Number(document.getElementById("amount").value);
+   const button=document.getElementById("fundButton"),result=document.getElementById("fundResult");
+   if(!Number.isFinite(amount)||amount<100||amount>500000){result.innerHTML=msg("Enter an amount between ₦100 and ₦500,000.",true);return;}
+   button.disabled=true;button.textContent="Preparing secure checkout…";
+   const redirectUrl=location.origin+location.pathname+"?payment=return";
+   const {data,error}=await db.functions.invoke("flutterwave-payments",{body:{action:"initiate",purpose:"naijaone_wallet_deposit",amount,redirect_url:redirectUrl}});
+   if(error||!data||!data.payment_url){
+     result.innerHTML=msg((error&&error.message)||(data&&data.error)||"Could not start Flutterwave checkout. No payment was taken.",true);
+     button.disabled=false;button.textContent="Try again";return;
+   }
+   result.innerHTML=msg("Secure checkout is ready. Redirecting to Flutterwave…");
+   location.href=data.payment_url;
+ });
+})();
+</script>
+</body>
+</html>
