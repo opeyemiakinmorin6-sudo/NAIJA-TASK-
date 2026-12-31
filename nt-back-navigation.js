@@ -43,15 +43,16 @@
     }
     const adminPage=/^(admin(?:[-_].*)?|moderation|system-settings|security-admin).*\.html$/.test(file);
     const posterPage=/^(poster-|post-|business-|poster-payment|poster-wallet|poster-settings|poster-profile)/.test(file);
-    const dashboardHref=adminPage?"admin.html":posterPage?"poster-dashboard.html":"dashboard.html";
+    const requestedWorkspace=new URLSearchParams(location.search).get("workspace");
+    const dashboardHref=adminPage?"admin.html":posterPage?"poster-dashboard.html":requestedWorkspace==="naijaone"?"main-dashboard.html":"dashboard.html";
     if(document.getElementById("nt-role-dashboard-back"))return;
 
     const header=document.querySelector("header .header-inner,header .header-row,header");
     const link=document.createElement("a");
     link.id="nt-role-dashboard-back";
     link.href=dashboardHref;
-    link.setAttribute("aria-label",adminPage?"Back to Admin Dashboard":posterPage?"Back to Poster Dashboard":"Back to Tasker Dashboard");
-    link.innerHTML='<span aria-hidden="true">←</span><span>Dashboard</span>';
+    link.setAttribute("aria-label",adminPage?"Back to Admin Dashboard":posterPage?"Back to Poster Dashboard":dashboardHref==="main-dashboard.html"?"Back to NaijaOne Home":"Back to Tasker Dashboard");
+    link.innerHTML='<span aria-hidden="true">←</span><span>'+(dashboardHref==="main-dashboard.html"?"NaijaOne Home":"Dashboard")+"</span>";
     link.style.cssText="display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;padding:8px 12px;margin:0 10px 0 0;border:1px solid currentColor;border-radius:10px;color:inherit;background:rgba(255,255,255,.12);text-decoration:none;font:800 12px Arial,sans-serif;white-space:nowrap;flex:0 0 auto";
     if(header){
       header.insertBefore(link,header.firstChild);
