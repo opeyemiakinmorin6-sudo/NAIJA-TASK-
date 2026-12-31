@@ -359,8 +359,8 @@ if(moduleName==="announcements"){
      if(/bonus|extra|xtra|double|special/.test(name))return "extra";
      return "other";
    };
-   const customerPlanPrice=p=>Math.round(Number(p && (p.provider_amount||p.selling_price)||0)*1.5*100)/100;
-   const airtimeCustomerPrice=v=>Math.round(Number(v||0)*1.5*100)/100;
+   const customerPlanPrice=p=>Math.round(Number(p && (p.provider_amount||p.selling_price)||0)*1.1*100)/100;
+   const airtimeCustomerPrice=v=>Math.round(Number(v||0)*1.1*100)/100;
    const planValidity=p=>{
      const name=String(p.name||p.data_size||"");
      const match=name.match(/(\d+\s*(?:hours?|hrs?|days?|weeks?|months?))/i);
