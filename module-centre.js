@@ -89,7 +89,7 @@ async function start(){
  });
  window.addEventListener("beforeunload",()=>ntPresenceChannel.untrack());
  // Use the database profile as the authoritative account role. Auth metadata may be empty or stale.
- const roleResult=await sb.from("profiles").select("role").eq("id",user.id).maybeSingle();
+ const roleResult=await sb.from("profiles").select("role,phone_verified_at").eq("id",user.id).maybeSingle();
  const roleMeta=user.user_metadata||{};
  const memberRole=String(roleResult.data?.role||roleMeta.role||roleMeta.user_type||roleMeta.account_type||"").trim().toLowerCase();
  workspaceHome=memberRole==="user"?"main-dashboard.html?workspace=naijaone":(["poster","task_poster","task poster"].includes(memberRole)?"poster-dashboard.html":"dashboard.html");
@@ -116,6 +116,7 @@ async function start(){
   app.innerHTML='<section class="panel"><h2>Verifying your account</h2><p class="muted">We could not confirm your account type right now. Your account and data are safe. Please try again.</p><button class="btn" type="button" onclick="location.reload()">Try again</button></section>';
   return;
  }
+ if(memberRole==="user"&&!roleResult.data.phone_verified_at){location.replace("naijaone-phone-verify.html");return;}
  const naijaOneAllowedModules=["airtime-data","support","notifications","notification-settings"];
  if(memberRole==="user"&&!naijaOneAllowedModules.includes(moduleName)){location.replace("main-dashboard.html");return;}
  const taskerOnlyModules=["more","applied-jobs","approved","retry","cancelled","arena","ai-care","appeals","community","ai-assistant"];
