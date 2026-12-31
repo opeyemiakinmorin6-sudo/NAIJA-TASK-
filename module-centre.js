@@ -381,6 +381,7 @@ if(moduleName==="announcements"){
    const planCategory=p=>{
      const name=String(p.name||p.data_size||"").toLowerCase();
      if(/voice|call bundle|\\bminutes?\\b|\\bmins?\\b|\\bsecs?\\b/.test(name))return "combo";
+     if(/\\bsme\\b/.test(name))return "sme";
      if(/night|midnight|4am|12am/.test(name))return "night";
      if(/daily|1 day|24 hour/.test(name))return "daily";
      if(/weekly|7 day|14 day/.test(name))return "weekly";
@@ -421,7 +422,7 @@ if(moduleName==="announcements"){
      const hotAirtime=[100,200,500,1000];
      const hotNowHtml=kind==="data"&&hotPicks.length?'<section class="vt-hotnow"><div class="vt-hothead"><strong>🔥 Hot Now · Trending Data</strong><small>Popular live bundles</small></div><div class="vt-hotgrid">'+hotPicks.map(x=>'<button type="button" class="vt-hotpick" data-plan-id="'+esc(x.p.id)+'"><small>'+x.label+'</small><strong>'+esc(x.p.name)+'</strong><b>'+money(customerPlanPrice(x.p))+'</b></button>').join("")+'</div></section>':kind==="airtime"?'<section class="vt-hotnow"><div class="vt-hothead"><strong>🔥 Hot Now · Popular Airtime</strong><small>Quick top-up amounts</small></div><div class="vt-hotgrid">'+hotAirtime.map((amount,i)=>'<button type="button" class="vt-hotpick vt-airtime-pick" data-amount="'+amount+'"><small>'+["QUICK TOP-UP","POPULAR","EVERYDAY","LARGE TOP-UP"][i]+'</small><strong>₦'+amount.toLocaleString("en-NG")+' airtime</strong><b>Pay '+money(airtimeCustomerPrice(amount))+'</b></button>').join("")+'</div></section>':'';
      const planOptions=availablePlans.map(p=>'<option value="'+esc(p.id)+'" '+(p.id===(selectedProduct && selectedProduct.id)?'selected':'')+'>'+esc(customerPlanName(p))+' — '+money(customerPlanPrice(p))+(planBadge(p)?" · "+planBadge(p):"")+'</option>').join("");
-     const categories=[["all","All bundles"],["daily","Daily"],["weekly","Weekly"],["monthly","Monthly"],["night","Night"],["social","Social"],["combo","Calls & combo"],["extra","Bonus & extra value"],["other","Other available"]].filter(([key])=>key==="all"||availablePlans.some(p=>planCategory(p)===key));
+     const categories=[["all","All bundles"],["daily","Daily"],["weekly","Weekly"],["monthly","Monthly"],["sme","SME"],["night","Night"],["social","Social"],["combo","Calls & combo"],["extra","Bonus & extra value"],["other","Other available"]].filter(([key])=>key==="all"||availablePlans.some(p=>planCategory(p)===key));
      if(!categories.some(([key])=>key===activePlanCategory))activePlanCategory="all";
      const visiblePlans=availablePlans.filter(p=>activePlanCategory==="all"||planCategory(p)===activePlanCategory);
      const planCards=visiblePlans.map(p=>'<button type="button" class="vt-plan-card '+(String(p.id)===String(selectedProduct&&selectedProduct.id)?'selected':'')+'" data-plan-id="'+esc(p.id)+'"><span><strong>'+esc(customerPlanName(p))+'</strong><small>'+esc(planValidity(p))+(planBadge(p)?" · "+planBadge(p):"")+'</small></span><b>'+money(customerPlanPrice(p))+'</b></button>').join("")||'<div class="empty">No bundles in this category for this network. Choose another category.</div>';
