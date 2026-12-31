@@ -350,8 +350,8 @@ if(moduleName==="announcements"){
      };
    };
    const {data,error}=await invoke({action:"catalog"});
-   if(error){catalogBox.innerHTML=note("Could not load VTpass catalogue: "+error.message,true);await loadOrders();return}
-   if(!(data && data.ok)){catalogBox.innerHTML=note((data && data.message)||"VTpass catalogue is not available.",true);await loadOrders();return}
+   if(error){catalogBox.innerHTML=note(memberRole==="user"?"Airtime and data are temporarily unavailable. Your wallet has not been charged. Please try again later.":"Could not load VTpass catalogue: "+error.message,true);await loadOrders();return}
+   if(!(data && data.ok)){catalogBox.innerHTML=note(memberRole==="user"?"Airtime and data are temporarily unavailable. Your wallet has not been charged. Please try again later.":((data && data.message)||"VTpass catalogue is not available."),true);await loadOrders();return}
    products=data.products||[];
    purchasesEnabled=data.purchases_enabled===true;
    if(!products.length){catalogBox.innerHTML=note("No products are currently available from VTpass.",true)}
