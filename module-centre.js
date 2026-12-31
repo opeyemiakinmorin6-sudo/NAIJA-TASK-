@@ -293,6 +293,7 @@ if(moduleName==="announcements"){
    const catalogBox=document.getElementById("vtCatalog"),ordersBox=document.getElementById("vtOrders");
    let products=[];
    let purchasesEnabled=false;
+   let networkManuallySelected=false;
    const invoke=async payload=>sb.functions.invoke("vtpass-services",{body:payload});
    const walletStrip=()=>'<div class="vt-wallet-strip"><div><small>NAIJAONE MAIN WALLET</small><strong>Funding is being connected</strong><small>We will show your spendable balance here after the dedicated wallet and payment checks are complete.</small></div><a href="main-dashboard.html?workspace=naijaone">Wallet home</a></div>';
 
@@ -337,8 +338,8 @@ if(moduleName==="announcements"){
      const recommendedPlans=[{id:planRanks.cheapest,label:"Lowest price"},{id:planRanks.best,label:"Best data value"},{id:planRanks.biggest,label:"Most data"}].filter((x,i,a)=>x.id&&a.findIndex(y=>String(y.id)===String(x.id))===i).map(x=>{const p=availablePlans.find(z=>String(z.id)===String(x.id));return '<button type="button" class="vt-recommend" data-plan-id="'+esc(p.id)+'"><small>'+x.label+'</small><strong>'+esc(p.name)+'</strong><b>'+money(p.selling_price)+'</b></button>'}).join("");
      catalogBox.innerHTML=walletStrip()+hotNowHtml+'<form id="vtPurchase"><label>Service</label><select class="vt-select" id="vtKind" name="kind"><option value="data" '+(kind==="data"?'selected':'')+'>Data bundle</option><option value="airtime" '+(kind==="airtime"?'selected':'')+'>Airtime</option></select><div class="vt-kicker">01 · CHOOSE YOUR NETWORK</div><div class="network-grid">'+networkCards+'</div><select class="vt-select" id="vtNetwork" name="network" aria-label="Selected network" style="display:none">'+networkOptions+'</select>'+(kind==="data"?'<label>Choose data plan</label><div class="vt-recommend-grid">'+recommendedPlans+'</div><select class="vt-select" id="vtPlan" name="product_id">'+planOptions+'</select><div class="vt-plan-preview"><div><small>Selected bundle · '+esc(planBadge(selectedProduct)||"Available plan")+'</small><br><strong>'+esc((selectedProduct && selectedProduct.name)||"Choose a plan")+'</strong><small>Provider-listed price and validity apply.</small></div><span>'+money((selectedProduct && selectedProduct.selling_price)||0)+'</span></div>':'<label>Airtime amount (₦50 – ₦50,000)</label><input name="amount" type="number" min="50" max="50000" step="1" required placeholder="Enter amount">')+'<label>Recipient phone number</label><input id="vtPhone" name="phone" type="tel" inputmode="numeric" pattern="[0-9]{10,14}" minlength="10" maxlength="14" required placeholder="e.g. 08012345678"><div id="vtNetworkHint" class="note">Enter a phone number and we’ll suggest its network automatically. You can still change the network manually.</div><div class="note">Numbers moved to another network may not follow their original prefix. Confirm the detected network before continuing.</div><button class="btn vt-buy" id="vtBuy" '+(purchasesEnabled?'':'disabled')+'>'+(purchasesEnabled?'Continue securely':'Purchases temporarily disabled')+'</button>'+(purchasesEnabled?'':'<div class="vt-status">Catalogue preview is active. Purchases remain safely disabled until the provider and the NaijaOne main-wallet debit path are verified.</div>')+'<div id="vtResult"></div></form>';
      document.getElementById("vtKind").addEventListener("change",renderForm);
-     document.getElementById("vtNetwork").addEventListener("change",renderForm);
-     catalogBox.querySelectorAll(".network-card").forEach(card=>card.addEventListener("click",()=>{document.getElementById("vtNetwork").value=card.dataset.network;renderForm()}));
+     document.getElementById("vtNetwork").addEventListener("change",()=>{networkManuallySelected=true;renderForm()});
+     catalogBox.querySelectorAll(".network-card").forEach(card=>card.addEventListener("click",()=>{networkManuallySelected=true;document.getElementById("vtNetwork").value=card.dataset.network;renderForm()}));
      if(document.getElementById("vtPlan"))document.getElementById("vtPlan").addEventListener("change",renderForm);
      catalogBox.querySelectorAll(".vt-recommend").forEach(card=>card.addEventListener("click",()=>{document.getElementById("vtPlan").value=card.dataset.planId;renderForm()}));
      catalogBox.querySelectorAll(".vt-hotpick[data-plan-id]").forEach(card=>card.addEventListener("click",()=>{document.getElementById("vtPlan").value=card.dataset.planId;renderForm()}));
@@ -346,6 +347,7 @@ if(moduleName==="announcements"){
      const phoneInput=document.getElementById("vtPhone");
      if(phoneInput)phoneInput.addEventListener("input",()=>{
        const digits=phoneInput.value.replace(/\D/g,"");
+       if(digits.length<10)networkManuallySelected=false;
        let national=digits;
        if(national.startsWith("234"))national="0"+national.slice(3);
        if(national.length!==11||!national.startsWith("0"))return;
@@ -356,6 +358,7 @@ if(moduleName==="announcements"){
          "glo":["0705","0805","0807","0811","0815","0905","0915"],
          "9mobile":["0809","0817","0818","0908","0909"]
        };
+       if(networkManuallySelected)return;
        const detectedKey=Object.keys(prefixMap).find(key=>prefixMap[key].includes(prefix));
        if(!detectedKey)return;
        const matchedNetwork=networks.find(n=>String(n).toLowerCase().includes(detectedKey));
