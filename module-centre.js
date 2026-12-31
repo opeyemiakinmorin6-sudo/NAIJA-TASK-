@@ -92,7 +92,7 @@ async function start(){
  const roleResult=await sb.from("profiles").select("role").eq("id",user.id).maybeSingle();
  const roleMeta=user.user_metadata||{};
  const memberRole=String(roleResult.data?.role||roleMeta.role||roleMeta.user_type||roleMeta.account_type||"").trim().toLowerCase();
- workspaceHome=memberRole==="user"?"main-dashboard.html":(["poster","task_poster","task poster"].includes(memberRole)?"poster-dashboard.html":"dashboard.html");
+ workspaceHome=memberRole==="user"?"main-dashboard.html?workspace=naijaone":(["poster","task_poster","task poster"].includes(memberRole)?"poster-dashboard.html":"dashboard.html");
  if(isNaijaOneRequest&&memberRole!=="user"){location.replace(memberRole==="poster"||memberRole==="task_poster"?"poster-dashboard.html":memberRole==="tasker"?"dashboard.html":"platform-login.html");return;}
  // Keep the header Back link inside the verified account workspace.
  if(memberRole==="user"){const brand=document.querySelector(".top b");if(brand)brand.textContent="NaijaOne";}
@@ -101,7 +101,7 @@ async function start(){
   if(["task_poster","poster","task poster"].includes(memberRole)){
    workspaceBack.href="poster-dashboard.html";workspaceBack.textContent="← Poster Dashboard";
   }else if(memberRole==="user"){
-   workspaceBack.href="main-dashboard.html";workspaceBack.textContent="← NaijaOne Home";
+   workspaceBack.href="main-dashboard.html?workspace=naijaone";workspaceBack.textContent="← NaijaOne Home";
   }else if(memberRole==="tasker"){
    workspaceBack.href="dashboard.html";workspaceBack.textContent="← Tasker Dashboard";
   }else if(memberRole==="admin"){
