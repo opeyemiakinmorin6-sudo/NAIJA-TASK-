@@ -15,6 +15,13 @@
   <button id="refreshCatalogue" type="button" style="border:0;border-radius:10px;background:#00a86b;color:#fff;padding:11px 14px;font-weight:850;font-size:11px;margin-top:12px">Refresh provider catalogue</button>
   <p class="fine" style="margin-top:10px">A listed provider means its catalogue is available. It does not mean checkout is enabled; meter or smartcard verification, payment and delivery must pass before purchases are activated.</p>
 </section>
+<h2 class="section-title">Explore all VTpass services</h2>
+<section class="card" id="fullServiceDiscovery" aria-live="polite">
+ <p class="fine" id="fullDiscoveryMessage">Loading the full VTpass service directory and international airtime countries…</p>
+ <div id="fullDiscoveryCategories" class="grid"></div>
+ <p class="fine" id="internationalCountries" style="margin-top:10px"></p>
+ <p class="fine">A provider appearing here confirms directory discovery only. It is not a promise that your account can purchase it. Purchases require a dedicated verified checkout. Bulk SMS uses separate VTpass Messaging API credentials.</p>
+</section>
 <h2 class="section-title">Buy a bill or service</h2>
 <section class="card" id="billCheckout">
  <p class="fine">Choose a live provider and verify your details. Your total includes NaijaOne's 12% markup. Pay from your NaijaOne wallet; no extra Flutterwave fee is added at checkout.</p>
@@ -107,5 +114,27 @@
  }
  button?.addEventListener("click",()=>loadCatalogue(true));
  await loadCatalogue(true);
-})();
+ // Discover VTpass categories, service IDs and international airtime destinations.
+ try{
+  const discovery=await db.functions.invoke("naijaone-service-discovery",{body:{}});
+  const data=discovery.data;
+  const msg=document.getElementById("fullDiscoveryMessage"),grid=document.getElementById("fullDiscoveryCategories"),countries=document.getElementById("internationalCountries");
+  if(discovery.error||!data?.ok){if(msg)msg.textContent=data?.message||discovery.error?.message||"Extended VTpass directory unavailable. Existing checkout is unchanged.";}
+  else{
+   const groups=new Map();
+   for(const s of (data.services||[])){const key=s.category_id;if(!groups.has(key))groups.set(key,{name:s.category_name,items:[]});groups.get(key).items.push(s);}
+   const names={"airtime":"Airtime Recharge","data":"Data Services","tv-subscription":"TV Subscriptions","electricity-bill":"Electricity Bills","education":"Education","insurance":"Insurance","other-services":"Other Merchants & Services"};
+   const escapeHtml=v=>String(v??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+   const html=[];
+   for(const [key,g] of groups){
+    const ready=["airtime","data","tv-subscription","electricity-bill","education"].includes(key);
+    const items=g.items.slice(0,8).map(x=>escapeHtml(x.name||x.service_id)).join(" · ");
+    html.push('<div class="service" style="min-height:112px"><span class="ico">'+(key==="electricity-bill"?"💡":key==="tv-subscription"?"📺":key==="education"?"🎓":key==="insurance"?"🛡️":key==="data"?"📶":key==="airtime"?"📱":"🧾")+'</span><b>'+escapeHtml(names[key]||g.name)+'</b><p>'+g.items.length+' provider service(s): '+items+(g.items.length>8?" …":"")+'</p><span class="status '+(ready?"live":"")+'">'+(ready?"Existing service category":"Provider directory found")+'</span></div>');
+   }
+   if(grid)grid.innerHTML=html.join("")||'<p class="fine">VTpass returned no provider entries.</p>';
+   if(msg)msg.textContent="VTpass directory checked "+(data.categories||[]).length+" categories and found "+(data.services||[]).length+" provider services.";
+   if(countries)countries.textContent=(data.international_countries||[]).length+" international airtime countries returned by VTpass: "+(data.international_countries||[]).slice(0,12).map(x=>x.name).join(", ")+(data.international_countries?.length>12?" and more.":".");
+  }
+ }catch(e){const msg=document.getElementById("fullDiscoveryMessage");if(msg)msg.textContent="Extended service discovery is temporarily unavailable. Existing checkout remains unchanged.";}
+ })();
 </script></body></html>
