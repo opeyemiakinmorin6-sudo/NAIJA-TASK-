@@ -381,7 +381,7 @@ if(moduleName==="announcements"){
    const planCategory=p=>{
      const name=String(p.name||p.data_size||"").toLowerCase();
      if(/voice|call bundle|\\bminutes?\\b|\\bmins?\\b|\\bsecs?\\b/.test(name))return "combo";
-     if(/\\bsme\\b/.test(name))return "sme";
+     if(/sme/.test(name))return "sme";
      if(/night|midnight|4am|12am/.test(name))return "night";
      if(/daily|1 day|24 hour/.test(name))return "daily";
      if(/weekly|7 day|14 day/.test(name))return "weekly";
