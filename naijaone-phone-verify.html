@@ -25,7 +25,7 @@
 const URL="https://jwakveeiynpakunwjzkj.supabase.co",KEY="sb_publishable_iT-y7ZOr_7g_SOx6ZPzR2A_ZjjnLZ6D";
 const db=window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,flowType:"pkce"}});
 const $=id=>document.getElementById(id),form=$("phoneForm"),send=$("sendBtn"),verify=$("verifyBtn"),resend=$("resendBtn"),msg=$("message");
-let user=null,profile=null,pendingPhone="";
+let user=null,profile=null,pendingPhone="";const forceChange=new URLSearchParams(location.search).get("change")==="1";
 function message(t,type){msg.textContent=t;msg.className="message "+type;}
 function normalizePhone(v){const d=String(v||"").replace(/\D/g,"");if(/^234[789][01]\d{8}$/.test(d))return "+"+d;if(/^0[789][01]\d{8}$/.test(d))return "+234"+d.slice(1);if(/^[789][01]\d{8}$/.test(d))return "+234"+d;return "";}
 function busy(b,on,text){b.disabled=on;b.textContent=on?"Please wait…":text;}
@@ -34,7 +34,7 @@ async function load(){
  const {data:{user:u},error:ue}=await db.auth.getUser();if(ue||!u||!(u.email_confirmed_at||u.confirmed_at)){location.replace("platform-login.html?workspace=naijaone&verify=email");return;}user=u;
  const {data:p,error}=await db.from("profiles").select("id,role,full_name,phone,phone_verified_at").eq("id",u.id).maybeSingle();
  if(error||!p||String(p.role||"").toLowerCase()!=="user"){await db.auth.signOut();location.replace("platform-login.html?workspace=naijaone");return;}profile=p;
- if(p.phone_verified_at&&p.phone){location.replace("main-dashboard.html");return;}
+ if(p.phone_verified_at&&p.phone&&!forceChange){location.replace("main-dashboard.html");return;}
  const currentName=String(p.full_name||u.user_metadata?.full_name||"").trim();
  if(currentName&&currentName!=="NAIJA TASK Member"){$("nameWrap").classList.add("hidden");$("fullName").value=currentName;}
  $("phone").value=u.phone||p.phone||u.user_metadata?.phone||"";
