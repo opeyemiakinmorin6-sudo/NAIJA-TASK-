@@ -15,7 +15,7 @@
 <label for="phone">Nigerian mobile number</label><input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="08012345678" required>
 <button class="primary" id="sendBtn" type="submit">Send verification code</button>
 </form>
-<div id="otpWrap" class="hidden"><label for="otp">SMS verification code</label><input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Enter the code"><button class="primary" id="verifyBtn" type="button">Verify number and continue</button><button class="primary" id="resendBtn" type="button" style="background:#edf7e9;color:#07552d;border:1px solid #cfe4cf">Send another code</button></div>
+<div id="otpWrap" class="hidden"><label for="otp">SMS verification code</label><input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Enter the 6-digit code"><button class="primary" id="verifyBtn" type="button">Verify number and continue</button><button class="primary" id="resendBtn" type="button" style="background:#edf7e9;color:#07552d;border:1px solid #cfe4cf">Send another code</button></div>
 <div id="message" class="message" role="status" aria-live="polite"></div>
 <p class="fine">One verified mobile number can be linked to one NaijaOne account. If you already used your number on another account, sign in to that account or contact support.</p>
 <a class="back" href="platform-login.html?workspace=naijaone">Return to NaijaOne Login</a>
@@ -49,13 +49,13 @@ async function sendCode(){
   const {data:available,error:checkError}=await db.rpc("naijaone_check_phone_available",{p_phone:phone});
   if(checkError)throw checkError;if(available!==true)throw new Error("This number is already verified on another NaijaOne account. Sign in to that account or contact support.");
   if(user.phone===phone&&user.phone_confirmed_at){const {error}=await db.rpc("complete_naijaone_phone_verification");if(error)throw error;message("Your number is verified. Opening NaijaOne…","success");setTimeout(()=>location.replace("main-dashboard.html"),600);return;}
-  const {error}=await db.auth.updateUser({phone});if(error)throw error;
+  const {data:updateData,error}=await db.auth.updateUser({phone});if(error)throw error;if(updateData?.user?.phone===phone&&updateData.user.phone_confirmed_at){throw new Error("Supabase phone confirmations are switched off, so no OTP was sent. Enable phone confirmations before customers verify numbers, then contact support if this number was already saved.");}
   pendingPhone=phone;$("otpWrap").classList.remove("hidden");$("otp").focus();message("We sent an SMS verification code to "+phone+". Enter it below to finish.","success");
  }catch(e){console.error("NaijaOne phone OTP:",e);const raw=e?.message||"Could not send the verification code. Try again.";message(/phone.*not enabled|sms provider|sms.*not configured|unsupported phone/i.test(raw)?"SMS verification is not configured for NaijaOne yet. The administrator must enable a Supabase Auth SMS provider before customers can receive codes.":raw,"error");}
  finally{busy(send,false,"Send verification code");}
 }
 async function verifyCode(){
- const code=String($("otp").value||"").replace(/\D/g,"");if(code.length<4||code.length>8){message("Enter the SMS code you received.","error");return;}
+ const code=String($("otp").value||"").replace(/\D/g,"");if(code.length!==6){message("Enter the 6-digit SMS code you received.","error");return;}
  busy(verify,true,"Verifying number");
  try{
   const {error}=await db.auth.verifyOtp({phone:pendingPhone||normalizePhone($("phone").value),token:code,type:"phone_change"});if(error)throw error;
