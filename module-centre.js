@@ -360,9 +360,9 @@ if(moduleName==="announcements"){
      if(/bonus|extra|xtra|double|special/.test(name))return "extra";
      return "other";
    };
-   const customerPlanPrice=p=>Math.round(Number(p && (p.provider_amount||p.selling_price)||0)*1.1*100)/100;
-   const airtimeCustomerPrice=v=>Math.round(Number(v||0)*1.1*100)/100;
-   // Customer-facing bundle names omit the provider's base price; the single displayed price is the all-in 10%-included amount.
+   const customerPlanPrice=p=>Math.round(Number(p && (p.provider_amount||p.selling_price)||0)*1.12*100)/100;
+   const airtimeCustomerPrice=v=>Math.round(Number(v||0)*1.12*100)/100;
+   // Customer-facing bundle names omit the provider's base price; the single displayed price is the all-in 12%-included amount.
    const customerPlanName=p=>String(p && (p.name||p.data_size)||"Available data bundle").replace(/\s*[-–—]?\s*(?:₦|N)\s*[\d,]+(?:\.\d+)?\s*(?:naira)?/gi,"").replace(/\s*[-–—]?\s*[\d,]+(?:\.\d+)?\s*naira/gi,"").replace(/\s{2,}/g," ").replace(/\s*[-–—]\s*$/g,"").trim();
    const planValidity=p=>{
      const name=String(p.name||p.data_size||"");
