@@ -315,7 +315,7 @@ if(moduleName==="announcements"){
      const wallet=await sb.from("naijaone_wallets").select("balance").eq("user_id",user.id).maybeSingle();
      naijaOneWalletBalance=!wallet.error&&wallet.data?Number(wallet.data.balance||0):null;
    };
-   const walletStrip=()=>'<div class="vt-wallet-strip"><div><small>NAIJAONE MAIN WALLET</small><strong class="vt-wallet-balance">'+(naijaOneWalletBalance===null?'Balance unavailable':money(naijaOneWalletBalance))+'</strong><small>Purchases use this dedicated NaijaOne wallet. Your Tasker and Poster balance stays separate.</small></div><a href="main-dashboard.html?workspace=naijaone">Wallet home</a></div>';
+   const walletStrip=()=>'<div class="vt-wallet-strip"><div><small>NAIJAONE MAIN WALLET</small><strong class="vt-wallet-balance">'+(naijaOneWalletBalance===null?'Balance unavailable':money(naijaOneWalletBalance))+'</strong><small>Purchases use this dedicated NaijaOne wallet. Your Tasker and Poster balance stays separate.</small></div><a href="naijaone-wallet.html">Add money</a></div>';
 
    const loadOrders=async()=>{
      const q=await sb.from("airtime_data_orders").select("id,phone_number,network,amount,status,created_at,order_type,product_name,request_id,wallet_refunded_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(30);
