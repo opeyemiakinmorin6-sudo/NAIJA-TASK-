@@ -245,7 +245,7 @@ Deno.serve(async (req: Request) => {
     if (airtimeError) return reply(500, { ok: false, message: "Could not prepare airtime services: " + airtimeError.message });
 
     const { data: products, error: readError } = await admin.from("airtime_data_products")
-      .select("id,name,type,product_type,network,amount,selling_price,data_size,service_id,variation_code,active")
+      .select("id,name,type,product_type,network,amount,selling_price,provider_amount,data_size,service_id,variation_code,active")
       .eq("active", true)
       .order("network").order("amount");
     if (readError) return reply(500, { ok: false, message: readError.message });
@@ -310,9 +310,9 @@ Deno.serve(async (req: Request) => {
     };
     if (orderType === "data") {
       providerPayload.variation_code = product.variation_code;
-      providerPayload.amount = reservation.amount;
+      providerPayload.amount = reservation.provider_amount;
     } else {
-      providerPayload.amount = reservation.amount;
+      providerPayload.amount = reservation.provider_amount;
     }
 
     let providerResponse: any;
