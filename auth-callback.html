@@ -114,8 +114,16 @@ async function loadSdk(){
       return;
     }
     if((roleHint==="poster"&&!isPoster)||(roleHint==="tasker"&&!isTasker)||(roleHint==="user"&&actualRole!=="user")){
-      await db.auth.signOut();
+      await db.auth.signOut({scope:"local"});
       throw new Error(isPoster?"This Google account belongs to a Poster account. Please use Poster Login.":actualRole==="user"?"This Google account belongs to a NaijaOne account. Please use NaijaOne Login.":"This Google account belongs to a Tasker account. Please use Tasker Login.");
+    }
+    if(roleHint==="user"){
+      try{
+        const key="nt_security_device_v1";
+        let deviceId=localStorage.getItem(key);
+        if(!deviceId){const bytes=crypto.getRandomValues(new Uint8Array(16));deviceId=Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");localStorage.setItem(key,deviceId);}
+        await db.functions.invoke("record-risk-signal",{body:{device_id:deviceId}});
+      }catch(securityError){console.warn("NaijaOne device security signal unavailable:",securityError);}
     }
     const destination=roleHint==="user"
       ? "main-dashboard.html"
