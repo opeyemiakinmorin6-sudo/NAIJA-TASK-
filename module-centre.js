@@ -28,7 +28,7 @@ const css = `:root{--g:#087f36;--d:#064d25;--bg:#f2f7f3;--ink:#173326;--muted:#7
 .vt-category{padding:9px 14px;white-space:nowrap}
 @media(max-width:360px){.vt-plan-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.vt-plan-card{padding:9px;min-height:82px}}
 /* Airtime & Data visual refresh */
-.network-mark.network-logo-circle{width:44px;height:44px;border-radius:50%;background:#fff!important;border:1px solid #e7eee9;box-shadow:0 2px 8px #143b2410;overflow:hidden}.network-logo-circle img{width:100%;height:100%;object-fit:contain;padding:5px}.vt-detected-network .network-logo-circle{width:32px;height:32px;min-width:32px;border-radius:50%}.vt-detected-network .network-logo-circle img{padding:3px}
+.network-mark.network-logo-circle{width:44px;height:44px;border-radius:50%;background:#fff!important;border:1px solid #e7eee9;box-shadow:0 2px 8px #143b2410;overflow:hidden}.network-logo-circle img{width:100%;height:100%;object-fit:contain;padding:5px}.network-initial-mark{display:grid;place-items:center;color:#164b35;font-size:11px;font-weight:950}.vt-detected-network .network-logo-circle{width:32px;height:32px;min-width:32px;border-radius:50%}.vt-detected-network .network-logo-circle img{padding:3px}
 /* Data value highlights: recommendations are calculated only from the live VTpass catalogue. */
 .vt-recommend-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0 12px}
 .vt-recommend{min-width:0;display:flex;flex-direction:column;gap:5px;text-align:left;border:1px solid #dcebdd;border-radius:12px;background:#f7fbf7;padding:10px;cursor:pointer}
@@ -416,7 +416,7 @@ if(moduleName==="announcements"){
      const selectedProduct=matching.find(p=>String(p.id)===String(selected))||matching[0];
      const networkOptions=networks.map(n=>'<option value="'+esc(n)+'" '+(n===network?'selected':'')+'>'+esc(n)+'</option>').join("");
      const logoFor=n=>{const k=String(n||"").toLowerCase();if(k.includes("mtn"))return ["mtn","MTN","MTN Nigeria"];if(k.includes("airtel"))return ["airtel","A","Airtel Nigeria"];if(k.includes("glo"))return ["glo","GLO","Glo Nigeria"];if(k.includes("spectranet"))return ["spectranet","S","Spectranet"];if(k.includes("smile"))return ["smile","S","Smile Communications"];return ["mobile9","9","9mobile"];};
-     const networkCards=networks.map(n=>{const logo=logoFor(n);return '<button type="button" class="network-card '+(n===network?'selected':'')+'" data-network="'+esc(n)+'"><span class="network-mark '+logo[0]+' network-logo-circle"><img loading="lazy" alt="" src="https://www.google.com/s2/favicons?domain='+logo[3]+'&sz=128" onerror="this.remove();this.parentElement.textContent=\''+logo[1]+'\'"></span><b>'+esc(n)+'</b><small>'+logo[2]+'</small></button>'}).join("");
+     const networkCards=networks.map(n=>{const logo=logoFor(n);return '<button type="button" class="network-card '+(n===network?'selected':'')+'" data-network="'+esc(n)+'"><span class="network-mark '+logo[0]+' network-logo-circle network-initial-mark" aria-hidden="true">'+logo[1]+'</span><b>'+esc(n)+'</b><small>'+logo[2]+'</small></button>'}).join("");
      const availablePlans=matching.filter(p=>kind==="data").slice().sort((a,b)=>Number(a.selling_price)-Number(b.selling_price));
      const planRanks=kind==="data"?dataRank(availablePlans):{cheapest:null,best:null,biggest:null};
      const planBadge=p=>p.id===planRanks.best?"BEST VALUE":p.id===planRanks.cheapest?"LOWEST PRICE":p.id===planRanks.biggest?"MOST DATA":"";
