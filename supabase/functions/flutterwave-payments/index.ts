@@ -1909,7 +1909,7 @@ async function initiateNaijaOneBillOrderPayment(user: { id: string; email?: stri
         delivery_data: { ...order.delivery_data, product_id: product.id, quantity, payment_method: "flutterwave" },
         updated_at: new Date().toISOString()
     }).eq("id", orderId).eq("user_id", user.id).eq("status", "verified");
-    if (orderUpdateError) throw new Error("Could not save the verified bill total. No payment was started.");
+    if (orderUpdateError) { await db.from("naijaone_bill_direct_payments").update({status:"failed",provider_status:"order_update_failed",updated_at:new Date().toISOString()}).eq("id",paymentId).eq("status","pending"); throw new Error("Could not save the verified bill total. No payment was started."); }
     try {
         const checkoutResult = await checkout(user.id, user.email || "", "NaijaOne bill purchase", txRef, total, redirectUrl, {
             bill_order_id: orderId, direct_payment_id: paymentId, wallet_type: "naijaone_bill"
@@ -1952,6 +1952,33 @@ async function verifyNaijaOneBillOrderPayment(userId: string, txRef: string, tra
     if (!billResult.ok && billResult.status !== 202) throw new Error(result?.message || "Your payment was verified, but supplier processing needs review. Do not pay again.");
     return { success: result?.status === "successful", status: result?.status || "manual_review", delivery: result?.delivery || null,
         message: result?.message || "Your payment was verified and supplier processing is being checked.", tx_ref: txRef };
+}
+
+async function reconcileNaijaOneBillOrderPayment(userId: string, txRef: string, orderId: string, authHeader: string) {
+    if (!txRef || txRef.length > 200 || !/^[0-9a-f-]{36}$/i.test(orderId)) throw new Error("The direct bill payment reference is incomplete.");
+    const { data: payment, error } = await db.from("naijaone_bill_direct_payments").select("*")
+        .eq("user_id", userId).eq("order_id", orderId).eq("tx_ref", txRef).maybeSingle();
+    if (error || !payment) throw new Error("The direct bill payment could not be found.");
+    if (payment.status === "failed") return { success: false, status: "failed" };
+    const response = await fetch("https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=" + encodeURIComponent(txRef),
+        { method: "GET", headers: { Authorization: "Bearer " + FLW_SECRET_KEY, "Content-Type": "application/json" } });
+    let result: any = null; try { result = await response.json(); } catch {}
+    const transaction = result?.data;
+    if (response.ok && result?.status === "success" && transaction && String(transaction.tx_ref || "") === txRef) {
+        const providerStatus = String(transaction.status || "").toLowerCase();
+        if (providerStatus === "successful") return await verifyNaijaOneBillOrderPayment(userId, txRef, String(transaction.id || ""), orderId, authHeader);
+        if (["failed","cancelled","canceled","expired","declined"].includes(providerStatus)) {
+            const { error: updateError } = await db.from("naijaone_bill_direct_payments").update({status:"failed",provider_status:providerStatus,updated_at:new Date().toISOString()}).eq("id",payment.id).eq("status","pending");
+            if (updateError) throw new Error("Flutterwave confirmed the attempt failed, but its status could not be updated.");
+            return {success:false,status:"failed"};
+        }
+        await db.from("naijaone_bill_direct_payments").update({provider_status:providerStatus||"pending",updated_at:new Date().toISOString()}).eq("id",payment.id).eq("status","pending");
+        return {success:false,status:"pending"};
+    }
+    const message=String(result?.message||result?.error||"").toLowerCase();
+    const notFound=[400,404].includes(response.status)&&result?.status==="error"&&result?.data==null&&/(no transaction (was )?found|transaction (was )?not found|transaction does not exist|no transaction exists)/i.test(message);
+    if(notFound){const {error:updateError}=await db.from("naijaone_bill_direct_payments").update({status:"failed",provider_status:"not_found",updated_at:new Date().toISOString()}).eq("id",payment.id).eq("status","pending");if(updateError)throw new Error("The failed attempt could not be released for another payment.");return {success:false,status:"failed"};}
+    return {success:false,status:"pending",message:"Flutterwave has not provided a final result yet. Do not pay again."};
 }
 
 async function initiateNaijaOneWalletDeposit(user: { id: string; email?: string }, amountInput: unknown, redirectUrl: string) {
@@ -2252,6 +2279,9 @@ Deno.serve(async (req: Request) => {
         }
         if (action === "reconcile_naijaone_wallet_deposit") {
             return response(req, await reconcileNaijaOneWalletDeposit(user.id, String(body.tx_ref || "")));
+        }
+        if (action === "reconcile_naijaone_bill_order") {
+            return response(req, await reconcileNaijaOneBillOrderPayment(user.id, String(body.tx_ref || ""), String(metadata.order_id || ""), authHeader));
         }
         if (action === "verify") {
             const txRef = String(body.tx_ref || "");
