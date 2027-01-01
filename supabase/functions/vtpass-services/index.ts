@@ -11,8 +11,12 @@ const DATA_SERVICES = [
   { id: "mtn-data", network: "MTN" },
   { id: "airtel-data", network: "Airtel" },
   { id: "glo-data", network: "Glo" },
+  // Glo SME plans use a separate VTpass catalogue; refresh them instead of leaving stale rows.
+  { id: "glo-sme-data", network: "Glo" },
   { id: "etisalat-data", network: "9mobile" },
 ];
+
+const REQUIRED_DATA_SERVICES = ["mtn-data", "airtel-data", "glo-data", "etisalat-data"];
 
 const AIRTIME_SERVICES = [
   { id: "mtn", network: "MTN" },
@@ -255,8 +259,8 @@ Deno.serve(async (req: Request) => {
       plans_synced: uniqueCollected.length,
       warnings: errors,
       catalogue_source: syncedServices.length ? (errors.length ? "live_and_cached" : "live") : "cached",
-      catalogue_stale: syncedServices.length !== DATA_SERVICES.length,
-      purchases_enabled: livePurchasesEnabled && syncedServices.length === DATA_SERVICES.length,
+      catalogue_stale: !REQUIRED_DATA_SERVICES.every(id => syncedServices.includes(id)),
+      purchases_enabled: livePurchasesEnabled && REQUIRED_DATA_SERVICES.every(id => syncedServices.includes(id)),
     });
   }
 
