@@ -16,8 +16,9 @@
 <script>
 (async()=>{const db=window.supabase.createClient("https://jwakveeiynpakunwjzkj.supabase.co","sb_publishable_iT-y7ZOr_7g_SOx6ZPzR2A_ZjjnLZ6D",{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});const {data:{session},error}=await db.auth.getSession();if(error||!session){location.replace("platform-login.html");return;}const {data:p}=await db.from("profiles").select("role").eq("id",session.user.id).maybeSingle();if(!p||String(p.role||"").toLowerCase()!=="user"){location.replace("platform-login.html");return;}
 await db.functions.invoke("naijaone-bill-catalogue",{body:{action:"sync"}});
-const {data:rows,error:readError}=await db.from("naijaone_bill_catalogue").select("category,provider_name,service_id,variation_code").eq("active",true).eq("availability_status","available").limit(250);
+const {data:catalog,error:catalogError}=await db.functions.invoke("naijaone-bill-payments",{body:{action:"catalog"}});
+const rows=catalog?.products||[];
 const serviceIds={dstv:["dstv"],gotv:["gotv"],startimes:["startimes"],jamb:["jamb"],waec:["waec","waec-registration"],electricity:["ikeja-electric","eko-electric","abuja-electric","portharcourt-electric","jos-electric","kano-electric","ibadan-electric","enugu-electric","kaduna-electric"]};
-document.querySelectorAll("[data-status-for]").forEach(el=>{const key=el.dataset.statusFor;if(readError||!rows){el.textContent="Availability unavailable";el.classList.add("error");return;}const found=rows.filter(x=>serviceIds[key].includes(x.service_id));const count=key==="electricity"?new Set(found.map(x=>x.service_id)).size:found.length;el.textContent=count?(key==="electricity"?count+" providers available":count+" options available"):"Currently unavailable";el.classList.toggle("error",!count);});
+document.querySelectorAll("[data-status-for]").forEach(el=>{const key=el.dataset.statusFor;if(catalogError||!catalog?.ok){el.textContent="Temporarily unavailable";el.classList.add("error");return;}const found=rows.filter(x=>serviceIds[key].includes(x.service_id));const count=key==="electricity"?new Set(found.map(x=>x.service_id)).size:found.length;el.textContent=count?(key==="electricity"?count+" providers available":count+" options available"):"Not available right now";el.classList.toggle("error",!count);});
 })();
 </script></body></html>
