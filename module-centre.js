@@ -45,10 +45,10 @@ const css = `:root{--g:#087f36;--d:#064d25;--bg:#f2f7f3;--ink:#173326;--muted:#7
 .network-card:active{transform:scale(.96)}.network-card.selected{border:2px solid #087f36;background:linear-gradient(180deg,#f0faef,#fff);box-shadow:0 7px 18px #087f361c}
 .network-card.selected:after{content:"✓";position:absolute;right:5px;top:4px;font-size:10px;font-weight:900;color:#087f36}
 .network-mark{height:42px;width:42px;margin:0 auto 7px;border-radius:13px;display:grid;place-items:center;font-size:13px;font-weight:1000;letter-spacing:-.8px;box-shadow:inset 0 0 0 1px #0000000a;text-transform:lowercase}
-.network-mark.mtn{background:#ffdf00;color:#171717;font-size:18px;font-style:italic}
-.network-mark.airtel{background:#e31b36;color:#fff;font-size:14px;font-style:italic}
-.network-mark.glo{background:linear-gradient(145deg,#fff,#e9f9e9);color:#168b36;font-size:19px;font-weight:1000}
-.network-mark.mobile9{background:linear-gradient(145deg,#087f36,#064d25);color:#fff;font-size:17px}
+.network-mark img{width:100%;height:100%;object-fit:contain;padding:4px;background:#fff}
+.network-mark.network-logo-circle{border-radius:50%;background:#fff!important;border:1px solid #e7eee9;overflow:hidden}
+.network-mark.network-logo-circle img{padding:4px}
+.network-initial-mark{display:none!important}
 .network-card b{font-size:11px;display:block}.network-card small{font-size:9px;color:#75877b}
 .vt-detected-network{display:flex;align-items:center;gap:9px;min-height:0;margin:6px 0 8px;color:#145b34;font-size:12px;font-weight:800}
 .vt-detected-network:empty{display:none}
@@ -415,8 +415,8 @@ if(moduleName==="announcements"){
      const selected=(document.getElementById("vtPlan") || {}).value||(matching[0] && matching[0].id)||"";
      const selectedProduct=matching.find(p=>String(p.id)===String(selected))||matching[0];
      const networkOptions=networks.map(n=>'<option value="'+esc(n)+'" '+(n===network?'selected':'')+'>'+esc(n)+'</option>').join("");
-     const logoFor=n=>{const k=String(n||"").toLowerCase();if(k.includes("mtn"))return ["mtn","MTN","MTN Nigeria"];if(k.includes("airtel"))return ["airtel","A","Airtel Nigeria"];if(k.includes("glo"))return ["glo","GLO","Glo Nigeria"];if(k.includes("spectranet"))return ["spectranet","S","Spectranet"];if(k.includes("smile"))return ["smile","S","Smile Communications"];return ["mobile9","9","9mobile"];};
-     const networkCards=networks.map(n=>{const logo=logoFor(n);return '<button type="button" class="network-card '+(n===network?'selected':'')+'" data-network="'+esc(n)+'"><span class="network-mark '+logo[0]+' network-logo-circle network-initial-mark" aria-hidden="true">'+logo[1]+'</span><b>'+esc(n)+'</b><small>'+logo[2]+'</small></button>'}).join("");
+     const logoFor=n=>{const k=String(n||"").toLowerCase();if(k.includes("mtn"))return ["MTN","https://commons.wikimedia.org/wiki/Special:FilePath/MTN_2022_logo.svg","MTN Nigeria"];if(k.includes("airtel"))return ["Airtel","https://commons.wikimedia.org/wiki/Special:FilePath/Airtel_logo.svg","Airtel Nigeria"];if(k.includes("glo"))return ["Glo","https://commons.wikimedia.org/wiki/Special:FilePath/GloLogo.png","Glo Nigeria"];if(k.includes("spectranet"))return ["Spectranet","https://www.spectranet.com.ng/favicon.ico","Spectranet"];if(k.includes("smile"))return ["Smile","https://smile.com.ng/favicon.ico","Smile Communications"];return ["T2mobile","https://t2mobile.com.ng/favicon.ico","T2mobile (formerly 9mobile)"];};
+     const networkCards=networks.map(n=>{const logo=logoFor(n);return '<button type="button" class="network-card '+(n===network?'selected':'')+'" data-network="'+esc(n)+'"><span class="network-mark network-logo-circle" aria-hidden="true"><img loading="lazy" decoding="async" src="'+logo[1]+'" alt="'+esc(logo[0])+' logo" onerror="this.remove()"></span><b>'+esc(n.toLowerCase().includes("9mobile")?"T2mobile (formerly 9mobile)":n)+'</b><small>'+logo[2]+'</small></button>'}).join("");
      const availablePlans=matching.filter(p=>kind==="data").slice().sort((a,b)=>Number(a.selling_price)-Number(b.selling_price));
      const planRanks=kind==="data"?dataRank(availablePlans):{cheapest:null,best:null,biggest:null};
      const planBadge=p=>p.id===planRanks.best?"BEST VALUE":p.id===planRanks.cheapest?"LOWEST PRICE":p.id===planRanks.biggest?"MOST DATA":"";
@@ -494,8 +494,8 @@ if(moduleName==="announcements"){
          return;
        }
        const detectedBadge=document.getElementById("vtDetectedNetwork");
-       const brandFor=key=>key==="mtn"?["mtn","MTN"]:key==="airtel"?["airtel","airtel"]:key==="glo"?["glo","Glo"]:["mobile9","9mobile"];
-       if(detectedBadge)detectedBadge.innerHTML=detectedKey?'<span class="network-mark '+brandFor(detectedKey)[0]+'">'+brandFor(detectedKey)[1]+'</span><span>'+brandFor(detectedKey)[1]+' detected from number prefix</span>':'';
+       const brandFor=key=>key==="mtn"?["MTN","https://commons.wikimedia.org/wiki/Special:FilePath/MTN_2022_logo.svg"]:key==="airtel"?["Airtel","https://commons.wikimedia.org/wiki/Special:FilePath/Airtel_logo.svg"]:key==="glo"?["Glo","https://commons.wikimedia.org/wiki/Special:FilePath/GloLogo.png"]:["T2mobile","https://t2mobile.com.ng/favicon.ico"];
+       if(detectedBadge)detectedBadge.innerHTML=detectedKey?'<span class="network-mark network-logo-circle"><img src="'+brandFor(detectedKey)[1]+'" alt="'+brandFor(detectedKey)[0]+' logo" onerror="this.remove()"></span><span>'+brandFor(detectedKey)[0]+' detected from number prefix</span>':'';
        if(!detectedKey){
          const hint=document.getElementById("vtNetworkHint");
          if(hint)hint.textContent="We could not identify this number's original network from its prefix. Please select the correct network manually; ported numbers may differ.";
