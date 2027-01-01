@@ -309,6 +309,7 @@ if(moduleName==="announcements"){
  app.innerHTML='<section class="panel"><h2>Active community groups</h2><p class="muted">Browse groups and check your membership. Group joining is currently managed by the platform team.</p>'+(groups.error?note(groups.error.message,true):list(groups.data,x=>row(x.name,x.description||"NAIJA TASK member group",mine.has(x.id)?"Member":"Available",mine.has(x.id)?(mine.get(x.id)||"Member"):"Membership managed by admins")))+'</section><section class="panel"><h2>Connect with members</h2><a class="btn" href="private-chat.html">Open Private Chat</a></section>';return;
  }
  if(moduleName==="airtime-data"){
+   const initialKind=new URLSearchParams(window.location.search).get("kind");
    app.innerHTML='<section class="panel"><div class="vt-intro"><div class="vt-phone">▣</div><div><strong>Stay connected, anytime</strong><small><span class="vt-pulse"></span>Live network catalogue · Pay securely with Flutterwave</small></div></div><h2>Airtime & Data</h2><p class="muted">Enter your number, confirm the network, then tap a bundle to pay. No wallet top-up needed.</p><div id="vtCatalog">'+note("Loading live VTpass catalogue…")+'</div></section><section class="panel"><h2>Your recent orders</h2><div id="vtOrders">'+note("Loading order history…")+'</div></section>';
    const catalogBox=document.getElementById("vtCatalog"),ordersBox=document.getElementById("vtOrders");
    let products=[];
@@ -403,6 +404,10 @@ if(moduleName==="announcements"){
    const renderForm=()=>{
      const previousPhone=String(document.getElementById("vtPhone")?.value||"");
      const kind=(document.getElementById("vtKind") || {}).value||"data";
+     const introTitle=document.querySelector("#vtCatalog")?.closest(".panel")?.querySelector("h2");
+     const introText=document.querySelector("#vtCatalog")?.closest(".panel")?.querySelector("p.muted");
+     if(introTitle)introTitle.textContent=kind==="airtime"?"Airtime recharge":"Mobile data bundles";
+     if(introText)introText.textContent=kind==="airtime"?"Choose your network, enter the amount and recharge your mobile line.":"Choose your network and data bundle, check the validity and continue to payment.";
      const networks=[...new Set(products.filter(p=>p.product_type===kind).map(p=>p.network))];
      const network=(document.getElementById("vtNetwork") || {}).value||networks[0]||"";
      const matching=products.filter(p=>p.product_type===kind&&p.network===network);
@@ -560,6 +565,8 @@ if(moduleName==="announcements"){
    if(error){const detail=await functionErrorMessage(error);catalogBox.innerHTML=note(memberRole==="user"?"Airtime and data are temporarily unavailable. Your wallet has not been charged. "+detail:"Could not load VTpass catalogue: "+detail,true);await loadOrders();return}
    if(!(data && data.ok)){catalogBox.innerHTML=note(memberRole==="user"?"Airtime and data are temporarily unavailable. Your wallet has not been charged. Please try again later.":((data && data.message)||"VTpass catalogue is not available."),true);await loadOrders();return}
    products=data.products||[];
+   const kindSelect=document.getElementById("vtKind");
+   if(kindSelect&&["airtime","data"].includes(initialKind))kindSelect.value=initialKind;
    // Cached plans are browse-only until a live provider refresh succeeds.
     purchasesEnabled=data.purchases_enabled===true && data.catalogue_stale!==true;
     if(data.purchases_enabled!==true || data.catalogue_stale===true)purchaseDisabledMessage="Purchases are paused until VTpass confirms a fresh production catalogue and all required networks.";
