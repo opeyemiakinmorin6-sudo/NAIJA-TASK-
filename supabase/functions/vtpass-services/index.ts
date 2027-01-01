@@ -11,9 +11,10 @@ const DATA_SERVICES = [
   { id: "mtn-data", network: "MTN" },
   { id: "airtel-data", network: "Airtel" },
   { id: "glo-data", network: "Glo" },
-  // Glo SME plans use a separate VTpass catalogue; refresh them instead of leaving stale rows.
-  { id: "glo-sme-data", network: "Glo" },
   { id: "etisalat-data", network: "9mobile" },
+  { id: "glo-sme-data", network: "Glo" },
+  { id: "9mobile-sme-data", network: "9mobile" },
+  { id: "spectranet", network: "Spectranet" },
 ];
 
 const REQUIRED_DATA_SERVICES = ["mtn-data", "airtel-data", "glo-data", "etisalat-data"];
@@ -253,14 +254,15 @@ Deno.serve(async (req: Request) => {
       .eq("active", true)
       .order("network").order("amount");
     if (readError) return reply(500, { ok: false, message: readError.message });
+    const coreCatalogueFresh = REQUIRED_DATA_SERVICES.every(id => syncedServices.includes(id));
     return reply(200, {
       ok: true,
       products: products || [],
       plans_synced: uniqueCollected.length,
       warnings: errors,
       catalogue_source: syncedServices.length ? (errors.length ? "live_and_cached" : "live") : "cached",
-      catalogue_stale: !REQUIRED_DATA_SERVICES.every(id => syncedServices.includes(id)),
-      purchases_enabled: livePurchasesEnabled && REQUIRED_DATA_SERVICES.every(id => syncedServices.includes(id)),
+      catalogue_stale: !coreCatalogueFresh,
+      purchases_enabled: livePurchasesEnabled && coreCatalogueFresh,
     });
   }
 
