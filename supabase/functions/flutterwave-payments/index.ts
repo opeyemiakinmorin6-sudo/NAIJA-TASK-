@@ -1864,6 +1864,96 @@ async function initiatePosterWalletDeposit(user: { id: string; email?: string },
     }
 }
 
+async function initiateNaijaOneBillOrderPayment(user: { id: string; email?: string }, metadata: Record<string, unknown>, redirectUrl: string) {
+    const orderId = String(metadata.order_id || "");
+    const productId = String(metadata.product_id || "");
+    if (!/^[0-9a-f-]{36}$/i.test(orderId) || !/^[0-9a-f-]{36}$/i.test(productId)) throw new Error("The bill order is incomplete.");
+    const { data: order, error: orderError } = await db.from("naijaone_bill_orders").select("*")
+        .eq("id", orderId).eq("user_id", user.id).eq("status", "verified").maybeSingle();
+    if (orderError || !order) throw new Error("Verify your bill details again before paying.");
+    const { data: product, error: productError } = await db.from("naijaone_bill_catalogue").select("*")
+        .eq("id", productId).eq("service_id", order.service_id).eq("active", true).eq("availability_status", "available").maybeSingle();
+    if (productError || !product) throw new Error("This bill product is no longer available.");
+    const tvRenew = order.category === "tv" && order.delivery_data?.subscription_type === "renew";
+    let base = tvRenew ? Number(order.verification_response?.Renewal_Amount || 0) :
+        order.category === "electricity" ? Number(metadata.amount || 0) : Number(product.provider_amount || 0);
+    if (order.category === "electricity") {
+        if (!Number.isFinite(base) || base < 500 || base > 500000) throw new Error("Enter an electricity amount between ₦500 and ₦500,000.");
+    } else if (!Number.isFinite(base) || base <= 0 || (!tvRenew && Math.round(base * 100) !== Math.round(Number(product.provider_amount) * 100)) ) {
+        throw new Error("The supplier price could not be confirmed. Refresh the plan and try again.");
+    }
+    const quantity = order.service_id === "waec" ? Math.max(1, Math.min(10, Number(metadata.quantity || 1))) : 1;
+    base = Number((base * quantity).toFixed(2));
+    const total = Number((base * 1.12).toFixed(2));
+    const { data: oldPayment, error: oldError } = await db.from("naijaone_bill_direct_payments").select("*").eq("order_id", orderId).maybeSingle();
+    if (oldError) throw new Error("Could not check your previous direct payment attempt.");
+    if (oldPayment && ["pending", "successful", "review_required", "refund_review"].includes(String(oldPayment.status))) {
+        throw new Error("A previous direct payment for this order is still being checked or has already been received. Check your order status; do not pay again.");
+    }
+    const txRef = newReference();
+    const paymentRow = { user_id: user.id, order_id: orderId, amount: total, currency: "NGN", tx_ref: txRef,
+        status: "pending", provider_status: "checkout_created", updated_at: new Date().toISOString() };
+    let paymentId = "";
+    if (oldPayment) {
+        const { data: updated, error } = await db.from("naijaone_bill_direct_payments").update(paymentRow).eq("id", oldPayment.id).eq("status", "failed").select("id").single();
+        if (error || !updated) throw new Error("The previous payment attempt could not be safely reopened.");
+        paymentId = updated.id;
+    } else {
+        const { data: created, error } = await db.from("naijaone_bill_direct_payments").insert(paymentRow).select("id").single();
+        if (error || !created) throw new Error("Could not create the direct bill payment record.");
+        paymentId = created.id;
+    }
+    const { error: orderUpdateError } = await db.from("naijaone_bill_orders").update({
+        provider_amount: base, customer_amount: total,
+        variation_code: order.category === "electricity" ? order.variation_code : product.variation_code,
+        delivery_data: { ...order.delivery_data, product_id: product.id, quantity, payment_method: "flutterwave" },
+        updated_at: new Date().toISOString()
+    }).eq("id", orderId).eq("user_id", user.id).eq("status", "verified");
+    if (orderUpdateError) throw new Error("Could not save the verified bill total. No payment was started.");
+    try {
+        const checkoutResult = await checkout(user.id, user.email || "", "NaijaOne bill purchase", txRef, total, redirectUrl, {
+            bill_order_id: orderId, direct_payment_id: paymentId, wallet_type: "naijaone_bill"
+        });
+        return { ...checkoutResult, order_id: orderId, amount: total, currency: "NGN" };
+    } catch (error) {
+        await db.from("naijaone_bill_direct_payments").update({ status: "failed", provider_status: "checkout_initialization_failed", updated_at: new Date().toISOString() }).eq("id", paymentId).eq("status", "pending");
+        throw error;
+    }
+}
+
+async function verifyNaijaOneBillOrderPayment(userId: string, txRef: string, transactionId: string, orderId: string, authHeader: string) {
+    if (!txRef || !transactionId || !/^[0-9a-f-]{36}$/i.test(orderId)) throw new Error("The bill payment return is incomplete. Do not pay again.");
+    const { data: payment, error } = await db.from("naijaone_bill_direct_payments").select("*")
+        .eq("tx_ref", txRef).eq("order_id", orderId).eq("user_id", userId).maybeSingle();
+    if (error || !payment) throw new Error("This Flutterwave payment reference does not match your bill order.");
+    if (payment.status === "failed") return { success: false, status: "failed", message: "Flutterwave did not complete this payment." };
+    const transaction = await verifyTransaction(transactionId, txRef);
+    requireExactAmount(transaction.amount, payment.amount);
+    await claimFlutterwaveTransaction(String(transaction.id), "naijaone_bill_direct_payments", String(payment.id), txRef, userId, payment.amount);
+    if (payment.status !== "successful") {
+        const { error: updateError } = await db.from("naijaone_bill_direct_payments").update({
+            status: "successful", provider_status: "flutterwave_verified", provider_transaction_id: String(transaction.id), updated_at: new Date().toISOString()
+        }).eq("id", payment.id).eq("status", "pending");
+        if (updateError) throw new Error("Flutterwave verified your payment, but the bill payment record could not be updated. Do not pay again; contact support with " + txRef + ".");
+    }
+    const { data: billOrder, error: billOrderError } = await db.from("naijaone_bill_orders")
+        .select("delivery_data,customer_phone,provider_amount").eq("id", orderId).eq("user_id", userId).single();
+    if (billOrderError || !billOrder) throw new Error("The verified bill order could not be loaded. Your payment is recorded; contact support with " + txRef + ".");
+    const billResult = await fetch(SUPABASE_URL + "/functions/v1/naijaone-bill-payments", {
+        method: "POST",
+        headers: { "Authorization": authHeader, "apikey": Deno.env.get("SUPABASE_ANON_KEY") || SERVICE_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "purchase", payment_method: "flutterwave", flutterwave_tx_ref: txRef,
+            order_id: orderId, product_id: String(billOrder.delivery_data?.product_id || ""),
+            phone: String(billOrder.customer_phone || ""), amount: Number(billOrder.provider_amount || 0),
+            quantity: Number(billOrder.delivery_data?.quantity || 1) })
+    });
+    let result: any = null;
+    try { result = await billResult.json(); } catch { /* return a safe pending state */ }
+    if (!billResult.ok && billResult.status !== 202) throw new Error(result?.message || "Your payment was verified, but supplier processing needs review. Do not pay again.");
+    return { success: result?.status === "successful", status: result?.status || "manual_review", delivery: result?.delivery || null,
+        message: result?.message || "Your payment was verified and supplier processing is being checked.", tx_ref: txRef };
+}
+
 async function initiateNaijaOneWalletDeposit(user: { id: string; email?: string }, amountInput: unknown, redirectUrl: string) {
     const amount = amountOf(amountInput);
     if (amount < 100 || amount > 500000) throw new Error("NaijaOne wallet funding must be between ₦100 and ₦500,000.");
@@ -2139,6 +2229,9 @@ Deno.serve(async (req: Request) => {
             if (purpose === "naijaone_wallet_deposit") {
                 return response(req, await initiateNaijaOneWalletDeposit(user, body.amount, redirectUrl));
             }
+            if (purpose === "naijaone_bill_order") {
+                return response(req, await initiateNaijaOneBillOrderPayment(user, metadata, redirectUrl));
+            }
             if (purpose === "poster_wallet_deposit") {
                 return response(req, await initiatePosterWalletDeposit(user, body.amount, redirectUrl));
             }
@@ -2171,6 +2264,9 @@ Deno.serve(async (req: Request) => {
             }
             if (purpose === "naijaone_wallet_deposit") {
                 return response(req, await verifyNaijaOneWalletDeposit(user.id, txRef, transactionId));
+            }
+            if (purpose === "naijaone_bill_order") {
+                return response(req, await verifyNaijaOneBillOrderPayment(user.id, txRef, transactionId, String(metadata.order_id || ""), authHeader));
             }
             if (purpose === "poster_wallet_deposit") {
                 return response(req, await verifyPosterWalletDeposit(user.id, txRef, transactionId));
