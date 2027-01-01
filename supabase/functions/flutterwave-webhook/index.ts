@@ -407,6 +407,118 @@ async function handlePosterWalletDepositTransaction(transactionId: string, webho
   return { status: "successful", deposit_id: deposit.id, wallet_credited: true, balance: credited.balance };
 }
 
+
+async function handleNaijaOneBillDirectPaymentTransaction(transactionId: string, webhookRef: string) {
+  const { data: payment, error } = await db.from("naijaone_bill_direct_payments")
+    .select("id,order_id,user_id,amount,currency,tx_ref,status,provider_transaction_id")
+    .eq("tx_ref", webhookRef).maybeSingle();
+  if (error) throw new Error("Could not locate the NaijaOne direct bill payment.");
+  if (!payment) return { ignored: true, reason: "No NaijaOne direct bill payment uses this reference." };
+  const tx = await verifyWithFlutterwave(transactionId);
+  const verifiedId = String(tx.id || ""), verifiedRef = String(tx.tx_ref || ""), providerStatus = String(tx.status || "").toLowerCase();
+  if (verifiedId !== transactionId || verifiedRef !== webhookRef) throw new Error("Flutterwave transaction identity did not match the direct bill payment.");
+  if (providerStatus !== "successful") {
+    if (["failed","cancelled","canceled","expired","declined"].includes(providerStatus)) {
+      await db.from("naijaone_bill_direct_payments").update({status:"failed",provider_status:providerStatus,updated_at:new Date().toISOString()}).eq("id",payment.id).eq("status","pending");
+      return { status:"failed", bill_order_id:payment.order_id };
+    }
+    await db.from("naijaone_bill_direct_payments").update({provider_status:providerStatus||"pending",updated_at:new Date().toISOString()}).eq("id",payment.id).eq("status","pending");
+    return { status:"pending", bill_order_id:payment.order_id };
+  }
+  const amountMatches = Math.round(Number(tx.amount)*100) === Math.round(Number(payment.amount)*100);
+  const currencyMatches = String(tx.currency||"").toUpperCase()==="NGN" && payment.currency==="NGN";
+  if (!amountMatches || !currencyMatches) {
+    await db.from("naijaone_bill_direct_payments").update({status:"review_required",provider_status:"amount_currency_mismatch",provider_transaction_id:verifiedId,updated_at:new Date().toISOString()}).eq("id",payment.id);
+    const {data:admins}=await db.from("admin_users").select("user_id").eq("active",true);
+    if(admins?.length) await db.from("admin_notifications").insert(admins.map((a:any)=>({user_id:a.user_id,type:"naijaone_bill_payment_review",title:"NaijaOne direct bill payment needs review",message:"Flutterwave reported a payment that does not match the bill order total. Supplier fulfillment was not started.",severity:"important",action_url:"/admin.html",event_key:"naijaone-bill-direct-mismatch:"+payment.id+":"+verifiedId})));
+    return {status:"review_required",bill_order_id:payment.order_id};
+  }
+  const ledger={transaction_id:verifiedId,payment_table:"naijaone_bill_direct_payments",payment_record_id:String(payment.id),tx_ref:webhookRef,user_id:payment.user_id,amount:Number(payment.amount),currency:"NGN"};
+  const {error:ledgerError}=await db.from("flutterwave_transaction_ledger").insert(ledger);
+  if(ledgerError){
+    const {data:old}=await db.from("flutterwave_transaction_ledger").select("*").eq("transaction_id",verifiedId).maybeSingle();
+    if(!old||old.payment_table!==ledger.payment_table||String(old.payment_record_id)!==String(payment.id)||old.tx_ref!==webhookRef||old.user_id!==payment.user_id||Math.round(Number(old.amount)*100)!==Math.round(Number(payment.amount)*100)||old.currency!=="NGN") throw new Error("Flutterwave transaction is already linked to another payment.");
+  }
+  const {error:updateError}=await db.from("naijaone_bill_direct_payments").update({status:"successful",provider_status:"flutterwave_verified",provider_transaction_id:verifiedId,updated_at:new Date().toISOString()}).eq("id",payment.id);
+  if(updateError) throw new Error("Verified direct bill payment could not be recorded.");
+  const {data:order,error:orderError}=await db.from("naijaone_bill_orders").select("id,user_id,customer_phone,provider_amount,delivery_data").eq("id",payment.order_id).single();
+  if(orderError||!order) throw new Error("The verified bill order could not be loaded.");
+  const response=await fetch(SUPABASE_URL+"/functions/v1/naijaone-bill-payments",{
+    method:"POST",headers:{"Authorization":"Bearer "+SERVICE_KEY,"apikey":SERVICE_KEY,"Content-Type":"application/json"},
+    body:JSON.stringify({action:"purchase",payment_method:"flutterwave",flutterwave_tx_ref:webhookRef,order_id:order.id,user_id:order.user_id,product_id:String(order.delivery_data?.product_id||""),phone:String(order.customer_phone||""),amount:Number(order.provider_amount||0),quantity:Number(order.delivery_data?.quantity||1)})
+  });
+  let result:any=null;try{result=await response.json();}catch{}
+  if(!response.ok&&response.status!==202) throw new Error(result?.message||"Direct bill fulfillment did not complete; webhook retry is required.");
+  return {status:result?.status||"processing",bill_order_id:order.id,provider_message:result?.message||null};
+}
+
+async function handleNaijaOneWalletDepositTransaction(transactionId: string, webhookRef: string) {
+  const { data: deposit, error } = await db.from("naijaone_wallet_deposits")
+    .select("id,user_id,amount,currency,tx_ref,status")
+    .eq("tx_ref", webhookRef).maybeSingle();
+  if (error) throw new Error("Could not locate the NaijaOne wallet funding record.");
+  if (!deposit) return { ignored: true, reason: "No NaijaOne wallet funding uses this reference." };
+  if (String(deposit.status).toLowerCase() === "successful") {
+    const { data: wallet } = await db.from("naijaone_wallets").select("balance").eq("user_id", deposit.user_id).maybeSingle();
+    return { status: "successful", already_credited: true, balance: Number(wallet?.balance || 0) };
+  }
+
+  const tx = await verifyWithFlutterwave(transactionId);
+  const verifiedId = String(tx.id || ""), verifiedRef = String(tx.tx_ref || ""), providerStatus = String(tx.status || "").toLowerCase();
+  if (verifiedId !== transactionId || verifiedRef !== webhookRef) {
+    throw new Error("Flutterwave transaction identity did not match the NaijaOne wallet funding record.");
+  }
+
+  if (providerStatus !== "successful") {
+    if (["failed","cancelled","canceled","expired","declined"].includes(providerStatus)) {
+      await db.from("naijaone_wallet_deposits").update({
+        status: "failed", provider_status: providerStatus, provider_transaction_id: verifiedId, updated_at: new Date().toISOString()
+      }).eq("id", deposit.id).eq("status", "pending");
+      return { status: "failed", deposit_id: deposit.id };
+    }
+    await db.from("naijaone_wallet_deposits").update({
+      provider_status: providerStatus || "pending", updated_at: new Date().toISOString()
+    }).eq("id", deposit.id).eq("status", "pending");
+    return { status: "pending", deposit_id: deposit.id };
+  }
+
+  const amountMatches = Math.round(Number(tx.amount) * 100) === Math.round(Number(deposit.amount) * 100);
+  const currencyMatches = String(tx.currency || "").toUpperCase() === "NGN" && deposit.currency === "NGN";
+  if (!amountMatches || !currencyMatches) {
+    await db.from("naijaone_wallet_deposits").update({
+      status: "review_required", provider_status: "review_required", provider_transaction_id: verifiedId, updated_at: new Date().toISOString()
+    }).eq("id", deposit.id);
+    const { data: admins } = await db.from("admin_users").select("user_id").eq("active", true);
+    const eventKey = "naijaone-wallet-deposit-mismatch:" + deposit.id + ":" + verifiedId;
+    if (admins?.length) await db.from("admin_notifications").insert(admins.map((a: any) => ({
+      user_id: a.user_id, type: "naijaone_wallet_deposit_review", title: "NaijaOne wallet funding needs review",
+      message: "Flutterwave reports a successful payment for NaijaOne wallet funding, but the amount or currency does not match. The wallet was not credited.",
+      severity: "important", action_url: "/admin.html", event_key: eventKey
+    })));
+    return { status: "review_required", deposit_id: deposit.id };
+  }
+
+  const ledger = {
+    transaction_id: verifiedId, payment_table: "naijaone_wallet_deposits", payment_record_id: String(deposit.id),
+    tx_ref: webhookRef, user_id: deposit.user_id, amount: Number(deposit.amount), currency: "NGN"
+  };
+  const { error: ledgerError } = await db.from("flutterwave_transaction_ledger").insert(ledger);
+  if (ledgerError) {
+    const { data: old } = await db.from("flutterwave_transaction_ledger").select("*").eq("transaction_id", verifiedId).maybeSingle();
+    if (!old || old.payment_table !== ledger.payment_table || String(old.payment_record_id) !== String(deposit.id) ||
+      old.tx_ref !== webhookRef || old.user_id !== deposit.user_id ||
+      Math.round(Number(old.amount) * 100) !== Math.round(Number(deposit.amount) * 100) || old.currency !== "NGN") {
+      throw new Error("Flutterwave transaction is already linked to another payment record.");
+    }
+  }
+
+  const { data: credited, error: creditError } = await db.rpc("credit_naijaone_wallet_deposit", {
+    p_deposit_id: deposit.id, p_tx_ref: webhookRef, p_transaction_id: verifiedId
+  });
+  if (creditError || !credited?.success) throw new Error("Verified NaijaOne wallet funding could not be credited; webhook retry is required.");
+  return { status: "successful", deposit_id: deposit.id, wallet_credited: true, balance: credited.balance };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json({ success: false, error: "Use POST." }, 405);
   if (!SUPABASE_URL || !SERVICE_KEY || !FLW_SECRET_KEY) {
@@ -431,6 +543,12 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
+    const naijaOneBillResult = await handleNaijaOneBillDirectPaymentTransaction(transactionId, webhookRef);
+    if (!naijaOneBillResult.ignored) return json({ success: true, ...naijaOneBillResult });
+    const naijaOneDepositResult = await handleNaijaOneWalletDepositTransaction(transactionId, webhookRef);
+    if (!naijaOneDepositResult.ignored) {
+      return json({ success: true, ...naijaOneDepositResult });
+    }
     const depositResult = await handlePosterWalletDepositTransaction(transactionId, webhookRef);
     if (!depositResult.ignored) {
       return json({ success: true, ...depositResult });
