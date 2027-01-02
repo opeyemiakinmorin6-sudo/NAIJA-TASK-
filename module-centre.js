@@ -526,7 +526,6 @@ const customerPlanPrice=p=>Math.round(Number(p && (p.provider_amount||p.selling_
          return;
        }
        if(networkManuallySelected&&pendingPhoneCheckout){pendingPhoneCheckout=false;document.getElementById("vtPurchase")?.requestSubmit();return;}
-       if(pendingPlanCheckout){pendingPlanCheckout=false;document.getElementById("vtPurchase")?.requestSubmit();return;}
        const prefix=national.slice(0,4);
        const prefixMap={
          "mtn":["0703","0704","0706","0803","0806","0810","0813","0814","0816","0903","0906","0913","0916"],
@@ -538,6 +537,7 @@ const customerPlanPrice=p=>Math.round(Number(p && (p.provider_amount||p.selling_
        if(networkManuallySelected){
          const hint=document.getElementById("vtNetworkHint");
          if(hint)hint.textContent="Your selected network is "+(document.getElementById("vtNetwork")?.value||"")+"; prefix detection is only a suggestion for ported numbers.";
+         if(pendingPlanCheckout){pendingPlanCheckout=false;document.getElementById("vtPurchase")?.requestSubmit();}
          return;
        }
        const detectedBadge=document.getElementById("vtDetectedNetwork");
@@ -550,7 +550,8 @@ const customerPlanPrice=p=>Math.round(Number(p && (p.provider_amount||p.selling_
        }
        const matchedNetwork=networks.find(n=>String(n).toLowerCase().includes(detectedKey));
        const selector=document.getElementById("vtNetwork");
-       if(!matchedNetwork||!selector||selector.value===matchedNetwork)return;
+       if(!matchedNetwork||!selector){if(pendingPlanCheckout){pendingPlanCheckout=false;document.getElementById("vtPurchase")?.requestSubmit();}return;}
+       if(selector.value===matchedNetwork){if(pendingPlanCheckout){pendingPlanCheckout=false;document.getElementById("vtPurchase")?.requestSubmit();}return;}
        const currentPhone=phoneInput.value;
        selector.value=matchedNetwork;
        const hint=document.getElementById("vtNetworkHint");
@@ -561,7 +562,8 @@ const customerPlanPrice=p=>Math.round(Number(p && (p.provider_amount||p.selling_
        const refreshedBadge=document.getElementById("vtDetectedNetwork");
        const refreshedBrand=brandFor(detectedKey);
        if(refreshedBadge)refreshedBadge.innerHTML='<span class="network-mark network-logo-circle"><img src="'+refreshedBrand[1]+'" alt="'+refreshedBrand[0]+' logo" onerror="this.hidden=true;this.parentElement.dataset.fallback=this.alt"></span><span>'+refreshedBrand[0]+' detected from number prefix</span>';
-       if(pendingPhoneCheckout){pendingPhoneCheckout=false;document.getElementById("vtPurchase")?.requestSubmit();}
+       if(pendingPlanCheckout){pendingPlanCheckout=false;document.getElementById("vtPurchase")?.requestSubmit();}
+       else if(pendingPhoneCheckout){pendingPhoneCheckout=false;document.getElementById("vtPurchase")?.requestSubmit();}
      });
      document.getElementById("vtPurchase").onsubmit=async e=>{
        e.preventDefault();
