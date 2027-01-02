@@ -476,10 +476,9 @@ const customerPlanPrice=p=>Math.round(Number(p && (p.provider_amount||p.selling_
        body:has(.vt-intro){background:#fff!important;color:#242a27!important}
        body:has(.vt-intro) .top,
        body:has(.vt-intro) main>.hero,
-       body:has(.vt-intro) #vtOrders,
-       body:has(.vt-intro) #vtOrders:closest(.panel){display:none!important}
+       body:has(.vt-intro) main .panel:has(#vtOrders){display:none!important}
        body:has(.vt-intro) main{max-width:560px!important;margin:0 auto!important;padding:12px 14px 26px!important;background:#fff!important}
-       body:has(.vt-intro) main>.panel{border:0!important;border-radius:0!important;padding:0!important;margin:0!important;box-shadow:none!important}
+       body:has(.vt-intro) main .panel:has(#vtCatalog){border:0!important;border-radius:0!important;padding:0!important;margin:0!important;box-shadow:none!important}
        body:has(.vt-intro) .vt-intro,
        body:has(.vt-intro) #vtCatalog .vt-flow-step,
        body:has(.vt-intro) #vtCatalog .vt-detected-network,
