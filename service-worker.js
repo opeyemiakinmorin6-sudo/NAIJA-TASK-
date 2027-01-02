@@ -1,12 +1,13 @@
 /* NAIJA TASK PWA service worker.
    Cache failures must never prevent a successful network response from opening.
    Keep the worker compatible with older Android Chrome versions. */
-const CACHE_NAME = 'naija-task-shell-v65-compact-airtime-data-ui';
+const CACHE_NAME = 'naija-task-shell-v66-separate-naijaone-service-dashboards';
 const APP_SHELL = [
   '/',
   '/index.html',
   '/main-dashboard.html',
   '/naijaone-services.html',
+  '/naijaone-more.html',
   '/naijaone-dstv.html',
   '/naijaone-gotv.html',
   '/naijaone-startimes.html',
