@@ -383,18 +383,19 @@ if(moduleName==="announcements"){
    const dataGb=value=>{const s=String(value||"").toUpperCase();const match=s.match(/(\d+(?:\.\d+)?)\s*(GB|MB)\b/);if(!match)return 0;const n=Number(match[1]);return match[2]==="GB"?n:n/1024;};
    const dataRank=rows=>{const usable=rows.filter(p=>dataGb(p.data_size||p.name)>0&&Number(p.selling_price)>0&&!/(NIGHT|YOUTUBE|TIKTOK|TELEGRAM|INSTAGRAM|OPERA|WHATSAPP|SOCIAL|VOICE|TV VOD)/i.test(String(p.name||"")));return {cheapest:usable.slice().sort((a,b)=>Number(a.selling_price)-Number(b.selling_price))[0]?.id||null,best:usable.slice().sort((a,b)=>(dataGb(b.data_size||b.name)/Number(b.selling_price))-(dataGb(a.data_size||a.name)/Number(a.selling_price)))[0]?.id||null,biggest:usable.slice().sort((a,b)=>dataGb(b.data_size||b.name)-dataGb(a.data_size||a.name))[0]?.id||null};};
    const planCategory=p=>{
-     const name=String(p.name||p.data_size||"").toLowerCase();
-     if(/voice|call bundle|\\bminutes?\\b|\\bmins?\\b|\\bsecs?\\b/.test(name))return "combo";
-     if(/sme/.test(name)||String(p.service_id||"").toLowerCase().includes("sme"))return "sme";
-     if(/night|midnight|4am|12am/.test(name))return "night";
-     if(/daily|1 day|24 hour/.test(name))return "daily";
-     if(/weekly|7 day|14 day/.test(name))return "weekly";
-     if(/monthly|30 day|month/.test(name))return "monthly";
-     if(/social|whatsapp|instagram|tiktok|youtube|telegram|opera/.test(name))return "social";
-     if(/bonus|extra|xtra|double|special/.test(name))return "extra";
-     return "other";
+    const name=String(p.name||p.data_size||"").toLowerCase();
+    // Night takes priority over SME/social/bonus labels so every night-inclusive plan is visible in Night.
+    if(/night|midnight|4am|12am/.test(name))return "night";
+    if(/voice|call bundle|\\bminutes?\\b|\\bmins?\\b|\\bsecs?\\b/.test(name))return "combo";
+    if(/sme/.test(name)||String(p.service_id||"").toLowerCase().includes("sme"))return "sme";
+    if(/daily|1 day|24 hour/.test(name))return "daily";
+    if(/weekly|7 day|14 day/.test(name))return "weekly";
+    if(/monthly|30 day|month/.test(name))return "monthly";
+    if(/social|whatsapp|instagram|tiktok|youtube|telegram|opera/.test(name))return "social";
+    if(/bonus|extra|xtra|double|special/.test(name))return "extra";
+    return "other";
    };
-   const customerPlanPrice=p=>Math.round(Number(p && (p.provider_amount||p.selling_price)||0)*1.12*100)/100;
+const customerPlanPrice=p=>Math.round(Number(p && (p.provider_amount||p.selling_price)||0)*1.12*100)/100;
    const airtimeCustomerPrice=v=>Math.round(Number(v||0)*1.12*100)/100;
    // Customer-facing bundle names omit the provider's base price; the single displayed price is the all-in 12%-included amount.
    const customerPlanName=p=>String(p && (p.name||p.data_size)||"Available data bundle").replace(/\s*[-–—]?\s*(?:₦|N)\s*[\d,]+(?:\.\d+)?\s*(?:naira)?/gi,"").replace(/\s*[-–—]?\s*[\d,]+(?:\.\d+)?\s*naira/gi,"").replace(/\s{2,}/g," ").replace(/\s*[-–—]\s*$/g,"").trim();
