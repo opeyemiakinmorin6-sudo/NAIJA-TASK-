@@ -326,7 +326,7 @@ if(moduleName==="announcements"){
  if(moduleName==="airtime-data"){
    const initialKind=new URLSearchParams(window.location.search).get("kind")==="airtime"?"airtime":"data";
    app.innerHTML='<section class="panel"><div class="vt-intro"><div class="vt-phone">▣</div><div><strong>Stay connected, anytime</strong><small><span class="vt-pulse"></span>Live network catalogue · Pay securely with Flutterwave</small></div></div><h2>'+(initialKind==="airtime"?"Airtime recharge":"Mobile Data") +'</h2><p class="muted">Enter the mobile number, confirm the network, then choose from the available options.</p><div id="vtCatalog">'+note("Loading live VTpass catalogue…")+'</div></section><section class="panel"><h2>Your recent orders</h2><div id="vtOrders">'+note("Loading order history…")+'</div></section>';
-   const catalogBox=document.getElementById("vtCatalog"),ordersBox=document.getElementById("vtOrders");
+   const catalogBox=document.getElementById("vtCatalog"),ordersBox=document.getElementById("vtOrders");const outerServicePanel=catalogBox?.closest(".panel");if(outerServicePanel){const outerHeading=outerServicePanel.querySelector("h2"),outerDescription=outerServicePanel.querySelector("p.muted");if(outerHeading)outerHeading.hidden=true;if(outerDescription)outerDescription.hidden=true;}
    let products=[];
    let purchasesEnabled=false;
    let purchaseDisabledMessage="Purchases are paused until the live provider checks are complete.";
